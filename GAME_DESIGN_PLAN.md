@@ -1,141 +1,131 @@
-# 3D Kitten Game — Design & Implementation Plan
+# Whisker Isles — Game Design & Build Plan
 
-A cozy, joyful 3D open-world kitten game inspired by Roblox's **Kitten Game** (*Bro_IsThisReal*), designed to be **even better for solo offline play on a Samsung tablet during a plane ride**.
-
----
-
-## 1. Core Design Goals (Built for a Plane Ride)
-
-- **100% Offline in Airplane Mode**: Packaged as an installable **Progressive Web App (PWA)** hosted on GitHub Pages (with an optional Capacitor Android `.apk` wrapper). Open it once on Wi-Fi before the flight, tap **Add to Home Screen / Install**, and it runs full-screen completely offline.
-- **Zero Ads, Zero Paywalls, Zero Frustration**: Every cat morph, hat, and zone is unlocked purely by playing and exploring. No timers, no "game over" screens, no internet logins.
-- **Tablet-First Touch Controls**: Designed for landscape mode on a Samsung Galaxy Tab—comfortable for small hands, with big colorful icon buttons (minimal reading required).
-- **Smooth & Battery-Friendly**: Stylized low-poly 3D graphics (Three.js + WebGL) targeting a steady 60 FPS without draining the tablet battery or overheating.
-- **Airplane-Friendly Audio**: Synthesized Web Audio sound effects (cute meows, purrs, boings, splashes) with a prominent one-tap **Mute** toggle in the top corner.
+An offline 3D kitten adventure built in **Godot 4** for the **Samsung Galaxy Tab S9**, combining a cozy open-sea island exploration platformer with the playful morphs, secrets, badges, and quirky surprises of Roblox's **Kitten Game** (*Bro_IsThisReal*).
 
 ---
 
-## 2. Controls & Tablet UX (Landscape)
+## Part 1: Core Plan — Whisker Isles
 
-| Input | Location | Behavior |
+### 1. Overview & Plane-Ride Promises
+- **Engine & Renderer**: **Godot 4** (`Mobile` Vulkan renderer), exported for Android ARM64 (Galaxy Tab S9 — Snapdragon 8 Gen 2, 11" 120Hz AMOLED).
+- **Performance**: Locked **60 FPS** on battery for cool, long flight sessions, with an optional **120 FPS** toggle when plugged in.
+- **Airplane Mode Ready**: 100% offline—no internet, no ads, no paywalls, and **no game over**.
+- **Crash-Safe Auto-Save**: Automatically saves progress atomically (`user://save.json` + `.bak` backup) on every unlock/collectible and on Android `NOTIFICATION_APPLICATION_PAUSED`.
+- **Audio**: Cute meows, purrs, splashes, and playful sound effects with a prominent one-tap **Mute** button.
+
+---
+
+### 2. The World: One Open Ocean with 7 Islands
+
+| Island | Theme & Platforming | What It Unlocks |
 |---|---|---|
-| **Virtual Joystick** | Bottom-left | Smooth 360° movement; push to edge to trot/run |
-| **Camera Orbit** | Drag right half of screen | Smooth 3rd-person rotation around the kitten + pinch-to-zoom |
-| **Jump** | Bottom-right (big) | Kitty hop + double-jump (or flutter glide for Bee Cat) |
-| **Zoomies** | Bottom-right | Burst of speed with sparkle/dust trail |
-| **Meow** | Bottom-right | Cute pitch-matched meow + floating music notes/hearts; nearby AI kittens meow back! |
-| **Pounce / Swat** | Bottom-right | Bats yarn balls, knocks over cups/blocks, catches butterflies & fish |
-| **Emote Bar** | Top/Right drawer | Sit, **Loaf**, Nap/Sleep, Happy Spin, **Trumpet Emote** (nod to *Kitten Game*) |
-| **Quick Menus** | Top bar | **Morphs** (cat icon), **Dress-Up** (hat icon), **Day/Night** (sun/moon), **Map Teleport**, **Mute** |
+| **Home Meadow (Hub)** | Cozy cottage with wardrobe, mirror, and dock. Tutorial is built organically into exploring it. | Starting outfits, first **Dolphin** ride |
+| **Beach Bay** | Sandcastles, bouncy crabs, floating rafts | **Swimming**, **Sea Turtle** ride |
+| **Mushroom Forest** | Bouncy mushrooms, vines, fireflies | **Wall climb**, **Seahorse** ride |
+| **Candy Clouds** | Jelly platforms, rainbow slides, cotton-candy floors | **Pounce dash**, candy skins |
+| **Snowy Peaks** | Slippery ice, snowball rolling, cocoa cabin | **Leaf glide**, **Orca** ride |
+| **Wizard's Tower** | Climb floor by floor: Library (moving books), Potion Lab (floating potion platforms), Star Room (magic portals), Clock Room (spinning stairs & gears), with a friendly Wizard Cat at the top. Each floor has a checkpoint (a fall only drops one floor) and hidden spell books. | **Wizard hat**, **wand**, **sparkle trail**, **Magic Spell** emote, **Magic Sparkle** skin |
+| **Sky Castle (Finale)** | The hardest course, combining every ability (with fair checkpoints) | **Golden crown**, golden skins, **Royal Bow** emote |
+
+#### Platforming Throughout
+- **Collectibles per Island**: **5 Golden Yarn Balls**, hidden **Fish Coins**, and **1 secret costume**.
+- **Metroidvania Backtracking**: New abilities unlock secret areas on islands she has already visited, rewarding exploration.
+- **Zero Punishment**: Falling simply sparkles her right back to the last checkpoint.
+- **Kid-Friendly Platforming Feel + Easy Mode**: Always-visible ground drop shadow directly beneath the kitten, forgiving coyote time (`0.18s`), jump buffering (`0.15s`), gentle ledge grab, and an **Easy Mode** toggle that adds jump assist.
 
 ---
 
-## 3. Cat Morphs & Breeds
+### 3. Travelling Between Islands & Rides
 
-Players can switch morphs anytime from the visual Morph Menu. Every kitten has animated ears, tail wag/swish, blinking eyes, and walking/jumping/loafing poses.
-
-### Starter Kittens (Unlocked Immediately)
-1. **Orange Tabby** — classic playful striped kitty
-2. **Calico** — white, orange, and dark patches
-3. **Tuxedo** — sleek black with white paws & bib
-4. **Siamese** — cream coat with dark ears, mask, and tail
-5. **Tiny Baby Kitten** — extra smol size, oversized eyes, higher-pitched squeaky meow!
-
-### Unlockable Special Morphs (Earned with Fish Treats)
-6. **Shark Cat** — wears a cute shark hood/fin, swims super fast in water
-7. **Galaxy Cat** — deep starry coat that leaves glowing star sparkles
-8. **Rainbow Cat** — pastel/bright coat with a rainbow ribbon trail during Zoomies
-9. **Bee Cat** — yellow/black stripes with tiny fluttering wings and floaty double-jump
-10. **Snow / Frost Cat** — icy blue & white coat that leaves sparkling snowflakes
-11. **Fluffy Ragdoll / Giant Loaf** — extra chubby, ultra-bouncy jump
+- **Swim on a Dolphin**: Walk into deep water and a dolphin pops up so she hops on automatically. **Tap** to leap, **hold** to boost. Crossings take **30–60 seconds** across a completely safe sea, with **lighthouses** guiding her toward each island, plus **bubble rings**, **coins over the waves**, **spray ramps**, and **secret sandbanks**.
+- **Cannons**: Every beach has a cannon. Aim at any already-visited island and launch in a high arc, steering gently in mid-air through **sky rings** for bonus coins. *Cannons are the quick way back; swimming is how she discovers new places.*
+- **6 Unlockable Ride Animals**:
+  1. **Dolphin** (starter ocean ride, leaps & boosts)
+  2. **Sea Turtle** (dives under rocks)
+  3. **Orca** (breaks ice barriers)
+  4. **Seahorse** (double leap)
+  5. **Narwhal** (secret ride with sparkle trail)
+  6. **Giant Rubber Duck** (silly ride unlocked from the fishing minigame)
+- **Ride Skins**: Rainbow, Galaxy, Golden, and Candy Stripes.
 
 ---
 
-## 4. Dress-Up & Accessories
+### 4. Her Kitten: Kitten Maker, Outfits, Companions & Emotes
 
-Mix and match accessories onto any cat morph:
-- **Hats**: Royal Crown, Pink Bow, Cozy Beanie, Wizard Hat, Flower Crown, Sun Hat, Bunny Ears
-- **Glasses**: Star Shades, Heart Glasses, Cool Sunglasses
-- **Back & Neck**: Fairy Wings, Superhero Cape, Gold Bell Collar, Cozy Scarf, Mini Backpack
-
----
-
-## 5. Open-World 3D Map (5 Seamless Zones)
-
-All zones are connected on one vibrant island so she can freely roam or use the quick **Map Teleport** buttons if she wants to jump straight to a favorite spot.
-
-1. **Cozy Cat House (Spawn Hub)**
-   - Oversized sofa and pillows to bounce on
-   - Multi-level **Cat Tower** to climb to the top perch
-   - **Cardboard Boxes** to hop into (*"If I fits, I sits"*)
-   - Kitchen counter with stackable cups/mugs she can playfully swat onto the floor (with a reset button!)
-2. **Sunny Backyard & Playground**
-   - Giant rolling **Yarn Balls** with bouncy physics
-   - **Trampoline** that launches her high with confetti
-   - **Slide** she can ride down
-   - Meadow with fluttering **butterflies** to chase and pounce on
-3. **Splashy Beach & Fish Pond**
-   - Shallow turquoise water to splash and swim in
-   - Stepping stones & jumping fish in the pond
-   - Sandcastles to knock over and rebuild
-   - Coastal **Lighthouse** with a spiral ramp up to a secret Fish Treat
-4. **Secret Treehouse & Rainbow Obby**
-   - Gentle, kid-friendly floating pillow/cloud platforms (wide, forgiving, easy checkpoints)
-   - Leads up to a cozy **Treehouse Hideout** with telescopes, cushions, and a giant rainbow slide back to the ground
-5. **Snowy Winter Island** *(a nod to Kitten Game's winter island!)*
-   - Connected by a wooden bridge
-   - **Frozen Ice Pond** for slippery, giggly ice-skating zoomies
-   - Cozy **Igloo** with warm glowing lantern inside
-   - Friendly snowmen to boop and glowing aurora lights in Night Mode
+- **12 Starter Breeds (from Kitten Maker)**: Snowy, Midnight, Tuxedo, Russian Blue, Patches, Ginger Tabby, Siamese, Calico, Persian, Maine Coon, Scottish Fold, Super Fluffy — plus more breeds unlocked through play.
+- **Body & Coat Customization**:
+  - *Body sliders*: Size (tiny kitten to big cat), slim to chubby, fluffiness, leg length, head size, ears (including folded), tail length, eye size, flat face.
+  - *Coat patterns*: Solid, tuxedo, patches, tabby, calico, colourpoint — with any fur color and eye color.
+- **Special Unlockable Skins**: Galaxy, Rainbow, Golden, Glow-in-the-Dark, Candy, Snowflake, Magic Sparkle (from the Wizard's Tower).
+- **Outfits, Effects & Companions** *(chosen at the cottage wardrobe & worn everywhere, including on rides)*:
+  - *Outfits & Accessories*: Hats (bows, flower crowns, beanie, pirate hat, wizard hat, golden crown), collars & bells, scarves, glasses, capes, fairy or angel wings, little backpacks, booties.
+  - *Movement Trails*: Glitter, paw-print, bubble, and sparkle trails.
+  - *Pet Companions*: Butterfly, tiny bird, or mouse friend that follows her around.
+- **Icon-Only Emote Wheel** *(one big button, zero reading required)*:
+  - *Starter Emotes*: Sit, Meow, Stretch, Wave a paw, Roll over.
+  - *Unlockable Emotes*: Loaf (tucked-paws sit), Groom, Purr with hearts, Curl up & sleep, Happy dance, Zoomies, Pounce on a butterfly, **Magic Spell** (Wizard's Tower), **Royal Bow** (Sky Castle).
 
 ---
 
-## 6. Keeping It Fun for a Whole Flight (Activities & Mini-Games)
+### 5. How Unlocking Works
 
-- **Collectibles & Exploration**:
-  - **Golden Fish Treats** (50+ hidden across roofs, treehouse, beach, igloo, cat tower) to unlock special morphs and accessories.
-  - **Progress Tracker**: Visual star/fish counter with cheerful celebration confetti on every unlock.
-- **Friendly AI Kitty Companions (Offline Social Feel)**:
-  - 6–8 adorable NPC kittens roaming the world—some nap in boxes, some bat yarn balls, some wander the beach.
-  - When she **Meows** near them, they turn, display a floating heart, and meow back!
-  - Tapping a **"Follow Me!"** emote lets a little parade of kittens follow her around the map.
-- **Mini-Games (Replayable Anytime)**:
-  - **Chase the Laser Dot**: A glowing red dot zips around the backyard—pounce on it to rack up combos and earn bonus treats.
-  - **Red Light, Green Light** *(nod to Kitten Game)*: Sneak toward a giant sleepy Mama Cat when she's napping, freeze in a Loaf pose when she wakes up!
-  - **Yarn Ball Soccer**: Push the giant yarn ball into the backyard goal for fireworks & cheers.
-- **Day / Sunset / Starry Night Toggle**:
-  - Instant sky lighting switcher—Starry Night adds fireflies, warm glowing house windows, and northern lights over the Winter Island.
+| Earned By | Unlocks |
+|---|---|
+| **Fish Coins** (everywhere) | Outfits, colors, and ride skins in the cottage shop |
+| **Golden Yarn Balls** (5 per island) | New islands, the cannon network, and new abilities |
+| **Secrets** (hidden areas, spell books) | Rare costumes, breeds, and the **Narwhal** |
+| **Finishing an Island or the Tower** | Its signature reward: a hat, a ride, or an emote |
+| **Minigames** (fishing, yarn chase, ghost time-trial races) | Fish coins, the **Giant Rubber Duck**, and silly outfits |
 
 ---
 
-## 7. Technical Architecture
+### 6. Godot 4 Architecture & Core Build Order
 
-- **Engine**: **Three.js** + **TypeScript** + **Vite** (fast load, tiny bundle, rock-solid 60 FPS on Android tablets, no heavy runtime overhead).
-- **3D Models**: Procedurally built stylized low-poly 3D geometry (smooth rounded shapes, expressive faces, articulated legs/tail/ears) so the entire game is lightweight, loads instantaneously, and has zero broken external asset dependencies.
-- **Offline Packaging**: `vite-plugin-pwa` (Workbox service worker) caching 100% of JS/CSS/HTML/icons for true Airplane Mode execution.
-- **Persistence**: `localStorage` automatically saves unlocked morphs, equipped outfit, collected fish treats, and audio preference.
-- **Deployment**: GitHub Actions auto-deploys to **GitHub Pages** (`https://dacronje-quant.github.io/3d-kitten-game/`) so you can open it directly on the Samsung tablet and tap **Install App**.
+- **Unified Kitten Rig**: One shared skeleton, blendshape/bone-scale sliders, and shader-driven coat system so all 12+ breeds, body proportions, outfits, and special skins work seamlessly across every animation and ride.
+- **Tab S9 Touch Layout (Landscape)**: Floating dynamic left thumbstick, right-side drag camera orbit with gentle auto-follow + pinch zoom, big bottom-right action icons (Jump, Ability/Pounce, Meow, Interact/Emote Wheel), and top bar icons (Map/Cannons, Easy Mode, Mute).
+- **Vertical-Slice Build Order**:
+  1. **Kitten & Controls on Home Meadow** — Realistic Kitten Maker rig, cottage wardrobe/mirror/dock, touch controls, auto-save, first APK test on Galaxy Tab S9.
+  2. **Graphics, Ocean & Dolphin to Beach Bay** — Stylized water, automatic dolphin boarding, leaping/boost rings, Beach Bay island, Swimming & Sea Turtle.
+  3. **Coins, Yarn Balls, Wardrobe, Saving, Emote Wheel & Cannons** — Full progression loop, shop unlocks, sky-ring cannon travel.
+  4. **More Islands, Abilities & Rides** — Mushroom Forest (Wall Climb, Seahorse), Candy Clouds (Pounce Dash), Snowy Peaks (Leaf Glide, Orca), and the 4-floor Wizard's Tower.
+  5. **Sky Castle, Minigames, Polish & Plane Test** — Finale course, Fishing/Yarn Chase/Time-Trial races, Airplane Mode & battery endurance testing on Galaxy Tab S9.
 
 ---
 
-## 8. Phased Build Roadmap
+## Part 2: Extras Inspired by Roblox's *Kitten Game* (*Bro_IsThisReal*)
 
-### Phase 1 — Playable Tablet MVP
-- Project scaffold (Vite + TypeScript + Three.js + PWA)
-- Articulated 3D Kitten model with animations (idle, walk, run, jump, loaf, sit, spin)
-- Tablet touch controls (floating joystick, drag camera, Jump / Zoomies / Meow / Emote buttons)
-- Cozy House + Sunny Backyard starter map with collision & jumping platforms
-- 5 Starter Cat Morphs + Web Audio cute meow/jump sounds + Mute toggle
-- Deploy to GitHub Pages for immediate testing on the Samsung tablet
+These modular additions bring the signature charm, humor, secrets, and "social toybox" feel of Roblox's *Kitten Game* into **Whisker Isles**, grouped into 3 tiers so you can pick exactly what goes into v1.
 
-### Phase 2 — Full 5-Zone World, Toys & Unlocks
-- Add Splashy Beach, Secret Treehouse Rainbow Obby, and Snowy Winter Island
-- Interactive physics toys: yarn balls, trampolines, slides, cardboard boxes, swattable cups
-- 50+ collectible Golden Fish Treats with save persistence
-- Unlockable Special Morphs (Shark, Galaxy, Rainbow, Bee, Snow, Ragdoll) with unique quirks/trails
-- Full Dress-Up Menu (hats, glasses, wings, collars)
+### Tier 1 — High-Impact / Low-Effort "Instant Roblox Feel" (Recommended for v1)
+1. **Rescuable Hidden Kittens + Pop-Up Badges**
+   - Hide 2–3 named quirky kittens per island in playful spots (e.g., *Mint* tangled in Mushroom Forest vines, *Powder* asking for 7 glowing flowers, *Pebble* inside a Beach Bay tunnel, *Choco* behind a Candy Clouds cake).
+   - Approaching shows a glowing Roblox-style **Tap Prompt**; rescuing triggers a cheerful **"Badge Unlocked!"** banner, unlocks that kitten morph, and sends the rescued friend to hang out at Home Meadow.
+2. **Morph-Anywhere HUD Button + Glowing Morph Pads + Badge Wall**
+   - Keep the Cottage Wardrobe for deep Kitten Maker customization, and add a quick **Morph Menu button** right on the HUD (with an **Inspect** preview card!) plus glowing physical **Morph Pads** on Home Meadow so she can swap breeds/skins anytime.
+3. **Gemstone Dolphins**
+   - Direct nod to *Kitten Game*: unlockable **Sapphire, Emerald, Ruby, and Amethyst Dolphin** skins (plus a secret **Starlight/Null Dolphin**) earned through ocean discoveries and milestones.
+4. **XP Level Bar & Prop Emotes**
+   - Everything (coins, rings, rescues, minigames) fills a joyful XP bar. Key milestones unlock iconic *Kitten Game* flexes: **Toy Trumpet Prop Emote** (Level 10), **Neon Antlers** (red, blue, green, pink, yellow), **Bubble Wand Prop**, and a **Grand Level Crown**.
+5. **Interactive Consumables (Magic Milk & Tiny Berry)**
+   - Nod to *Kitten Game*'s Milk consumable: drink **Magic Milk** to temporarily turn into a goofy Giant Kitty, or eat a **Tiny Berry** in the Wizard's Tower Potion Lab to shrink super smol and squeeze through secret mouse-holes!
 
-### Phase 3 — Living World, Mini-Games & Flight Polish
-- Friendly AI NPC kittens (wandering, napping, meowing back, "Follow Me!" parade)
-- Mini-games: Laser Dot Chase, Red Light / Green Light, Yarn Ball Soccer
-- Day / Sunset / Starry Night toggle with fireflies & aurora
-- Tablet optimization pass (frame pacing, battery efficiency, touch ergonomics, offline verification)
+### Tier 2 — Living Social & Magical Extras (Great for Milestones 3–4)
+6. **Offline "Cozy Server" AI Kittens**
+   - 8–12 named AI kitten friends roaming Home Meadow and islands (wearing varied breeds/hats and toggleable Roblox-style floating name tags). They **meow back** with icon bubbles (`♥`, `♫`, `?!`), **copy her emotes** (Loaf, Dance, Trumpet), and up to 4 join a **"Follow Me!" Kitten Squad** parade (even riding beside her!).
+7. **Unique Active "Cat Powers" per Special Morph** *(with HUD cooldown ring & Inspect card)*
+   - **Choco / Candy Cat**: Spawns a circle of 8 bouncy cakes — AI kittens run over to eat them with cronch sounds & confetti bursts!
+   - **Aurum Cat (*Auric Shift*)**: Tap to cycle coat into shiny metallic gold, rose gold, silver, or crystal!
+   - **Moon Cat (*Bioluminescence*)**: Toggle glowing alien-cat antennae orbs in changing neon colors (extra magical at night!).
+   - **Clover / Flower Cat**: Leaves a trail of rainbow ribbons or blooming flowers on every step.
+   - **Lost Kitty (*"Huh?"*)**: Plays a hilarious wide-eyed *"Mrow?!"* meme sound that makes nearby AI kittens tilt their heads.
+8. **Witch's Cauldron Spell Memory & 7-Item Island Hunts**
+   - **Witch's Cauldron** *(Wizard's Tower Potion Lab)*: Watch the Wizard Cat toss 3 colorful glowing ingredients into a bubbling pot, then repeat the order for fireworks & coins.
+   - **7-Egg / 7-Flower Single-Visit Hunts** *(nod to Egg Hunter & Powder Kitten)*: Find 7 hidden painted eggs on Home Meadow or 7 glowing flowers in Mushroom Forest for a surprise badge & accessory.
+
+### Tier 3 — Quirky Stretch / Post-Flight Bonus Extras (Optional Delight)
+9. **Secret Appliance Portal ("Washing Machine" -> Cozy Toyrooms!)**
+   - A kid-friendly, zero-scary nod to *Kitten Game*'s weird elevator & backrooms dimensions (*Infinite Corridors* / *The End*).
+   - Crawl into a rattling magic washing machine in the cottage laundry nook to warp to the **Cozy Toyrooms** — bright pastel pillow-fort hallways hiding **Glitch Cat**, a silly elevator, and a **5-Room "Spot the Funny Difference"** challenge (`CAT.EXE` -> *"Why is the sofa upside-down?!"*) to unlock **Lost Kitty** and the **Starlight Dolphin**.
+10. **Rotating "Party Bell" Lobby Mini-Events + Day/Night & Photo Mode**
+    - Every few minutes (or whenever she rings Home Meadow's **Party Bell**), an optional pop-up invites her and the AI kittens to play **Red Light, Green Light** (giant sleepy Mama Cat — freeze in a Loaf pose!) or **Simon Says** (copy Wizard Cat's icon emotes).
+    - **Sun / Sunset / Starry Night** toggle (makes Glow-in-the-Dark skins, fireflies, and Moon Cat shine) + a **Selfie / Photo Mode** snap button.

@@ -1,13 +1,13 @@
-# 3D Kitten Game 🐱✨
+# Whisker Isles 🐱🏝️
 
-An offline-first 3D kitten exploration, morphing, and dress-up game inspired by Roblox's **Kitten Game** (by *Bro_IsThisReal*), designed specifically for smooth touch play on a **Samsung tablet during a plane ride**.
+An offline 3D kitten adventure built in **Godot 4** for the **Samsung Galaxy Tab S9**, blending an open-ocean island platformer with the morphs, badges, secrets, and playful surprises of Roblox's **Kitten Game** (*Bro_IsThisReal*).
 
 ## Highlights
-- **100% Offline Ready (Airplane Mode)**: Built as an installable Progressive Web App (PWA) so it runs full-screen with zero internet connection, zero ads, and zero paywalls.
-- **Cat Morphs & Special Breeds**: Play as classic kittens (Tabby, Calico, Tuxedo, Siamese, Baby Kitten) and unlock magical morphs (Shark Cat, Galaxy Cat, Bee Cat, Rainbow Cat, Snow Cat).
-- **Dress-Up & Emotes**: Hats, crowns, bows, wings, glasses, plus Loaf, Sit, Sleep, Spin, and Trumpet emotes.
-- **5 Cozy 3D Zones**: Cozy House, Sunny Playground, Splashy Beach & Pond, Secret Treehouse Obby, and Snowy Winter Island.
-- **Alive Even Offline**: Friendly AI kitty companions that wander, nap, chase yarn, and meow back.
+- **Plane-Ride Ready**: 100% offline, zero ads, zero paywalls, zero game-over, crash-safe auto-save, locked **60 FPS** (optional **120 FPS** when plugged in).
+- **7 Connected Islands**: Home Meadow (hub), Beach Bay, Mushroom Forest, Candy Clouds, Snowy Peaks, the 4-floor Wizard's Tower, and Sky Castle.
+- **Ocean Travel & Rides**: Hop onto a **Dolphin** automatically in deep water, launch from **Island Cannons**, and unlock the **Sea Turtle**, **Orca**, **Seahorse**, **Narwhal**, and **Giant Rubber Duck**.
+- **Deep Kitten Maker & Dress-Up**: 12+ breeds, body & coat sliders, special skins, hats, wings, trails, pet companions, and an icon-only emote wheel.
+- **Roblox *Kitten Game* Extras**: Rescuable hidden kittens & pop-up badges, Morph-Anywhere HUD + Morph Pads, Gemstone Dolphins, XP Level perks (Toy Trumpet, Neon Antlers), Magic Milk / Tiny Berry consumables, offline AI Kitten friends, morph Cat Powers, Witch's Cauldron, and the secret Cozy Toyrooms portal.
 
 ## Documentation
-- See [GAME_DESIGN_PLAN.md](./GAME_DESIGN_PLAN.md) for the full game design, tablet UX, technical architecture, and phased build roadmap.
+- Read the full Core Plan & Tiered Roblox Extras in [GAME_DESIGN_PLAN.md](./GAME_DESIGN_PLAN.md).
