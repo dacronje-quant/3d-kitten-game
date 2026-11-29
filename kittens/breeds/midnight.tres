@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Midnight"
+sort_order = 2
+description = "Sleek black kitten with glowing amber eyes."
+base_color = Color(0.06, 0.055, 0.065, 1)
+secondary_color = Color(0.12, 0.1, 0.11, 1)
+belly_lighten = 0.0
+fur_length = 0.3
+chubby = 0.25
+eye_size = 1.1
+eye_color_left = Color(1.0, 0.72, 0.12, 1)
+eye_color_right = Color(1.0, 0.72, 0.12, 1)
+pupil_size = 0.55
+nose_color = Color(0.13, 0.11, 0.12, 1)
+paw_pad_color = Color(0.18, 0.15, 0.16, 1)
+inner_ear_color = Color(0.42, 0.28, 0.3, 1)
+whisker_color = Color(0.85, 0.85, 0.85, 1)

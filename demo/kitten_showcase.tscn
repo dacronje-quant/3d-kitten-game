@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://demo/kitten_showcase.gd" id="1_show"]
+
+[node name="KittenShowcase" type="Node3D"]
+script = ExtResource("1_show")

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Ginger Tabby"
+sort_order = 6
+description = "Marmalade stripes, a cheeky M on the forehead and little white socks."
+pattern = 1
+base_color = Color(0.96, 0.6, 0.27, 1)
+secondary_color = Color(0.7, 0.3, 0.08, 1)
+white_amount = 0.14
+belly_lighten = 0.45
+fur_length = 0.36
+chubby = 0.4
+eye_color_left = Color(0.98, 0.68, 0.2, 1)
+eye_color_right = Color(0.98, 0.68, 0.2, 1)
+nose_color = Color(0.95, 0.55, 0.52, 1)
+paw_pad_color = Color(0.95, 0.58, 0.6, 1)

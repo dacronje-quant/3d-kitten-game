@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Galaxy Kitty"
+sort_order = 30
+description = "Unlockable skin: a kitten made of starlight."
+skin = 1
+base_color = Color(0.15, 0.08, 0.35, 1)
+fur_length = 0.45
+chubby = 0.4
+cheeks = 0.7
+eye_size = 1.25
+eye_color_left = Color(1.0, 0.55, 0.9, 1)
+eye_color_right = Color(1.0, 0.55, 0.9, 1)
+pupil_size = 0.6
+nose_color = Color(0.7, 0.45, 0.95, 1)
+paw_pad_color = Color(0.75, 0.5, 1.0, 1)
+inner_ear_color = Color(0.6, 0.4, 0.95, 1)
+whisker_color = Color(0.9, 0.85, 1.0, 1)
+skin_intensity = 1.0

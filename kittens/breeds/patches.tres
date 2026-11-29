@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Patches"
+sort_order = 5
+description = "A white kitten splashed with dark patches. No two look alike."
+base_color = Color(0.16, 0.14, 0.13, 1)
+secondary_color = Color(0.3, 0.26, 0.24, 1)
+belly_lighten = 0.0
+white_amount = 0.64
+white_patchiness = 0.9
+coat_seed = 12
+fur_length = 0.35
+chubby = 0.45
+eye_color_left = Color(0.78, 0.86, 0.3, 1)
+eye_color_right = Color(0.78, 0.86, 0.3, 1)
+nose_color = Color(0.9, 0.55, 0.6, 1)

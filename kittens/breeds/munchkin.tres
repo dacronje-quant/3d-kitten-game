@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Munchkin"
+sort_order = 22
+description = "Tiny legs, tons of zoomies. Soft blue-cream tortie."
+pattern = 3
+base_color = Color(0.62, 0.63, 0.7, 1)
+secondary_color = Color(0.95, 0.82, 0.65, 1)
+leg_length = 0.55
+chubby = 0.45
+fur_length = 0.4
+coat_seed = 31
+eye_color_left = Color(0.95, 0.6, 0.18, 1)
+eye_color_right = Color(0.95, 0.6, 0.18, 1)
+eye_size = 1.15
+nose_color = Color(0.75, 0.55, 0.6, 1)

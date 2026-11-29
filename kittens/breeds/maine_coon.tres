@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Maine Coon"
+sort_order = 10
+description = "Gentle giant: brown tabby, lynx-tipped ears, a lion mane and a huge plume of a tail."
+pattern = 1
+base_color = Color(0.62, 0.47, 0.31, 1)
+secondary_color = Color(0.19, 0.12, 0.07, 1)
+white_amount = 0.24
+belly_lighten = 0.4
+size = 1.3
+body_length = 1.15
+chubby = 0.4
+leg_thickness = 1.15
+fur_length = 0.72
+ruff = 0.95
+tail_fluff = 1.0
+tail_length = 1.25
+ear_size = 1.25
+ear_tufts = 1.0
+ear_pointiness = 0.8
+muzzle = 0.8
+cheeks = 0.45
+eye_color_left = Color(0.82, 0.76, 0.3, 1)
+eye_color_right = Color(0.82, 0.76, 0.3, 1)
+nose_color = Color(0.62, 0.36, 0.3, 1)

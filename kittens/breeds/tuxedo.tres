@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Tuxedo"
+sort_order = 3
+description = "Dressed for the ball: black coat, white bib, socks and blaze."
+base_color = Color(0.07, 0.065, 0.07, 1)
+secondary_color = Color(0.12, 0.1, 0.11, 1)
+belly_lighten = 0.0
+white_amount = 0.44
+white_patchiness = 0.05
+fur_length = 0.32
+eye_color_left = Color(0.5, 0.85, 0.3, 1)
+eye_color_right = Color(0.5, 0.85, 0.3, 1)
+nose_color = Color(0.88, 0.5, 0.56, 1)
+paw_pad_color = Color(0.2, 0.16, 0.17, 1)
+inner_ear_color = Color(0.55, 0.36, 0.38, 1)

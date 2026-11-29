@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Bengal"
+sort_order = 20
+description = "Wild-looking rosettes on a glittery golden pelt."
+pattern = 2
+base_color = Color(0.9, 0.64, 0.3, 1)
+secondary_color = Color(0.2, 0.12, 0.06, 1)
+belly_lighten = 0.75
+pattern_contrast = 0.95
+fur_length = 0.18
+fur_density = 1.5
+chubby = 0.15
+body_length = 1.12
+leg_length = 1.1
+muzzle = 0.7
+cheeks = 0.3
+ear_size = 0.95
+eye_color_left = Color(0.6, 0.82, 0.28, 1)
+eye_color_right = Color(0.6, 0.82, 0.28, 1)
+nose_color = Color(0.75, 0.4, 0.35, 1)

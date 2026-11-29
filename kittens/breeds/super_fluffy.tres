@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Super Fluffy"
+sort_order = 12
+description = "The fluffiest kitten on the islands: a round peach cotton-cloud with a creamy chest and big green eyes."
+base_color = Color(1.0, 0.7, 0.48, 1)
+secondary_color = Color(0.96, 0.7, 0.52, 1)
+belly_lighten = 0.6
+fur_length = 1.0
+fur_softness = 0.7
+ruff = 1.0
+tail_fluff = 1.0
+chubby = 0.75
+size = 1.05
+cheeks = 1.0
+head_width = 1.12
+eye_size = 1.3
+ear_size = 0.95
+eye_color_left = Color(0.5, 0.86, 0.38, 1)
+eye_color_right = Color(0.5, 0.86, 0.38, 1)
+pupil_size = 0.6
+nose_color = Color(0.96, 0.6, 0.6, 1)
+muzzle = 0.35
+ear_pointiness = 0.3
+paw_pad_color = Color(0.98, 0.62, 0.66, 1)

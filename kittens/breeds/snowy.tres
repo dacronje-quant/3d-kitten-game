@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Snowy"
+sort_order = 1
+description = "Pure white with odd eyes: one ice-blue, one gold."
+base_color = Color(0.97, 0.96, 0.94, 1)
+secondary_color = Color(0.85, 0.84, 0.84, 1)
+belly_lighten = 0.0
+fur_length = 0.5
+chubby = 0.4
+cheeks = 0.65
+eye_size = 1.12
+eye_color_left = Color(0.42, 0.72, 1.0, 1)
+eye_color_right = Color(1.0, 0.78, 0.25, 1)
+nose_color = Color(0.97, 0.62, 0.68, 1)
+paw_pad_color = Color(0.98, 0.66, 0.72, 1)
+ruff = 0.3
+tail_fluff = 0.35

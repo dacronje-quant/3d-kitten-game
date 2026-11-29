@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Sphynx"
+sort_order = 21
+description = "No fur, all heart. Soft peachy skin and enormous ears."
+base_color = Color(0.9, 0.74, 0.68, 1)
+secondary_color = Color(0.6, 0.5, 0.52, 1)
+belly_lighten = 0.2
+fur_length = 0.0
+chubby = 0.18
+ear_size = 1.55
+ear_width = 1.2
+ear_spread = 0.7
+ear_pointiness = 0.4
+eye_size = 1.15
+eye_almond = 0.45
+muzzle = 0.6
+cheeks = 0.55
+whisker_length = 0.3
+tail_thickness = 0.75
+eye_color_left = Color(0.5, 0.82, 0.45, 1)
+eye_color_right = Color(0.5, 0.82, 0.45, 1)
+nose_color = Color(0.88, 0.58, 0.58, 1)
+inner_ear_color = Color(0.95, 0.68, 0.66, 1)

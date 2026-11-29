@@ -1,0 +1,647 @@
+@tool
+class_name Kitten
+extends Node3D
+## A fully procedural, rigged and animated kitten. Give it a [KittenBreed] and
+## it builds its own skeleton, skinned mesh, shell fur and eyes.
+##
+## The kitten faces +Z (Vector3.MODEL_FRONT) and its paws rest at this node's origin.
+## All animation is procedural, so it adapts to every body shape. The available
+## states are idle, walk, run, sit, loaf, sleep and jump. Blinking, glances, ear
+## twitches, breathing and tail sway run on top of all of them.
+##
+## [codeblock]
+## var k := Kitten.new()
+## k.breed = load("res://kittens/breeds/siamese.tres")
+## add_child(k)
+## k.anim = Kitten.Anim.SIT
+## k.meow()
+## [/codeblock]
+
+signal rebuilt
+
+enum Anim { IDLE, WALK, RUN, SIT, LOAF, SLEEP, JUMP }
+
+const FUR_BASE_SHADER := preload("res://kittens/shaders/kitten_fur_base.gdshader")
+const FUR_SHELL_SHADER := preload("res://kittens/shaders/kitten_fur_shell.gdshader")
+const EYE_SHADER := preload("res://kittens/shaders/kitten_eye.gdshader")
+const NOSE_SHADER := preload("res://kittens/shaders/kitten_nose.gdshader")
+const WHISKER_SHADER := preload("res://kittens/shaders/kitten_whisker.gdshader")
+## Fur shells per quality level: Off, Low (mobile), Medium, High.
+const SHELLS_BY_QUALITY: PackedInt32Array = [0, 8, 14, 22]
+const B := KittenBuilder.Bone
+const BLEND_TIME := 0.28
+## How much of the sit tilt comes from bending the spine rather than the hips.
+const SIT_SPINE_SHARE := 0.9
+## Extra upward bend of the chest when sitting (does not change shoulder height).
+const SIT_CHEST_LIFT := 0.35
+
+@export var breed: KittenBreed:
+	set(value):
+		breed = value
+		if is_inside_tree():
+			rebuild()
+@export var anim: Anim = Anim.IDLE
+## 0 = no shells (flat fur), 1 = mobile, 2 = default, 3 = hero close-ups.
+@export_range(0, 3) var fur_quality := 2:
+	set(value):
+		fur_quality = clampi(value, 0, 3)
+		if is_inside_tree() and mesh_instance:
+			refresh_materials()
+## Blinking, glances, ear twitches and tail sway.
+@export var alive := true
+## When set, the head and eyes follow this node.
+@export var look_target: Node3D
+@export var animate_in_editor := true
+
+## Multiplies walk and run cadence (match it to your movement speed).
+var gait_speed := 1.0
+var skeleton: Skeleton3D
+var mesh_instance: MeshInstance3D
+var model: Node3D
+var info: Dictionary = {}
+
+var _surfaces: Dictionary = {}
+var _rest_local: PackedVector3Array = PackedVector3Array()
+var _fur_mats: Array[ShaderMaterial] = []
+var _eye_mat: ShaderMaterial
+var _nose_mat: ShaderMaterial
+var _whisker_mat: ShaderMaterial
+var _geo_hash := 0
+var _mat_hash := 0
+var _watch_timer := 0.0
+
+var _t := 0.0
+var _phase := 0.0
+var _w: PackedFloat32Array = PackedFloat32Array()
+var _sit_a := 0.4
+var _sit_b := 0.2
+var _sit_drop := 0.0
+var _loaf_drop := 0.0
+var _rng := RandomNumberGenerator.new()
+var _blink_t := -1.0
+var _blink_len := 0.16
+var _blink_timer := 2.0
+var _ear_tw: Array[float] = [0.0, 0.0]
+var _ear_timer := 3.0
+var _glance := Vector2.ZERO
+var _glance_target := Vector2.ZERO
+var _glance_timer := 1.5
+var _tilt := 0.0
+var _tilt_target := 0.0
+var _look := Vector2.ZERO
+var _look_point := Vector3.ZERO
+var _has_look_point := false
+var _meow_t := -1.0
+var _mouth := 0.0
+
+
+class Pose:
+	var rot: Array[Quaternion] = []
+	var off: Array[Vector3] = []
+	var scl: Array[Vector3] = []
+
+	func _init(count: int) -> void:
+		rot.resize(count)
+		off.resize(count)
+		scl.resize(count)
+		reset()
+
+	func reset() -> void:
+		for i in rot.size():
+			rot[i] = Quaternion.IDENTITY
+			off[i] = Vector3.ZERO
+			scl[i] = Vector3.ONE
+
+
+func _ready() -> void:
+	_rng.randomize()
+	_t = _rng.randf() * 10.0
+	_w.resize(Anim.size())
+	_w.fill(0.0)
+	_w[anim] = 1.0
+	rebuild()
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+
+func get_breed() -> KittenBreed:
+	if breed == null:
+		breed = KittenBreed.new()
+	return breed
+
+
+## Rebuilds the skeleton, mesh and materials from the current breed.
+func rebuild() -> void:
+	var br := get_breed()
+	var res := KittenBuilder.new(br).build()
+	if model == null:
+		model = Node3D.new()
+		model.name = "Model"
+		add_child(model, false, Node.INTERNAL_MODE_BACK)
+		skeleton = Skeleton3D.new()
+		skeleton.name = "Skeleton"
+		model.add_child(skeleton)
+		mesh_instance = MeshInstance3D.new()
+		mesh_instance.name = "Mesh"
+		skeleton.add_child(mesh_instance)
+	skeleton.clear_bones()
+	for i in res.bone_names.size():
+		skeleton.add_bone(res.bone_names[i])
+	_rest_local.resize(res.bone_names.size())
+	for i in res.bone_names.size():
+		var parent := res.bone_parents[i]
+		var local := res.bone_rest[i]
+		if parent >= 0:
+			skeleton.set_bone_parent(i, parent)
+			local -= res.bone_rest[parent]
+		_rest_local[i] = local
+		skeleton.set_bone_rest(i, Transform3D(Basis.IDENTITY, local))
+	skeleton.reset_bone_poses()
+	mesh_instance.mesh = res.mesh
+	mesh_instance.skin = skeleton.create_skin_from_rest_transforms()
+	mesh_instance.skeleton = NodePath("..")
+	model.scale = Vector3.ONE * br.size
+	_surfaces = res.surfaces
+	info = res.info
+	_compute_pose_constants()
+	refresh_materials()
+	_geo_hash = br.geometry_hash()
+	_mat_hash = br.material_hash()
+	rebuilt.emit()
+
+
+## Re-applies colours, pattern, fur and eye settings without rebuilding the mesh.
+func refresh_materials() -> void:
+	if mesh_instance == null:
+		return
+	var br := get_breed()
+	var shells := SHELLS_BY_QUALITY[fur_quality] if br.fur_length > 0.01 else 0
+	if _fur_mats.size() != shells + 1:
+		_fur_mats.clear()
+		var base := ShaderMaterial.new()
+		base.shader = FUR_BASE_SHADER
+		_fur_mats.append(base)
+		var prev := base
+		for i in shells:
+			var m := ShaderMaterial.new()
+			m.shader = FUR_SHELL_SHADER
+			m.set_shader_parameter("shell_h", float(i + 1) / shells)
+			prev.next_pass = m
+			prev = m
+			_fur_mats.append(m)
+	if _eye_mat == null:
+		_eye_mat = ShaderMaterial.new()
+		_eye_mat.shader = EYE_SHADER
+		_nose_mat = ShaderMaterial.new()
+		_nose_mat.shader = NOSE_SHADER
+		_whisker_mat = ShaderMaterial.new()
+		_whisker_mat.shader = WHISKER_SHADER
+	if _surfaces.has("fur"):
+		mesh_instance.set_surface_override_material(_surfaces.fur, _fur_mats[0])
+	if _surfaces.has("eyes"):
+		mesh_instance.set_surface_override_material(_surfaces.eyes, _eye_mat)
+	if _surfaces.has("nose"):
+		mesh_instance.set_surface_override_material(_surfaces.nose, _nose_mat)
+	if _surfaces.has("whiskers"):
+		mesh_instance.set_surface_override_material(_surfaces.whiskers, _whisker_mat)
+
+	var seed_rng := RandomNumberGenerator.new()
+	seed_rng.seed = br.coat_seed
+	var seed_off := Vector3(seed_rng.randf(), seed_rng.randf(), seed_rng.randf()) * 37.0
+	var params := {
+		"pattern": int(br.pattern), "skin": int(br.skin),
+		"base_color": br.base_color, "secondary_color": br.secondary_color,
+		"white_color": br.white_color, "inner_ear_color": br.inner_ear_color,
+		"pad_color": br.paw_pad_color, "skin_color": br.skin_color,
+		"mouth_color": br.nose_color.darkened(0.7),
+		"white_amount": br.white_amount, "white_patchiness": br.white_patchiness,
+		"white_gloves": br.white_gloves,
+		"pattern_scale": br.pattern_scale, "pattern_contrast": br.pattern_contrast,
+		"belly_lighten": br.belly_lighten, "skin_intensity": br.skin_intensity,
+		"seed_offset": seed_off,
+		"fur_length": (0.003 + 0.024 * br.fur_length) * clampf(1.0 / maxf(br.size, 0.01), 0.75, 1.0),
+		"fur_density": br.fur_density, "fur_gravity": br.fur_softness,
+		"root_shade": 0.62 if shells > 0 else 1.0,
+		"mouth_open": _mouth,
+	}
+	for m in _fur_mats:
+		for key in params:
+			m.set_shader_parameter(key, params[key])
+	_eye_mat.set_shader_parameter("iris_left", br.eye_color_left)
+	_eye_mat.set_shader_parameter("iris_right", br.eye_color_right)
+	_eye_mat.set_shader_parameter("pupil", br.pupil_size)
+	_eye_mat.set_shader_parameter("almond", br.eye_almond)
+	_eye_mat.set_shader_parameter("lid_color", face_color())
+	_nose_mat.set_shader_parameter("nose_color", br.nose_color)
+	_whisker_mat.set_shader_parameter("whisker_color", br.whisker_color)
+	_mat_hash = br.material_hash()
+
+
+## Roughly the fur colour around the eyes. Used for the eyelids.
+func face_color() -> Color:
+	var br := get_breed()
+	match br.skin:
+		KittenBreed.SkinType.GALAXY:
+			return Color(0.12, 0.07, 0.3)
+		KittenBreed.SkinType.GOLDEN:
+			return Color(0.95, 0.72, 0.32)
+		KittenBreed.SkinType.CANDY:
+			return Color(1.0, 0.65, 0.82)
+		KittenBreed.SkinType.SNOWFLAKE:
+			return Color(0.85, 0.92, 1.0)
+		KittenBreed.SkinType.RAINBOW:
+			return Color(1.0, 0.8, 0.85)
+	var c := br.base_color
+	if br.pattern == KittenBreed.Pattern.COLORPOINT:
+		c = br.base_color.lerp(br.secondary_color, br.pattern_contrast)
+	return c * 0.92
+
+
+func play(state: Anim) -> void:
+	anim = state
+
+
+func meow() -> void:
+	_meow_t = 0.0
+
+
+func blink() -> void:
+	_blink_t = 0.0
+	_blink_len = 0.16
+
+
+func slow_blink() -> void:
+	_blink_t = 0.0
+	_blink_len = 0.9
+
+
+func look_at_point(global_point: Vector3) -> void:
+	_look_point = global_point
+	_has_look_point = true
+
+
+func clear_look() -> void:
+	_has_look_point = false
+	look_target = null
+
+
+## Model-space height of the head, scaled by size (handy for name tags and cameras).
+func get_head_height() -> float:
+	var hc: Vector3 = info.get("head_center", Vector3(0, 0.3, 0))
+	return hc.y * get_breed().size
+
+
+# ---------------------------------------------------------------------------
+# Frame update
+# ---------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		_editor_watch(delta)
+		if not animate_in_editor:
+			return
+	if skeleton == null or skeleton.get_bone_count() == 0:
+		return
+	_t += delta
+	var count := skeleton.get_bone_count()
+
+	for a in Anim.size():
+		_w[a] = move_toward(_w[a], 1.0 if a == anim else 0.0, delta / BLEND_TIME)
+	var w_walk := _w[Anim.WALK]
+	var w_run := _w[Anim.RUN]
+	var freq := 1.7
+	if w_walk + w_run > 0.001:
+		freq = (w_walk * 1.7 + w_run * 2.8) / (w_walk + w_run)
+	_phase = fmod(_phase + delta * TAU * freq * gait_speed, TAU * 100.0)
+
+	var out := Pose.new(count)
+	var tmp := Pose.new(count)
+	var acc := 0.0
+	for a in Anim.size():
+		var w := _w[a]
+		if w < 0.001:
+			continue
+		tmp.reset()
+		_pose(a, tmp)
+		acc += w
+		var k := w / acc
+		for i in count:
+			out.rot[i] = out.rot[i].slerp(tmp.rot[i], k)
+			out.off[i] = out.off[i].lerp(tmp.off[i], k)
+			out.scl[i] = out.scl[i].lerp(tmp.scl[i], k)
+	_overlay(out, delta)
+	for i in count:
+		skeleton.set_bone_pose_position(i, _rest_local[i] + out.off[i])
+		skeleton.set_bone_pose_rotation(i, out.rot[i].normalized())
+		skeleton.set_bone_pose_scale(i, out.scl[i])
+
+
+func _editor_watch(delta: float) -> void:
+	_watch_timer -= delta
+	if _watch_timer > 0.0:
+		return
+	_watch_timer = 0.3
+	var br := get_breed()
+	if br.geometry_hash() != _geo_hash:
+		rebuild()
+	elif br.material_hash() != _mat_hash:
+		refresh_materials()
+
+
+func _compute_pose_constants() -> void:
+	if info.is_empty():
+		return
+	# Sit: tip the body up around the hips and bend the spine until the shoulders
+	# are exactly one front-leg length above the ground, with the rump on the ground.
+	var hp: Vector3 = info.hips
+	var sp: Vector3 = info.spine
+	var sh: Vector3 = info.shoulder
+	var rb: Vector3 = info.rump_bottom
+	var target: float = float(info.front_leg_length) * 0.97
+	var lo := 0.0
+	var hi := 1.1
+	for it in 24:
+		var a := (lo + hi) * 0.5
+		var rump := qx(-a) * (rb - hp)
+		var shoulder := qx(-a) * ((sp - hp) + qx(-a * SIT_SPINE_SHARE) * (sh - sp))
+		if shoulder.y - rump.y < target:
+			lo = a
+		else:
+			hi = a
+	_sit_a = (lo + hi) * 0.5
+	_sit_b = _sit_a * SIT_SPINE_SHARE
+	_sit_drop = -(qx(-_sit_a) * (rb - hp)).y - hp.y
+	_loaf_drop = -(float(info.belly_bottom) - 0.004)
+
+
+# ---------------------------------------------------------------------------
+# Poses
+# ---------------------------------------------------------------------------
+
+static func qx(a: float) -> Quaternion:
+	return Quaternion(Vector3.RIGHT, a)
+
+
+static func qy(a: float) -> Quaternion:
+	return Quaternion(Vector3.UP, a)
+
+
+static func qz(a: float) -> Quaternion:
+	return Quaternion(Vector3.BACK, a)
+
+
+func _pose(state: int, p: Pose) -> void:
+	match state:
+		Anim.IDLE:
+			_pose_idle(p)
+		Anim.WALK:
+			_pose_gait(p, false)
+		Anim.RUN:
+			_pose_gait(p, true)
+		Anim.SIT:
+			_pose_sit(p)
+		Anim.LOAF:
+			_pose_loaf(p, false)
+		Anim.SLEEP:
+			_pose_loaf(p, true)
+		Anim.JUMP:
+			_pose_jump(p)
+
+
+func _pose_idle(p: Pose) -> void:
+	var shift := sin(_t * 0.6)
+	p.rot[B.HIPS] = qz(0.015 * shift)
+	p.rot[B.CHEST] = qz(-0.02 * shift)
+	p.rot[B.NECK] = qx(-0.05)
+	p.rot[B.TAIL_0] = qx(-0.15)
+	p.rot[B.TAIL_1] = qx(-0.1)
+
+
+func _pose_gait(p: Pose, run: bool) -> void:
+	var ph := _phase
+	# Walk is a lateral sequence. Run is a bounding gallop.
+	var offsets: Array = [0.0, 0.12, 0.5, 0.62] if run else [0.25, 0.75, 0.0, 0.5]
+	var amp_f := 0.85 if run else 0.42
+	var amp_r := 0.8 if run else 0.38
+	for leg in 4:
+		var o: float = float(offsets[leg]) * TAU
+		var s := sin(ph + o)
+		var lift := maxf(0.0, cos(ph + o))
+		var i := B.FL_UPPER + leg * 3
+		if leg < 2:
+			p.rot[i] = qx(-amp_f * s)
+			p.rot[i + 1] = qx((1.4 if run else 1.0) * lift)
+			p.rot[i + 2] = qx(0.7 * lift)
+		else:
+			p.rot[i] = qx(-amp_r * s - 0.25 * lift)
+			p.rot[i + 1] = qx(0.9 * lift)
+			p.rot[i + 2] = qx(-0.5 * lift)
+	if run:
+		var flex := sin(ph + PI * 0.25)
+		p.off[B.HIPS] = Vector3(0.0, 0.012 * absf(sin(ph)), 0.0)
+		p.rot[B.HIPS] = qx(0.1 * flex)
+		p.rot[B.SPINE] = qx(-0.22 * flex)
+		p.rot[B.NECK] = qx(0.12 * flex - 0.05)
+		p.rot[B.TAIL_0] = qx(-0.1 + 0.2 * flex)
+		p.rot[B.TAIL_1] = qx(-0.25)
+		p.rot[B.TAIL_2] = qx(-0.25)
+	else:
+		p.off[B.HIPS] = Vector3(0.0, 0.0035 * sin(ph * 2.0), 0.0)
+		p.rot[B.HIPS] = qz(0.035 * sin(ph))
+		p.rot[B.CHEST] = qz(-0.05 * sin(ph)) * qy(0.03 * sin(ph))
+		p.rot[B.NECK] = qx(-0.06 + 0.03 * sin(ph * 2.0))
+		p.rot[B.TAIL_0] = qx(0.35)
+		p.rot[B.TAIL_1] = qx(0.1)
+
+
+func _tail_flat(p: Pose, lift: float, curl: float) -> void:
+	var pitches: Array = info.get("tail_pitch", [])
+	if pitches.size() < KittenBuilder.TAIL_SEGMENTS:
+		return
+	p.rot[B.TAIL_0] = qy(curl * 0.6) * qx(lift - float(pitches[0]))
+	for i in range(1, KittenBuilder.TAIL_SEGMENTS):
+		p.rot[B.TAIL_0 + i] = qy(curl) * qx(-(float(pitches[i]) - float(pitches[i - 1])))
+
+
+func _pose_sit(p: Pose) -> void:
+	var a := _sit_a
+	var tilt := _sit_a + _sit_b + SIT_CHEST_LIFT
+	p.off[B.HIPS] = Vector3(0.0, _sit_drop, 0.0)
+	p.rot[B.HIPS] = qx(-a)
+	p.rot[B.SPINE] = qx(-_sit_b)
+	p.rot[B.CHEST] = qx(-SIT_CHEST_LIFT)
+	p.rot[B.NECK] = qx(tilt * 0.6)
+	p.rot[B.HEAD] = qx(tilt * 0.32 - 0.05)
+	for leg in [0, 1]:
+		var i: int = B.FL_UPPER + leg * 3
+		p.rot[i] = qx(tilt - 0.06)
+		p.rot[i + 2] = qx(-0.15)
+	# Haunches fold forward along the ground, hocks tuck back, feet point forward.
+	for leg in [2, 3]:
+		var i: int = B.FL_UPPER + leg * 3
+		p.rot[i] = qx(-(1.5 - a)) * qz(0.06 if leg == 2 else -0.06)
+		p.scl[i] = Vector3.ONE * 0.9
+		p.rot[i + 1] = qx(2.85)
+		p.scl[i + 1] = Vector3.ONE * 0.75
+		p.rot[i + 2] = qx(-1.45)
+	_tail_flat(p, a + 0.1, 0.32)
+
+
+func _pose_loaf(p: Pose, sleeping: bool) -> void:
+	p.off[B.ROOT] = Vector3(0.0, _loaf_drop, 0.0)
+	for leg in [0, 1]:
+		var i: int = B.FL_UPPER + leg * 3
+		p.rot[i] = qx(-1.35)
+		p.scl[i] = Vector3.ONE * 0.6
+		p.rot[i + 1] = qx(0.25)
+		p.rot[i + 2] = qx(0.9)
+	for leg in [2, 3]:
+		var i: int = B.FL_UPPER + leg * 3
+		p.rot[i] = qx(-1.25)
+		p.scl[i] = Vector3.ONE * 0.6
+		p.rot[i + 1] = qx(1.6)
+	if sleeping:
+		p.rot[B.NECK] = qx(0.45) * qy(0.25)
+		p.rot[B.HEAD] = qx(0.3) * qz(0.28)
+		p.rot[B.EAR_L] = qz(-0.25)
+		p.rot[B.EAR_R] = qz(0.25)
+		_tail_flat(p, 0.06, 0.45)
+	else:
+		p.rot[B.NECK] = qx(0.12)
+		_tail_flat(p, 0.06, 0.32)
+
+
+func _pose_jump(p: Pose) -> void:
+	p.rot[B.FL_UPPER] = qx(-0.9)
+	p.rot[B.FR_UPPER] = qx(-0.85)
+	p.rot[B.FL_LOWER] = qx(0.25)
+	p.rot[B.FR_LOWER] = qx(0.25)
+	p.rot[B.RL_UPPER] = qx(0.75)
+	p.rot[B.RR_UPPER] = qx(0.7)
+	p.rot[B.RL_LOWER] = qx(0.4)
+	p.rot[B.RR_LOWER] = qx(0.4)
+	p.rot[B.SPINE] = qx(0.05)
+	p.rot[B.NECK] = qx(-0.18)
+	p.rot[B.TAIL_0] = qx(0.45)
+	p.off[B.ROOT] = Vector3(0.0, 0.02, 0.0)
+	p.rot[B.EAR_L] = qx(0.25)
+	p.rot[B.EAR_R] = qx(0.25)
+
+
+# ---------------------------------------------------------------------------
+# Life layer: look, blink, ears, breathing, tail, meow
+# ---------------------------------------------------------------------------
+
+func _overlay(p: Pose, delta: float) -> void:
+	var w_sleep := _w[Anim.SLEEP]
+	var calm := _w[Anim.IDLE] + _w[Anim.SIT] + _w[Anim.LOAF]
+
+	# Breathing.
+	var breath_rate := lerpf(0.45, 0.25, w_sleep)
+	var breath := sin(_t * TAU * breath_rate)
+	p.off[B.SPINE] += Vector3(0.0, 0.0012 * breath * (1.0 + w_sleep), 0.0)
+	p.scl[B.CHEST] = p.scl[B.CHEST] * (1.0 + 0.012 * breath * (1.0 + w_sleep))
+
+	# Tail sway.
+	var amp := _w[Anim.IDLE] * 0.22 + _w[Anim.WALK] * 0.14 + _w[Anim.RUN] * 0.05 \
+		+ _w[Anim.SIT] * 0.1 + _w[Anim.LOAF] * 0.08 + w_sleep * 0.02 + _w[Anim.JUMP] * 0.05
+	if not alive:
+		amp *= 0.3
+	for i in KittenBuilder.TAIL_SEGMENTS:
+		var a := amp * (0.35 + i * 0.18) * sin(_t * 1.3 - i * 0.55)
+		p.rot[B.TAIL_0 + i] = p.rot[B.TAIL_0 + i] * qy(a)
+	p.rot[B.TAIL_5] = p.rot[B.TAIL_5] * qx(0.25 * sin(_t * 0.7) * (1.0 - w_sleep))
+
+	# Gaze: look target, look point or idle glances.
+	var target := Vector2.ZERO
+	var want_look := false
+	var tgt := Vector3.ZERO
+	if look_target != null and is_instance_valid(look_target):
+		tgt = look_target.global_position
+		want_look = true
+	elif _has_look_point:
+		tgt = _look_point
+		want_look = true
+	if want_look and skeleton.is_inside_tree():
+		var head_pose := skeleton.get_bone_global_pose(B.HEAD).origin
+		var local := skeleton.global_transform.affine_inverse() * tgt - head_pose
+		var yaw := atan2(local.x, local.z)
+		var pitch := -atan2(local.y, Vector2(local.x, local.z).length())
+		var fade := 1.0 - smoothstep(1.4, 2.0, absf(yaw))
+		target = Vector2(clampf(yaw, -1.1, 1.1), clampf(pitch, -0.6, 0.5)) * fade
+	if alive:
+		_glance_timer -= delta
+		if _glance_timer <= 0.0:
+			_glance_timer = _rng.randf_range(1.5, 4.5)
+			_glance_target = Vector2(_rng.randf_range(-0.55, 0.55), _rng.randf_range(-0.25, 0.15))
+			if want_look:
+				_glance_target *= 0.25
+			if _rng.randf() < 0.3:
+				_tilt_target = _rng.randf_range(-0.3, 0.3)
+			else:
+				_tilt_target = 0.0
+		_glance = _glance.lerp(_glance_target, 1.0 - exp(-delta * 4.0))
+		_tilt = lerpf(_tilt, _tilt_target, 1.0 - exp(-delta * 3.0))
+		target += _glance * clampf(calm, 0.0, 1.0)
+	target *= 1.0 - w_sleep
+	_look = _look.lerp(target, 1.0 - exp(-delta * 5.0))
+	var tilt := _tilt * (1.0 - w_sleep)
+	p.rot[B.NECK] = p.rot[B.NECK] * qy(_look.x * 0.45) * qx(_look.y * 0.4)
+	p.rot[B.HEAD] = p.rot[B.HEAD] * qy(_look.x * 0.55) * qx(_look.y * 0.6) * qz(tilt)
+	var eye_rot := qy(_glance.x * 0.35) * qx(_glance.y * 0.3)
+	p.rot[B.EYE_L] = eye_rot
+	p.rot[B.EYE_R] = eye_rot
+
+	# Ear twitches.
+	if alive:
+		_ear_timer -= delta
+		if _ear_timer <= 0.0:
+			_ear_timer = _rng.randf_range(2.0, 6.0)
+			_ear_tw[_rng.randi() % 2] = 0.001
+	for e in 2:
+		if _ear_tw[e] > 0.0:
+			_ear_tw[e] += delta / 0.28
+			if _ear_tw[e] >= 1.0:
+				_ear_tw[e] = 0.0
+		var tw := sin(_ear_tw[e] * PI) if _ear_tw[e] > 0.0 else 0.0
+		var side := 1.0 if e == 0 else -1.0
+		var bone := B.EAR_L if e == 0 else B.EAR_R
+		p.rot[bone] = p.rot[bone] * qz(-side * 0.35 * tw) * qx(-0.2 * tw) * qy(side * _look.x * 0.15)
+
+	# Meow: open mouth, lift the chin, flick the ears back.
+	if _meow_t >= 0.0:
+		_meow_t += delta
+		var k := _meow_t / 0.75
+		if k >= 1.0:
+			_meow_t = -1.0
+			_mouth = 0.0
+		else:
+			_mouth = pow(sin(k * PI), 0.7)
+		for m in _fur_mats:
+			m.set_shader_parameter("mouth_open", _mouth)
+		p.rot[B.HEAD] = p.rot[B.HEAD] * qx(-0.28 * _mouth)
+		p.rot[B.EAR_L] = p.rot[B.EAR_L] * qx(-0.2 * _mouth)
+		p.rot[B.EAR_R] = p.rot[B.EAR_R] * qx(-0.2 * _mouth)
+
+	# Blinking.
+	var lids := 0.0
+	if alive:
+		_blink_timer -= delta
+		if _blink_timer <= 0.0 and _blink_t < 0.0:
+			_blink_timer = _rng.randf_range(2.0, 5.5)
+			_blink_t = 0.0
+			_blink_len = 0.9 if (calm > 0.5 and _rng.randf() < 0.2) else 0.16
+	if _blink_t >= 0.0:
+		_blink_t += delta
+		var k := _blink_t / _blink_len
+		if k >= 1.0:
+			_blink_t = -1.0
+		else:
+			lids = sin(k * PI)
+			if _blink_len > 0.5:
+				lids = minf(1.0, lids * 1.6) * 0.85
+	lids = maxf(lids, w_sleep)
+	if _eye_mat:
+		_eye_mat.set_shader_parameter("blink", lids)

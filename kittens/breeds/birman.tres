@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Birman"
+sort_order = 13
+description = "The sacred cat of Burma: silky lilac points, deep sapphire eyes and pure white gloves."
+size = 1.08
+body_length = 1.05
+chubby = 0.5
+leg_thickness = 1.1
+tail_thickness = 1.05
+head_width = 1.06
+cheeks = 0.7
+muzzle = 0.55
+face_flat = 0.1
+eye_size = 1.15
+eye_almond = 0.22
+ear_size = 0.95
+ear_spread = 0.45
+ear_pointiness = 0.45
+fur_length = 0.62
+fur_density = 1.1
+fur_softness = 0.55
+ruff = 0.65
+tail_fluff = 0.7
+pattern = 4
+base_color = Color(0.98, 0.94, 0.9, 1)
+secondary_color = Color(0.56, 0.46, 0.53, 1)
+white_color = Color(0.99, 0.985, 0.98, 1)
+white_gloves = 0.38
+pattern_contrast = 0.97
+belly_lighten = 0.3
+eye_color_left = Color(0.12, 0.3, 0.98, 1)
+eye_color_right = Color(0.12, 0.3, 0.98, 1)
+pupil_size = 0.5
+nose_color = Color(0.78, 0.6, 0.68, 1)
+paw_pad_color = Color(0.96, 0.68, 0.74, 1)
+inner_ear_color = Color(0.86, 0.66, 0.72, 1)

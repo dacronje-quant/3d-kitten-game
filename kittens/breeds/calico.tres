@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Calico"
+sort_order = 8
+description = "Three colours of luck: ginger and black patches on white."
+pattern = 3
+base_color = Color(0.95, 0.6, 0.26, 1)
+secondary_color = Color(0.1, 0.08, 0.08, 1)
+white_amount = 0.58
+white_patchiness = 0.6
+coat_seed = 7
+fur_length = 0.36
+chubby = 0.35
+eye_color_left = Color(0.68, 0.82, 0.25, 1)
+eye_color_right = Color(0.68, 0.82, 0.25, 1)
+nose_color = Color(0.93, 0.55, 0.58, 1)
