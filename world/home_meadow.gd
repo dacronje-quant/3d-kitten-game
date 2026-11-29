@@ -1,0 +1,646 @@
+extends Node3D
+## Home Meadow, the hub island: her cottage, the dock, the giant oak and its
+## climb to the treasure chest, with the other six islands on the horizon.
+##
+## Command-line options (after `--`):
+##   --fresh                 ignore and don't write the save
+##   --breed=siamese         play as another breed
+##   --bot                   let ClimbBot play the climb; prints the result
+##   --quit                  quit when the bot finishes (exit code 0 = reached the chest)
+##   --report                print every hop of the climb against the kitten's limits
+##   --at=N | --at=top       start on route platform N or on the deck
+##   --shot=out.png          save a screenshot after --frames=N (default 90) and quit
+##   --cam=overview|tree|island|islands|park|inside|campfire|face|isle   fixed camera for the screenshot
+##   --yaw=deg --pitch=deg --dist=m       follow-camera angle for the screenshot
+##   --noui                  hide the touch controls and HUD
+##   --night / --day         start at night or by day
+##   --outfit=crown_golden,eye_patch_coal   wear these outfit items
+##   --activitytest          try every playground activity and the cottage, print PASS/FAIL
+##   --island=beach_bay      start on that island (with --bot: climb its landmark;
+##                           --climb=MiniA picks a mini climb)
+##   --travel=beach_bay      ride a dolphin from the hub dock to that island (PASS/FAIL)
+##   --cannontest            fire the hub cannon to Beach Bay and back (PASS/FAIL)
+
+@export var music_track := "home_meadow"
+
+@onready var terrain: IslandTerrain = $Terrain
+@onready var oak: GiantOak = $Oak
+@onready var climb: ClimbPath = $Oak/ClimbPath
+@onready var player: KittenPlayer = $Player
+@onready var follow: FollowCamera = $FollowCamera
+@onready var controls: TouchControls = $UI/TouchControls
+@onready var hud: Hud = $UI/Hud
+@onready var dock: Dock = $Dock
+
+var args: Dictionary = {}
+var bot: ClimbBot
+var day_night: DayNight
+var streamer: IslandStreamer
+## The climb `--bot` / `--at` use (the oak, or an island's with --island).
+var bot_climb: ClimbPath
+var _frames := 0
+var _shot_cam: Camera3D
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--"):
+			var kv := a.substr(2).split("=", true, 1)
+			args[kv[0]] = kv[1] if kv.size() > 1 else true
+	_setup_environment()
+	Music.play_island(music_track, day_night.is_night(), 0.6)
+	day_night.night_changed.connect(func(n: bool) -> void: Music.play_island(music_track, n, 3.0))
+	streamer = IslandStreamer.new()
+	streamer.name = "IslandStreamer"
+	add_child(streamer)
+	player.water_rescue = Dolphin.summon
+	var hub_landing := $HubLanding as Node3D
+	hub_landing.add_to_group("hub_landing")
+	hub_landing.position.y = terrain.height_at(hub_landing.position.x, hub_landing.position.z) + 0.1
+	var hub_cannon := $HubCannon as Node3D
+	hub_cannon.position.y = terrain.height_at(hub_cannon.position.x, hub_cannon.position.z)
+	if climb.route().is_empty():
+		climb.generate(self)
+	bot_climb = climb
+	player.controls = controls
+	player.camera = follow
+	follow.target = player
+	follow.controls = controls
+	var chest := climb.chest()
+	if chest:
+		chest.opened.connect(_on_chest_opened)
+		if Game.has_flag(chest.flag):
+			_show_dolphin_hint()
+	if args.has("report"):
+		if climb.report.is_empty():
+			print("(climb is baked: regenerate in the editor or run tools/bake_world.gd for the hop report)")
+		print(climb.describe())
+	_apply_args()
+
+
+func _apply_args() -> void:
+	if args.has("island"):
+		var isl := streamer.ensure_loaded(str(args.island))
+		if isl == null:
+			push_error("no island %s" % args.island)
+		else:
+			var lt := isl.landing_transform()
+			player.place_at(lt.origin + Vector3.UP * 0.3, lt.basis.get_euler().y)
+			bot_climb = isl.main_climb()
+			if args.has("climb"):
+				bot_climb = isl.get_node(str(args.climb) + "/ClimbPath") as ClimbPath
+	if args.has("at"):
+		var climb := bot_climb
+		var route := climb.route()
+		var idx := route.size() - 1 if str(args.at) == "top" else clampi(int(args.at), 0, route.size() - 1)
+		var plat := route[idx]
+		var p := plat.global_position + Vector3.UP * 0.3
+		if plat.style == ClimbPlatform.Style.DECK:
+			var a: float = plat.gaps[0]
+			var r := (plat.radius + plat.inner_radius) * 0.5
+			p = plat.global_transform * Vector3(cos(a) * r, 0.3, sin(a) * r)
+		var out: Vector3 = p - (climb.get_parent() as Node3D).global_position
+		player.place_at(p, atan2(-out.z, out.x))
+	if args.has("yaw"):
+		follow.yaw = deg_to_rad(float(args.yaw))
+		follow._manual_timer = 999.0
+	if args.has("pitch"):
+		follow.pitch = deg_to_rad(float(args.pitch))
+	if args.has("dist"):
+		follow.distance = float(args.dist)
+	if args.has("outfit"):
+		for id in str(args.outfit).split(","):
+			Game.unlock_item(id)
+	if args.has("noui"):
+		$UI.visible = false
+	if args.has("cam"):
+		_fixed_camera(str(args.cam))
+	if args.has("falltest"):
+		_fall_test()
+	if args.has("extrastest"):
+		_extras_test()
+	if args.has("activitytest"):
+		_activity_test()
+	if args.has("travel"):
+		_travel_test(str(args.travel))
+	if args.has("cannontest"):
+		_cannon_test()
+	if args.has("bot"):
+		_start_bot()
+
+
+func _start_bot() -> void:
+	if bot_climb.regenerate_on_load:
+		# Re-rolled climbs (the Wizard's Tower) build a frame later.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var names: Array = []
+		for mix in bot_climb.floor_styles:
+			var row: Array = []
+			for st in mix:
+				row.append(ClimbPlatform.Style.keys()[st])
+			names.append(row)
+		print("tower seed %d floors %s" % [bot_climb.seed, names])
+	if true:
+		bot = ClimbBot.new()
+		bot.time_limit = float(args.get("bot-time", 240.0))
+		add_child(bot)
+		if args.has("island") and not args.has("at"):
+			# Walk from the landing to the first stump first.
+			var first := bot_climb.route()[0]
+			player.place_at(first.global_position + Vector3.UP * 0.3)
+		bot.label = "%s %s" % [args.get("island", "home_meadow"), args.get("climb", "landmark")]
+		bot.start(player, bot_climb)
+		bot.finished.connect(func(ok: bool) -> void:
+			if args.has("shot"):
+				# Screenshot the celebration a moment after the chest opens.
+				await get_tree().create_timer(float(args.get("shot-delay", 2.0))).timeout
+				_save_shot()
+			if args.has("quit") or args.has("shot"):
+				get_tree().quit(0 if ok else 1))
+
+
+func _process(_delta: float) -> void:
+	if args.has("shot") and not args.has("bot"):
+		_frames += 1
+		if _frames == int(args.get("frames", 90)):
+			_save_shot()
+			get_tree().quit()
+
+
+func _save_shot() -> void:
+	var img := get_viewport().get_texture().get_image()
+	var err := img.save_png(str(args.shot))
+	print("screenshot ", args.shot, " -> ", error_string(err))
+
+
+## Lets the bot fetch the two hand-placed Golden Yarn Balls (roof and sea rock).
+func _extras_test() -> void:
+	var ex := $Extras
+	var marker := func(p: Vector3, r: float) -> Node3D:
+		var m := Node3D.new()
+		add_child(m)
+		m.global_position = p
+		m.set_meta("radius", r)
+		return m
+	var runs := [
+		["roof", [ex.get_node("RainBarrel"), ex.get_node("Crate"), ex.get_node("CrateSmall"),
+			marker.call(Vector3(-15.4, 7.0, 8.8), 0.8), marker.call(Vector3(-12.0, 9.2, 9.2), 0.6)], ex.get_node("RoofYarn"),
+			Vector3(-18.5, 3.1, 11.5)],
+		["sea rock", [ex.get_node("StepStone1"), ex.get_node("StepStone2"), ex.get_node("StepStone3"),
+			ex.get_node("SeaRock"), marker.call(Vector3(-21, 1.3, 41), 0.6)], ex.get_node("SeaRockYarn"),
+			Vector3(-8.5, 1.0, 29.5)],
+	]
+	# The oak's optional side branches: start on the main platform they leave from.
+	var sides := {}
+	for c in climb.get_children():
+		if c.has_meta("side_of"):
+			var key: int = c.get_meta("side_of")
+			if not sides.has(key):
+				sides[key] = []
+			sides[key].append(c)
+	for key in sides:
+		var from: ClimbPlatform = null
+		for plat in climb.route():
+			if int(plat.get_meta("route_index")) == key:
+				from = plat
+		var yarn := climb.get_node("GoldenYarn_%02d" % key)
+		var pts: Array = sides[key]
+		pts.sort_custom(func(a: Node, b: Node) -> bool: return a.name < b.name)
+		pts.append(marker.call(yarn.global_position + Vector3.DOWN * 1.0, 0.6))
+		runs.append(["oak side %d" % key, pts, yarn, from.global_position + Vector3.UP * 0.3])
+	var all_ok := true
+	for run in runs:
+		var yarn: Node = run[2]
+		player.place_at(run[3])
+		var b := ClimbBot.new()
+		b.label = run[0]
+		b.time_limit = 60.0
+		add_child(b)
+		var pts: Array[Node3D] = []
+		for n in run[1]:
+			pts.append(n)
+		b.start_route(player, pts, func() -> bool: return not is_instance_valid(yarn) or yarn.get("_taken"))
+		var ok: bool = await b.finished
+		all_ok = all_ok and ok
+		b.queue_free()
+		await get_tree().create_timer(0.5).timeout
+	print("EXTRASTEST ", "PASS" if all_ok else "FAIL", "  yarn=", Game.yarn)
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Walks off a high platform after touching a lantern: she must sparkle back to it.
+func _fall_test() -> void:
+	var cp: Checkpoint = null
+	for c in climb.get_children():
+		if c is Checkpoint and (cp == null or c.position.y > cp.position.y):
+			cp = c
+	player.place_at(cp.global_position + Vector3.UP * 0.3)
+	player.ai_active = true
+	player.respawned.connect(func() -> void: player.ai_move = Vector3.ZERO)
+	await get_tree().create_timer(1.0).timeout
+	var out := cp.global_position - oak.global_position
+	out.y = 0.0
+	player.ai_move = out.normalized()
+	await get_tree().create_timer(4.0).timeout
+	var ok_cp := player.falls == 1 and player.global_position.distance_to(cp.global_position) < 4.0
+	print("FALLTEST checkpoint: falls=%d dist=%.1f -> %s" % [player.falls, player.global_position.distance_to(cp.global_position), "PASS" if ok_cp else "FAIL"])
+	# Now walk into the sea from the dock: she should pop back onto dry land.
+	player.clear_checkpoint()
+	player.place_at(dock.global_transform * Vector3(0, 1.0, -dock.length + 0.6))
+	player.ai_move = (dock.global_transform.basis * Vector3(0, 0, -1)).normalized()
+	await get_tree().create_timer(4.0).timeout
+	var ok_sea := player.falls == 2 and player.global_position.y > 0.5
+	print("FALLTEST sea: falls=%d y=%.1f -> %s" % [player.falls, player.global_position.y, "PASS" if ok_sea else "FAIL"])
+	get_tree().quit(0 if ok_cp and ok_sea else 1)
+
+
+func _fixed_camera(preset: String) -> void:
+	_shot_cam = Camera3D.new()
+	_shot_cam.fov = 55.0
+	_shot_cam.far = 1400.0
+	add_child(_shot_cam)
+	var base := oak.global_position
+	match preset:
+		"overview":
+			_shot_cam.position = Vector3(-38, 30, 52)
+			_shot_cam.look_at(Vector3(-2, 5, 0))
+		"tree":
+			_shot_cam.position = base + Vector3(-24, 12, 20)
+			_shot_cam.look_at(base + Vector3(0, 10, 0))
+		"island":
+			_shot_cam.position = Vector3(0, 90, 95)
+			_shot_cam.look_at(Vector3(0, 0, 0))
+		"chest":
+			var ch := climb.chest()
+			_shot_cam.global_position = ch.global_transform * Vector3(1.6, 1.8, 3.2)
+			_shot_cam.look_at(ch.global_position + Vector3.UP * 0.7)
+		"park":
+			_shot_cam.position = Vector3(3, 13, 24)
+			_shot_cam.look_at(Vector3(18, 3.5, 3))
+		"inside":
+			var c := $Cottage as Node3D
+			_shot_cam.global_position = c.global_transform * Vector3(2.4, 2.9, 2.2)
+			_shot_cam.look_at(c.global_transform * Vector3(-1.2, 1.0, -1.2))
+			_shot_cam.fov = 75.0
+		"campfire":
+			_shot_cam.position = Vector3(-8.5, 6.5, 22)
+			_shot_cam.look_at(Vector3(-2, 3.4, 14))
+		"face":
+			var f := player.facing()
+			_shot_cam.global_position = player.global_position + f * 2.4 + Vector3.UP * 1.3 + f.cross(Vector3.UP) * 0.8
+			_shot_cam.look_at(player.global_position + Vector3.UP * 0.65)
+			_shot_cam.fov = 40.0
+		"isle":
+			var isl := streamer.loaded.get(str(args.get("island", "")), null) as Island
+			if isl:
+				var c := isl.global_position + Vector3.UP * (isl.ground_y + 2.0)
+				var out := isl.landing_transform().origin - c
+				out.y = 0.0
+				out = out.normalized().rotated(Vector3.UP, 0.5)
+				_shot_cam.global_position = c + out * isl.radius * 1.45 + Vector3.UP * isl.radius * 0.75
+				_shot_cam.look_at(c + Vector3.UP * 8.0)
+		"map":
+			_shot_cam.position = Vector3(0, 520, 260)
+			_shot_cam.look_at(Vector3(0, 0, -30))
+			_shot_cam.fov = 62.0
+			(get_node("DayNight") as DayNight).env.fog_density = 0.0004
+		"islands":
+			_shot_cam.position = base + Vector3(0, oak.climb_top + 3.0, 0) + Vector3(-4, 0, 6)
+			_shot_cam.look_at(_shot_cam.position + Vector3(0.2, -0.04, 1.0))
+	_shot_cam.current = true
+
+
+func _on_chest_opened() -> void:
+	player.clear_checkpoint()
+	var beach := $Horizon/BeachBay as Node3D
+	var look := beach.global_position - player.global_position
+	follow.vista(atan2(-look.x, -look.z), 4.5)
+	Game.set_flag("dock_open")
+	get_tree().create_timer(1.5).timeout.connect(_show_dolphin_hint)
+
+
+## A dolphin fin circling by the end of the dock: the promise of the next trip.
+func _show_dolphin_hint() -> void:
+	if has_node("DolphinHint"):
+		return
+	var hint := Node3D.new()
+	hint.name = "DolphinHint"
+	var mk := MeshKit.new()
+	var blue := Color(0.45, 0.62, 0.9)
+	mk.cylinder(Transform3D(Basis(Vector3(1, 0, 0), -0.5), Vector3.ZERO), 0.5, 0.0, 1.2, 6, blue)
+	mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 0)), 0.9, blue, 4, 8, 0.0, 0.0, 0.4, Color(0.9, 0.95, 1.0))
+	mk.make_instance(hint, "Fin")
+	add_child(hint)
+	var end := dock.global_transform * Vector3(2.5, 0.0, -dock.length - 2.0)
+	hint.global_position = end
+	var tw := hint.create_tween().set_loops()
+	tw.tween_property(hint, "rotation:y", TAU, 6.0).from(0.0)
+	var fin := hint.get_child(0) as Node3D
+	fin.position = Vector3(3.0, 0.1, 0)
+	var bob := fin.create_tween().set_loops()
+	bob.tween_property(fin, "position:y", 0.3, 0.8).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(fin, "position:y", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+
+
+func _setup_environment() -> void:
+	day_night = DayNight.new()
+	day_night.name = "DayNight"
+	add_child(day_night)
+	if args.has("night"):
+		day_night.set_night(true, 0.01)
+	elif args.has("day"):
+		day_night.set_night(false, 0.01)
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
+
+
+## Tries every playground activity and the cottage with the real controller.
+func _activity_test() -> void:
+	var results: Array = []
+	player.ai_active = true
+	await _wait(0.5)
+	var cot := $Cottage as Node3D
+	var tap := func() -> void:
+		player.ai_action = true
+	var jump := func(hold: float) -> void:
+		player.ai_jump = true
+		await _wait(hold)
+		player.ai_jump = false
+
+	# Swing: hop on, swing, jump off and fly.
+	var sw := ($Park/SwingSet as SwingSet).get_swing(0)
+	player.place_at(sw.global_transform * Vector3(0, -sw.length - 0.8, 0.9) + Vector3.UP * 0.1)
+	await _wait(0.6)
+	tap.call()
+	await _wait(0.3)
+	var on_swing := player.activity is Swing
+	await _wait(4.0)
+	# Jump as the seat swings forward through the bottom, like a kid would.
+	for i in 300:
+		if sw.omega < -0.5 and absf(sw.theta) < 0.25:
+			break
+		await get_tree().physics_frame
+	var seat := sw.seat_position()
+	await jump.call(0.15)
+	await _wait(1.5)
+	var flew := Vector2(player.global_position.x - seat.x, player.global_position.z - seat.z).length()
+	results.append(["swing", on_swing and player.activity == null and flew > 2.5,
+		"on=%s flew=%.1f m" % [on_swing, flew]])
+
+	# Slide: walk off the tower deck into the chute.
+	var sl := $Park/Slide as Slide
+	player.place_at(sl.global_transform * Vector3(0.2, sl.deck_height + 0.1, 0))
+	await _wait(0.4)
+	player.ai_move = sl.global_transform.basis.x
+	var rode := false
+	for i in 60:
+		await _wait(0.1)
+		if player.activity is SlideRide:
+			rode = true
+			player.ai_move = Vector3.ZERO
+		if rode and player.activity == null:
+			break
+	await _wait(1.0)
+	var end_p := sl.global_transform * (sl.sample(sl.total_length())[0] as Vector3)
+	results.append(["slide", rode and player.activity == null and player.global_position.distance_to(end_p) < 5.0,
+		"rode=%s end_dist=%.1f" % [rode, player.global_position.distance_to(end_p)]])
+
+	# Trampoline: hold jump and bounce higher and higher.
+	var tr := $Park/Trampoline as Trampoline
+	player.place_at(tr.global_position + Vector3.UP * 2.0)
+	player.ai_jump = true
+	var top := 0.0
+	for i in 80:
+		await _wait(0.1)
+		top = maxf(top, player.global_position.y - tr.global_position.y - tr.mat_height)
+	player.ai_jump = false
+	await _wait(2.5)
+	results.append(["trampoline", top > 5.5, "peak %.1f m" % top])
+
+	# Roundabout: stand on it and push.
+	var rb := $Park/Roundabout as Roundabout
+	player.place_at(rb.global_position + Vector3(1.2, 0.6, 0))
+	await _wait(0.5)
+	tap.call()
+	await _wait(0.3)
+	results.append(["roundabout", rb.boost > 0.5, "boost %.1f" % rb.boost])
+
+	# Ball: run at it towards the goal.
+	var ball := $Park/Ball as KickBall
+	var goal := $Park/Goal as BallGoal
+	ball.send_home()
+	await _wait(0.5)
+	var mouth := goal.global_position + goal.global_transform.basis.z * 0.5
+	for attempt in 4:
+		var to_goal := (mouth - ball.global_position)
+		to_goal.y = 0.0
+		player.place_at(ball.global_position - to_goal.normalized() * 2.5 + Vector3.UP * 0.2)
+		await _wait(0.3)
+		for i in 40:
+			var d := ball.global_position - player.global_position
+			d.y = 0.0
+			# Run at the ball from behind, lined up with the goal.
+			var line := (mouth - ball.global_position)
+			line.y = 0.0
+			var behind := ball.global_position - line.normalized() * 0.9
+			var to_spot := behind - player.global_position
+			to_spot.y = 0.0
+			player.ai_move = (d.normalized() if to_spot.length() < 0.7 or d.length() < 1.3 else to_spot.normalized())
+			await _wait(0.1)
+			if i % 5 == 0 and args.has("verbose"):
+				print("  ball ", ball.global_position, " player ", player.global_position)
+			if goal.goals > 0:
+				break
+		player.ai_move = Vector3.ZERO
+		if goal.goals > 0:
+			break
+	results.append(["ball goal", goal.goals > 0, "goals %d" % goal.goals])
+
+	# Music tiles: run along them.
+	var mp := $Park/MusicPath as MusicPath
+	var first := mp.global_transform * Vector3(mp.points[0].x, 0, mp.points[0].z)
+	var last := mp.global_transform * Vector3(mp.points[mp.points.size() - 1].x, 0, mp.points[mp.points.size() - 1].z)
+	player.place_at(Vector3(first.x, terrain.height_at(first.x, first.z) + 0.2, first.z))
+	await _wait(0.3)
+	var before := mp.notes_played
+	for i in 40:
+		var d := last - player.global_position
+		d.y = 0.0
+		if d.length() < 0.5:
+			break
+		player.ai_move = d.normalized() * 0.7
+		await _wait(0.1)
+	player.ai_move = Vector3.ZERO
+	results.append(["music tiles", mp.notes_played - before >= 6, "notes %d" % (mp.notes_played - before)])
+
+	# Campfire log seat.
+	var log_seat: Seat = null
+	for c in ($Campfire as Node).get_children(true):
+		if c is Seat:
+			log_seat = c
+			break
+	player.place_at(log_seat.global_position + log_seat.global_transform.basis.z * -0.8 + Vector3.DOWN * 0.5)
+	await _wait(0.5)
+	tap.call()
+	await _wait(0.4)
+	var sat := player.activity == log_seat
+	tap.call()
+	await _wait(0.6)
+	results.append(["campfire seat", sat and player.activity == null, "sat=%s" % sat])
+
+	# Into the cottage: walk through the door.
+	player.place_at(cot.global_transform * Vector3(0, 0.6, 4.2))
+	await _wait(0.3)
+	player.ai_move = cot.global_transform.basis * Vector3(0, 0, -1)
+	await _wait(1.6)
+	player.ai_move = Vector3.ZERO
+	var inside := (cot.global_transform.affine_inverse() * player.global_position).z < 2.0
+	results.append(["walk in the door", inside and follow.indoor > 0, "local z %.1f indoor %d" % [(cot.global_transform.affine_inverse() * player.global_position).z, follow.indoor]])
+
+	# Bed: nap until it is night, then wake up.
+	var bed: Bed = cot.get_node("Bed")
+	player.place_at(bed.global_position + bed.global_transform.basis * Vector3(-1.2, -0.5, 0.0))
+	await _wait(0.5)
+	tap.call()
+	await _wait(0.4)
+	var napping := player.activity == bed
+	await _wait(6.5)
+	var night := day_night.amount > 0.9
+	tap.call()
+	await _wait(0.8)
+	results.append(["bed + night", napping and night and player.activity == null, "nap=%s night=%.2f" % [napping, day_night.amount]])
+
+	# Window seat, cat tree top and food bowl.
+	for nm in ["WindowSeat", "CatTreeTop", "FoodBowl"]:
+		var st: Seat = cot.get_node(nm)
+		var spot := st.global_position + st.global_transform.basis.z * 0.5
+		if nm == "CatTreeTop":
+			spot = st.global_position + Vector3.UP * 0.1
+		elif nm == "WindowSeat":
+			spot = st.global_position + st.global_transform.basis.z * -0.9 + Vector3.DOWN * 0.8
+		player.place_at(spot)
+		await _wait(0.4)
+		tap.call()
+		await _wait(0.4)
+		var ok := player.activity == st
+		tap.call()
+		await _wait(0.7)
+		results.append([nm, ok and player.activity == null, "used=%s" % ok])
+
+	# Magic mirror: a new coat.
+	var mirror: MagicMirror = cot.get_node("Mirror")
+	var coat := Game.player_breed
+	player.place_at(mirror.global_position + mirror.global_transform.basis.z * 0.9 + Vector3.UP * 0.1)
+	await _wait(0.6)
+	tap.call()
+	await _wait(0.6)
+	results.append(["mirror", Game.player_breed != coat, "%s -> %s" % [coat.get_file(), Game.player_breed.get_file()]])
+
+	# Capsule machine: 25 fish coins for a surprise outfit item.
+	var cap := $Park/CapsuleMachine as CapsuleMachine
+	Game.add_coins(30)
+	var had := Game.owned.size()
+	player.place_at(cap.global_position + cap.global_transform.basis.z * 1.4 + Vector3.UP * 0.2)
+	await _wait(0.5)
+	tap.call()
+	await _wait(3.5)
+	results.append(["capsule machine", Game.owned.size() == had + 1, "items %d -> %d" % [had, Game.owned.size()]])
+
+	# Wardrobe: open it, wear something, close it.
+	var wd: WardrobeSpot = cot.get_node("Wardrobe")
+	player.place_at(wd.global_position + wd.global_transform.basis.z * 0.3 + Vector3.UP * 0.2)
+	await _wait(0.5)
+	tap.call()
+	await _wait(0.4)
+	var opened := player.activity == wd
+	var first_item: String = Game.owned.keys()[0] if not Game.owned.is_empty() else ""
+	if first_item != "":
+		Game.equip(first_item)
+	await _wait(0.3)
+	var pieces := 0
+	for c in player.kitten.skeleton.get_children():
+		if c.has_meta(OutfitBuilder.META):
+			pieces += 1
+	tap.call()
+	await _wait(0.4)
+	var is_coat: bool = OutfitCatalog.get_item(first_item).get("slot", -1) == OutfitCatalog.Slot.COAT
+	results.append(["wardrobe", opened and (pieces > 0 or is_coat) and player.activity == null, "open=%s pieces=%d" % [opened, pieces]])
+
+	var all_ok := true
+	for r in results:
+		print("ACTIVITY %-16s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+		all_ok = all_ok and r[1]
+	print("ACTIVITYTEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Ride a dolphin from the end of the hub's dock to an island's beach.
+func _travel_test(id: String) -> void:
+	Game.set_flag("dock_open")
+	var d := streamer.find(id)
+	if d == null:
+		print("TRAVEL %s FAIL (no such island)" % id)
+		get_tree().quit(1)
+		return
+	player.ai_active = true
+	player.place_at(dock.global_transform * Vector3(0, 1.0, -dock.length + 0.8))
+	var t := 0.0
+	var rode := false
+	var ok := false
+	while t < 120.0:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+		var to := d.global_position - player.global_position
+		to.y = 0.0
+		player.ai_move = to.normalized()
+		if player.activity is Dolphin:
+			rode = true
+		if rode and player.activity == null and player.is_on_floor() and Game.current_island == id:
+			ok = true
+			break
+		if int(t * 60.0) % 600 == 0:
+			print("  travel t=%.0fs pos=%s ride=%s island=%s" % [t, player.global_position.snappedf(0.1), player.activity is Dolphin, Game.current_island])
+	player.ai_move = Vector3.ZERO
+	print("TRAVEL %s %s in %.1fs (rode=%s, falls=%d)" % [id, "PASS" if ok else "FAIL", t, rode, player.falls])
+	get_tree().quit(0 if ok else 1)
+
+
+## Fire the hub cannon to Beach Bay, then Beach Bay's cannon back home.
+func _cannon_test() -> void:
+	Game.set_flag("visited_beach_bay")
+	player.ai_active = true
+	var results: Array = []
+	var cannons: Array = [$HubCannon]
+	for leg in 2:
+		var cannon: Cannon = cannons[leg]
+		var want := "beach_bay" if leg == 0 else "home_meadow"
+		player.place_at(cannon.global_position + cannon.global_transform.basis.z * 1.6 + Vector3.UP * 0.3)
+		await _wait(0.6)
+		player.ai_action = true
+		await _wait(0.5)
+		var inside := player.activity == cannon
+		for i in 10:
+			if cannon._choices.size() > 0 and cannon._choices[cannon._choice] == want:
+				break
+			player.ai_action = true
+			await _wait(0.5)
+		player.ai_jump = true
+		await _wait(0.2)
+		player.ai_jump = false
+		for i in 120:
+			await _wait(0.1)
+			if player.activity == null and player.is_on_floor():
+				break
+		await _wait(0.5)
+		var arrived := Game.current_island == want if want != "home_meadow" else player.global_position.distance_to($HubLanding.global_position) < 6.0
+		results.append([want, inside and arrived])
+		print("CANNON to %s: inside=%s arrived=%s pos=%s" % [want, inside, arrived, player.global_position.snappedf(0.1)])
+		if leg == 0:
+			var isl := streamer.ensure_loaded("beach_bay")
+			cannons.append(isl.get_node("Cannon"))
+	var ok: bool = results[0][1] and results[1][1]
+	print("CANNONTEST ", "PASS" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)

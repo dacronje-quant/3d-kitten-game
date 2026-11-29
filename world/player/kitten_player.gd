@@ -1,0 +1,741 @@
+class_name KittenPlayer
+extends CharacterBody3D
+## The player kitten: a forgiving, kid-friendly platformer controller.
+##
+## - Moves relative to the camera with a floating thumbstick, keys or a gamepad.
+## - Jump arcs come from MoveMetrics (the same numbers ClimbPath builds with):
+##   coyote time, jump buffering, short hops on release, heavier falls.
+## - Gentle ledge assist pops her up onto ledges she only just misses.
+## - Bouncy mushrooms launch her; moving leaves carry her.
+## - No game over: falling far below a lit lantern, or into deep water, sparkles
+##   her straight back.
+
+signal respawned
+signal meowed
+## She walked into deep water (the world can offer a ride instead of a respawn).
+signal deep_water
+
+@export var metrics: MoveMetrics
+@export var breed: KittenBreed
+@export var controls: TouchControls
+@export var camera: FollowCamera
+@export var sea_level := 0.0
+
+var kitten: Kitten
+## When true, `ai_move` (world direction * 0..1) and `ai_jump` drive her instead of input.
+var ai_active := false
+var ai_move := Vector3.ZERO
+var ai_jump := false
+## One-shot "tap the action button" for tests and bots.
+var ai_action := false
+
+## The activity she is doing (swing, slide, bed...), or null for normal play.
+var activity: Interactable
+## Falls below this height respawn her too (floating islands set it).
+var void_level := -INF
+## Returns true if it took care of her in deep water (a dolphin ride).
+var water_rescue: Callable
+
+var checkpoint: Checkpoint
+var last_safe := Transform3D.IDENTITY
+var falls := 0
+
+var _coyote := 0.0
+var _buffer := 0.0
+var _jump_held := false
+var _jumping := false
+var _was_on_floor := true
+var _air_peak_y := 0.0
+var _idle := 0.0
+var _safe_timer := 0.0
+var _land_squash := 0.0
+var _yaw := 0.0
+var _shadow: MeshInstance3D
+var _sparkle: CPUParticles3D
+var _celebrate := 0.0
+var _nearby: Array[Interactable] = []
+var _prompt: MeshInstance3D
+var _flip_t := 0.0
+var _flip_len := 0.0
+var _activity_cooldown := 0.0
+## Frames to ignore the stale floor state after an activity launched her.
+var _air_frames := 0
+## Seconds a launch (swing, slide, cannon) keeps its speed in the air.
+var _momentum := 0.0
+var _scale := 1.0
+
+
+func _ready() -> void:
+	add_to_group("player")
+	if metrics == null:
+		metrics = MoveMetrics.new()
+	setup_input_actions()
+	collision_layer = Layers.PLAYER
+	collision_mask = Layers.WORLD | Layers.PLATFORM
+	floor_max_angle = deg_to_rad(50.0)
+	floor_snap_length = 0.35
+	floor_constant_speed = true
+	platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_ADD_UPWARD_VELOCITY
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = metrics.capsule_radius
+	cap.height = metrics.capsule_height
+	cs.shape = cap
+	cs.position.y = metrics.capsule_height * 0.5
+	add_child(cs)
+
+	kitten = Kitten.new()
+	kitten.name = "Kitten"
+	if breed == null:
+		breed = load(Game.player_breed) as KittenBreed
+	kitten.breed = breed
+	kitten.fur_quality = 1 if OS.has_feature("mobile") else 2
+	kitten.scale = Vector3.ONE * MoveMetrics.KITTEN_SCALE
+	add_child(kitten)
+	kitten.rebuilt.connect(_dress)
+	Game.outfit_changed.connect(_on_outfit_changed)
+	_apply_coat()
+	_dress()
+	_yaw = rotation.y
+	rotation = Vector3.ZERO
+	kitten.rotation.y = _yaw
+
+	_build_shadow()
+	_build_sparkle()
+	_build_prompt()
+	last_safe = global_transform
+
+
+## Adds the keyboard and gamepad actions if the project doesn't define them.
+static func setup_input_actions() -> void:
+	var defs := {
+		"move_left": [KEY_A, KEY_LEFT, [JOY_AXIS_LEFT_X, -1.0]],
+		"move_right": [KEY_D, KEY_RIGHT, [JOY_AXIS_LEFT_X, 1.0]],
+		"move_forward": [KEY_W, KEY_UP, [JOY_AXIS_LEFT_Y, -1.0]],
+		"move_back": [KEY_S, KEY_DOWN, [JOY_AXIS_LEFT_Y, 1.0]],
+		"cam_left": [KEY_Q, [JOY_AXIS_RIGHT_X, -1.0]],
+		"cam_right": [KEY_E, [JOY_AXIS_RIGHT_X, 1.0]],
+		"jump": [KEY_SPACE, JOY_BUTTON_A],
+		"meow": [KEY_M, JOY_BUTTON_Y],
+		"interact": [KEY_F, KEY_ENTER, JOY_BUTTON_X],
+		"walk": [KEY_SHIFT],
+	}
+	for action in defs:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action, 0.2)
+		for d in defs[action]:
+			var ev: InputEvent
+			if d is Array:
+				var j := InputEventJoypadMotion.new()
+				j.axis = d[0]
+				j.axis_value = d[1]
+				ev = j
+			elif action in ["jump", "meow", "interact"] and d < 100:
+				var b := InputEventJoypadButton.new()
+				b.button_index = d
+				ev = b
+			else:
+				var k := InputEventKey.new()
+				k.physical_keycode = d
+				ev = k
+			InputMap.action_add_event(action, ev)
+
+
+# ---------------------------------------------------------------------------
+# Movement
+# ---------------------------------------------------------------------------
+
+func _wish() -> Vector3:
+	if ai_active:
+		return ai_move.limit_length(1.0)
+	var v := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if controls and controls.move.length() > v.length():
+		v = controls.move
+	if Input.is_action_pressed("walk"):
+		v *= 0.45
+	var yaw := camera.yaw if camera else 0.0
+	return Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, yaw)
+
+
+func _jump_input() -> bool:
+	if ai_active:
+		return ai_jump
+	return Input.is_action_pressed("jump") or (controls != null and controls.jump_held)
+
+
+func _physics_process(delta: float) -> void:
+	var m := metrics
+	var wish := _wish()
+	var held := _jump_input()
+	var pressed := held and not _jump_held
+	_jump_held = held
+	var action := _action_input()
+	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
+	if activity:
+		_drive_activity(delta, pressed, action)
+		return
+	if action:
+		var it := best_interactable()
+		if it and start_activity(it):
+			_drive_activity(0.0, false, false)
+			return
+	if pressed:
+		_buffer = m.jump_buffer
+	_buffer = maxf(0.0, _buffer - delta)
+
+	var on_floor := is_on_floor() and _air_frames <= 0
+	_air_frames -= 1
+	_coyote = m.coyote_time if on_floor else maxf(0.0, _coyote - delta)
+	_momentum = 0.0 if on_floor else maxf(0.0, _momentum - delta)
+
+	# Horizontal: speed scales with how far the stick is pushed.
+	var mag := wish.length()
+	var target := wish.normalized() * lerpf(0.0, m.run_speed, smoothstep(0.0, 1.0, mag)) if mag > 0.05 else Vector3.ZERO
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	var accel := m.ground_accel if on_floor else m.air_accel
+	if on_floor and target.length() < hv.length():
+		accel = m.ground_decel
+	if _momentum > 0.0:
+		# Flying off a swing or a slide: keep the speed, the stick only steers.
+		target = hv if mag < 0.05 else wish.normalized() * maxf(hv.length(), m.run_speed * mag)
+		accel = m.air_accel * 0.4
+	hv = hv.move_toward(target, accel * delta)
+
+	# Vertical.
+	var vy := velocity.y
+	if not on_floor:
+		var g := m.gravity_up() if (vy > 0.0) else m.gravity_fall()
+		vy = maxf(vy - g * delta, -m.terminal_speed)
+		if _jumping and vy > 0.0 and not held:
+			vy *= m.jump_cut
+			_jumping = false
+	if _buffer > 0.0 and _coyote > 0.0 and vy < m.jump_velocity():
+		vy = m.jump_velocity()
+		_buffer = 0.0
+		_coyote = 0.0
+		_jumping = true
+		on_floor = false
+	velocity = Vector3(hv.x, vy, hv.z)
+
+	move_and_slide()
+	_push_bodies(hv)
+	var under := floor_collider()
+	if under and under.has_method("on_stood"):
+		under.on_stood(self)
+
+	if not is_on_floor():
+		_ledge_assist(hv)
+		_air_peak_y = maxf(_air_peak_y, global_position.y)
+
+	if is_on_floor() and not _was_on_floor:
+		_on_landed()
+	_was_on_floor = is_on_floor()
+	if is_on_floor():
+		_jumping = false
+		_air_peak_y = global_position.y
+
+	_safety(delta)
+	_animate(delta, wish)
+	_update_shadow()
+	_update_prompt()
+	_auto_start()
+
+
+func _on_landed() -> void:
+	_cancel_flip()
+	var plat := floor_collider()
+	if plat and plat.has_method("is_bouncy") and plat.is_bouncy():
+		var h: float = plat.bounce_for(self) if plat.has_method("bounce_for") else plat.bounce()
+		if h > 0.0:
+			velocity.y = metrics.velocity_for_height(h)
+			_jumping = false
+			global_position.y += 0.05
+			_land_squash = 1.0
+			if not plat.has_method("bounce_for"):
+				Sfx.play("boing", global_position, randf_range(0.95, 1.1))
+			return
+	var fall := _air_peak_y - global_position.y
+	_land_squash = clampf(fall / 4.0, 0.25, 1.0)
+
+
+## The body she is standing on (null in the air).
+func floor_collider() -> Object:
+	if not is_on_floor():
+		return null
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().dot(up_direction) > 0.6:
+			return c.get_collider()
+	return null
+
+
+func _ledge_assist(hv: Vector3) -> void:
+	if not is_on_wall() or velocity.y > 2.0 or hv.length() < 0.5:
+		return
+	var fwd := hv.normalized()
+	var space := get_world_3d().direct_space_state
+	var top := global_position + fwd * (metrics.capsule_radius + 0.25) + Vector3.UP * (metrics.ledge_assist_height + 0.2)
+	var q := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * (metrics.ledge_assist_height + 0.25), collision_mask, [get_rid()])
+	var hit := space.intersect_ray(q)
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.7:
+		return
+	var land: Vector3 = hit.position
+	if land.y <= global_position.y + 0.05:
+		return
+	# Room for her body on top?
+	var shape := PhysicsShapeQueryParameters3D.new()
+	var s := SphereShape3D.new()
+	s.radius = metrics.capsule_radius * 0.9
+	shape.shape = s
+	shape.transform = Transform3D(Basis.IDENTITY, land + Vector3.UP * (metrics.capsule_radius + 0.05))
+	shape.collision_mask = collision_mask
+	shape.exclude = [get_rid()]
+	if not space.intersect_shape(shape, 1).is_empty():
+		return
+	global_position = Vector3(land.x, land.y + 0.02, land.z) - fwd * 0.05
+	velocity = Vector3(hv.x * 0.5, 0.0, hv.z * 0.5)
+
+
+# ---------------------------------------------------------------------------
+# Safety net
+# ---------------------------------------------------------------------------
+
+func set_checkpoint(cp: Checkpoint) -> void:
+	checkpoint = cp
+
+
+func clear_checkpoint() -> void:
+	checkpoint = null
+
+
+func _safety(delta: float) -> void:
+	if is_on_floor():
+		_safe_timer -= delta
+		var col := floor_collider()
+		var still := not (col is ClimbPlatform and (col as ClimbPlatform).travel != Vector3.ZERO)
+		if _safe_timer <= 0.0 and still and global_position.y > sea_level + 0.25:
+			last_safe = Transform3D(Basis.IDENTITY, global_position)
+			_safe_timer = 0.4
+	if global_position.y < sea_level - 0.5 and water_rescue.is_valid() and water_rescue.call(self):
+		return
+	if global_position.y < sea_level - 0.9:
+		deep_water.emit()
+		respawn(last_safe)
+		Sfx.play("splash", global_position)
+		return
+	if global_position.y < void_level:
+		respawn(last_safe)
+		return
+	if checkpoint and not is_on_floor() and velocity.y < 0.0:
+		var cp_y := checkpoint.global_position.y
+		if global_position.y < cp_y - 6.0 and _air_peak_y > cp_y - 1.5:
+			respawn(checkpoint.respawn_transform())
+
+
+func respawn(xf: Transform3D) -> void:
+	if activity:
+		end_activity()
+	falls += 1
+	_sparkle.global_position = global_position + Vector3.UP * 0.5
+	_sparkle.restart()
+	global_position = xf.origin
+	velocity = Vector3.ZERO
+	_air_peak_y = xf.origin.y
+	if camera:
+		camera.snap_to_target()
+	kitten.scale = Vector3.ONE * 0.01
+	var tw := create_tween()
+	tw.tween_property(kitten, "scale", Vector3.ONE * MoveMetrics.KITTEN_SCALE * _scale, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	respawned.emit()
+
+
+## Teleports without counting a fall (used by tests and screenshots).
+func place_at(p: Vector3, face_yaw := NAN) -> void:
+	global_position = p
+	velocity = Vector3.ZERO
+	_air_peak_y = p.y
+	last_safe = Transform3D(Basis.IDENTITY, p)
+	if not is_nan(face_yaw):
+		_yaw = face_yaw
+		kitten.rotation.y = _yaw
+	if camera:
+		camera.snap_to_target()
+
+
+## Swap her coat (the mirror). Saves the choice.
+func set_breed(path: String) -> void:
+	var b := load(path) as KittenBreed
+	if b == null:
+		return
+	breed = b
+	Game.set_breed(path)
+	_apply_coat()
+
+
+## Her breed, with a special coat (galaxy, rainbow...) if she's wearing one.
+func _apply_coat() -> void:
+	var coat := OutfitCatalog.get_item(str(Game.equipped.get("coat", "")))
+	var b := breed
+	if not coat.is_empty():
+		b = breed.duplicate() as KittenBreed
+		b.skin = coat.skin
+	if kitten.breed != b:
+		kitten.breed = b
+
+
+func _on_outfit_changed() -> void:
+	var coat_id := str(Game.equipped.get("coat", ""))
+	if coat_id != str(get_meta("coat", "")):
+		set_meta("coat", coat_id)
+		_apply_coat()
+	_dress()
+
+
+func _dress() -> void:
+	OutfitBuilder.dress(kitten, Game.equipped)
+
+
+func celebrate() -> void:
+	_celebrate = 3.0
+	kitten.meow()
+	kitten.slow_blink()
+
+
+# ---------------------------------------------------------------------------
+# Animation and visuals
+# ---------------------------------------------------------------------------
+
+func _animate(delta: float, wish: Vector3) -> void:
+	if Input.is_action_just_pressed("meow") or (controls and controls.consume_meow()):
+		meow()
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := hv.length()
+	if hv.length() > 0.3:
+		var target := atan2(hv.x, hv.z)
+		_yaw = lerp_angle(_yaw, target, 1.0 - exp(-metrics.turn_rate * delta))
+	kitten.rotation.y = _yaw
+	_celebrate = maxf(0.0, _celebrate - delta)
+	_update_flip(delta)
+
+	if not is_on_floor():
+		kitten.anim = Kitten.Anim.JUMP
+		_idle = 0.0
+	elif speed > 3.6:
+		kitten.anim = Kitten.Anim.RUN
+		kitten.gait_speed = speed / 3.4
+		_idle = 0.0
+	elif speed > 0.25:
+		kitten.anim = Kitten.Anim.WALK
+		kitten.gait_speed = speed / (0.35 * MoveMetrics.KITTEN_SCALE)
+		_idle = 0.0
+	else:
+		_idle += delta
+		if _celebrate > 0.0 or _idle > 6.0:
+			kitten.anim = Kitten.Anim.SIT
+		else:
+			kitten.anim = Kitten.Anim.IDLE
+		if _idle > 25.0:
+			kitten.anim = Kitten.Anim.LOAF
+
+	# A quick squash on landing.
+	if _land_squash > 0.0:
+		_land_squash = maxf(0.0, _land_squash - delta * 5.0)
+		var s := sin(_land_squash * PI) * 0.16 * _land_squash
+		kitten.scale = Vector3(1.0 + s, 1.0 - s, 1.0 + s) * MoveMetrics.KITTEN_SCALE * _scale
+
+
+func _build_shadow() -> void:
+	_shadow = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(1.3, 1.3)
+	_shadow.mesh = pm
+	var sm := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float strength = 0.45;
+void fragment() {
+	float d = length(UV - 0.5) * 2.0;
+	ALBEDO = vec3(0.05, 0.04, 0.08);
+	ALPHA = (1.0 - smoothstep(0.35, 1.0, d)) * strength;
+}
+"""
+	sm.shader = sh
+	_shadow.material_override = sm
+	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shadow.top_level = true
+	add_child(_shadow)
+
+
+func _update_shadow() -> void:
+	var from := global_position + Vector3.UP * 0.2
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 40.0, Layers.WORLD | Layers.PLATFORM, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		_shadow.visible = false
+		return
+	_shadow.visible = true
+	var n: Vector3 = hit.normal
+	var h := global_position.y - (hit.position as Vector3).y
+	var k := clampf(1.0 - h / 14.0, 0.35, 1.0)
+	var b := Basis(n.cross(Vector3.FORWARD).normalized(), n, Vector3.ZERO)
+	b.z = b.x.cross(n)
+	_shadow.global_transform = Transform3D(b.orthonormalized().scaled(Vector3.ONE * lerpf(0.6, 1.0, k)), hit.position + n * 0.03)
+	(_shadow.material_override as ShaderMaterial).set_shader_parameter("strength", 0.5 * k)
+
+
+func _build_sparkle() -> void:
+	_sparkle = CPUParticles3D.new()
+	_sparkle.emitting = false
+	_sparkle.one_shot = true
+	_sparkle.amount = 40
+	_sparkle.lifetime = 0.9
+	_sparkle.explosiveness = 0.9
+	_sparkle.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_sparkle.emission_sphere_radius = 0.5
+	_sparkle.spread = 180.0
+	_sparkle.initial_velocity_min = 1.5
+	_sparkle.initial_velocity_max = 3.0
+	_sparkle.gravity = Vector3(0, 1.0, 0)
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.15, 0.15)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	sm.albedo_color = Color(1.0, 0.95, 0.7)
+	qm.material = sm
+	_sparkle.mesh = qm
+	_sparkle.top_level = true
+	add_child(_sparkle)
+
+
+# ---------------------------------------------------------------------------
+# Activities (swings, slides, beds...) and the action button
+# ---------------------------------------------------------------------------
+
+func _action_input() -> bool:
+	if ai_active:
+		var a := ai_action
+		ai_action = false
+		return a
+	var pressed := Input.is_action_just_pressed("interact")
+	if controls and controls.consume_action():
+		pressed = true
+	return pressed
+
+
+func _drive_activity(delta: float, pressed: bool, action: bool) -> void:
+	var a := activity
+	if a and pressed:
+		a.on_jump(self)
+	elif a and action:
+		a.on_action(self)
+	if a and activity == a and delta > 0.0:
+		a.drive(self, delta)
+	if Input.is_action_just_pressed("meow") or (controls and controls.consume_meow()):
+		meow()
+	if controls:
+		controls.action_icon = activity.active_icon if activity else -1
+	_prompt.visible = false
+	_update_shadow()
+
+
+## Hands control to an activity. Returns false if it's busy.
+func start_activity(a: Interactable) -> bool:
+	if activity or a == null or not a.can_use(self) or _activity_cooldown > 0.0:
+		return false
+	activity = a
+	a.rider = self
+	velocity = Vector3.ZERO
+	_cancel_flip()
+	a.begin(self)
+	return true
+
+
+## Takes control back, launching her with `launch` (world velocity).
+## `cuttable`: releasing jump shortens the hop, like a normal jump.
+func end_activity(launch := Vector3.ZERO, cuttable := false) -> void:
+	var a := activity
+	if a == null:
+		return
+	activity = null
+	a.rider = null
+	a.finish(self)
+	kitten.rotation = Vector3(0.0, _yaw, 0.0)
+	kitten.position = Vector3.ZERO
+	velocity = launch
+	_jumping = cuttable and launch.y > 0.0
+	_buffer = 0.0
+	_coyote = 0.0
+	_air_peak_y = global_position.y
+	_was_on_floor = false
+	_activity_cooldown = 0.5
+	_air_frames = 2 if launch.y > 0.5 else 0
+	_momentum = 2.5 if Vector2(launch.x, launch.z).length() > metrics.run_speed * 0.6 else 0.0
+	if controls:
+		controls.action_icon = -1
+
+
+func add_nearby(it: Interactable) -> void:
+	if not _nearby.has(it):
+		_nearby.append(it)
+
+
+func remove_nearby(it: Interactable) -> void:
+	_nearby.erase(it)
+
+
+## The closest thing she can do right now (null if none).
+func best_interactable() -> Interactable:
+	if activity or not is_on_floor():
+		return null
+	var best: Interactable = null
+	var best_d := INF
+	for it in _nearby:
+		if not is_instance_valid(it) or not it.can_use(self):
+			continue
+		var d := global_position.distance_squared_to(it.global_position)
+		if d < best_d:
+			best_d = d
+			best = it
+	return best
+
+
+func _auto_start() -> void:
+	if activity or _activity_cooldown > 0.0 or not is_on_floor():
+		return
+	for it in _nearby:
+		if is_instance_valid(it) and it.auto_start and it.can_use(self):
+			start_activity(it)
+			return
+
+
+## The direction she faces (world, horizontal).
+func facing() -> Vector3:
+	return Vector3(sin(_yaw), 0.0, cos(_yaw))
+
+
+func set_facing(yaw: float) -> void:
+	_yaw = yaw
+	kitten.rotation.y = yaw
+
+
+func face_toward(p: Vector3) -> void:
+	var d := p - global_position
+	if Vector2(d.x, d.z).length() > 0.01:
+		set_facing(atan2(d.x, d.z))
+
+
+## The stick (or keys) as a world direction, 0..1 long.
+func stick() -> Vector3:
+	return _wish()
+
+
+func jump_is_held() -> bool:
+	return _jump_held
+
+
+func meow() -> void:
+	kitten.meow()
+	Sfx.play("meow", global_position + Vector3.UP, randf_range(0.95, 1.12))
+	meowed.emit()
+
+
+## A somersault over `duration` seconds (trampoline tricks).
+func flip(duration: float) -> void:
+	_flip_len = maxf(duration, 0.2)
+	_flip_t = _flip_len
+
+
+func _update_flip(delta: float) -> void:
+	if _flip_t <= 0.0:
+		return
+	_flip_t = maxf(0.0, _flip_t - delta)
+	var k := 1.0 - _flip_t / _flip_len
+	var ang := -TAU * smoothstep(0.0, 1.0, k) if _flip_t > 0.0 else 0.0
+	kitten.rotation = Vector3(ang, _yaw, 0.0)
+	var c := Vector3(0, 0.45, 0) * _scale
+	kitten.position = c - Basis.from_euler(kitten.rotation) * c
+
+
+func _cancel_flip() -> void:
+	if _flip_t > 0.0:
+		_flip_t = 0.0
+		kitten.rotation = Vector3(0.0, _yaw, 0.0)
+		kitten.position = Vector3.ZERO
+
+
+## Nudges balls and other rigid bodies she runs into.
+func _push_bodies(hv: Vector3) -> void:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var rb := c.get_collider() as RigidBody3D
+		if rb == null:
+			continue
+		var n := c.get_normal()
+		var dir := -Vector3(n.x, 0.0, n.z)
+		if dir.length() < 0.1:
+			continue
+		dir = dir.normalized()
+		if rb.has_method("kick"):
+			rb.kick(dir, hv.length(), self)
+		else:
+			rb.apply_central_impulse(dir * 0.08 * rb.mass * maxf(hv.length(), 1.0))
+
+
+func _build_prompt() -> void:
+	_prompt = MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.75, 0.75)
+	_prompt.mesh = qm
+	var sm := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_test_disabled, cull_disabled, shadows_disabled;
+uniform float pulse = 0.0;
+float disc(vec2 p, vec2 c, float r) { return 1.0 - smoothstep(r - 0.015, r + 0.015, length(p - c)); }
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	p.y = -p.y;
+	float d = length(p);
+	float body = 1.0 - smoothstep(0.86, 0.9, d);
+	float ring = smoothstep(0.7, 0.74, d) * body;
+	float paw = disc(p, vec2(0.0, -0.18), 0.26);
+	paw = max(paw, disc(p, vec2(-0.34, 0.12), 0.11));
+	paw = max(paw, disc(p, vec2(-0.13, 0.32), 0.12));
+	paw = max(paw, disc(p, vec2(0.13, 0.32), 0.12));
+	paw = max(paw, disc(p, vec2(0.34, 0.12), 0.11));
+	vec3 col = mix(vec3(1.0), vec3(1.0, 0.55, 0.68), ring);
+	col = mix(col, vec3(1.0, 0.5, 0.64), paw * (1.0 - ring));
+	ALBEDO = col;
+	ALPHA = body * (0.82 + 0.18 * pulse);
+}
+"""
+	sm.shader = sh
+	sm.render_priority = 2
+	_prompt.material_override = sm
+	_prompt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_prompt.top_level = true
+	_prompt.visible = false
+	add_child(_prompt)
+
+
+func _update_prompt() -> void:
+	var it := best_interactable()
+	if controls:
+		controls.action_icon = it.icon if it else -1
+	if it == null:
+		_prompt.visible = false
+		return
+	_prompt.visible = true
+	var t := Time.get_ticks_msec() * 0.001
+	_prompt.global_position = it.prompt_position() + Vector3.UP * sin(t * 3.0) * 0.12
+	var s := 1.0 + sin(t * 6.0) * 0.06
+	_prompt.scale = Vector3.ONE * s
+	(_prompt.material_override as ShaderMaterial).set_shader_parameter("pulse", 0.5 + 0.5 * sin(t * 6.0))

@@ -1,0 +1,149 @@
+class_name FollowCamera
+extends Node3D
+## Third-person camera for a touch screen.
+##
+## - Drag on the right side of the screen to orbit, pinch (or scroll) to zoom.
+## - When she runs, it drifts round behind her after a short pause.
+## - Near a Landmark it swings to look from the outside in, so a trunk or tower
+##   never hides the kitten while she climbs round it.
+## - It ignores the small hops of a jump and only follows big height changes.
+## - A spring arm pulls it in front of solid world geometry (not platforms).
+
+@export var target: KittenPlayer
+@export var controls: TouchControls
+@export var distance := 7.5
+@export var min_distance := 3.5
+@export var max_distance := 15.0
+@export var height := 1.1
+
+var yaw := 0.0
+var pitch := -0.3
+var camera: Camera3D
+## Inside a room (the cottage): the camera tucks in close.
+var indoor := 0
+## Extra distance while riding (the dolphin pulls the camera back).
+var ride_distance := 0.0
+
+var _arm: SpringArm3D
+var _focus := Vector3.ZERO
+var _floor_y := 0.0
+var _manual_timer := 0.0
+var _vista_timer := 0.0
+var _vista_yaw := 0.0
+
+
+func _ready() -> void:
+	top_level = true
+	_arm = SpringArm3D.new()
+	_arm.collision_mask = Layers.WORLD
+	var s := SphereShape3D.new()
+	s.radius = 0.35
+	_arm.shape = s
+	_arm.spring_length = distance
+	_arm.margin = 0.2
+	add_child(_arm)
+	camera = Camera3D.new()
+	camera.fov = 62.0
+	camera.near = 0.08
+	camera.far = 1400.0
+	_arm.add_child(camera)
+	camera.current = true
+	if target:
+		_arm.add_excluded_object(target.get_rid())
+		yaw = target.kitten.rotation.y + PI if target.kitten else 0.0
+	snap_to_target()
+
+
+func snap_to_target() -> void:
+	if target == null:
+		return
+	_floor_y = target.global_position.y
+	_focus = target.global_position + Vector3.UP * height
+	global_position = _focus
+	_apply()
+
+
+## Swing round to look out over the sea for a few seconds (after a treasure chest).
+func vista(look_yaw: float, seconds := 4.0) -> void:
+	_vista_yaw = look_yaw
+	_vista_timer = seconds
+
+
+func _process(delta: float) -> void:
+	if target == null:
+		return
+	_handle_input(delta)
+	var p := target.global_position
+	# Only follow height once she lands, falls below the last floor, or climbs far above it.
+	if target.is_on_floor():
+		_floor_y = p.y
+	elif p.y < _floor_y - 0.2:
+		_floor_y = p.y
+	elif p.y > _floor_y + 3.0:
+		_floor_y = p.y - 3.0
+	var goal := Vector3(p.x, _floor_y, p.z) + Vector3.UP * height
+	var kh := 1.0 - exp(-delta * 10.0)
+	var kv := 1.0 - exp(-delta * 4.0)
+	_focus = Vector3(lerpf(_focus.x, goal.x, kh), lerpf(_focus.y, goal.y, kv), lerpf(_focus.z, goal.z, kh))
+
+	_manual_timer = maxf(0.0, _manual_timer - delta)
+	_vista_timer = maxf(0.0, _vista_timer - delta)
+	var hv := Vector3(target.velocity.x, 0.0, target.velocity.z)
+	if _vista_timer > 0.0:
+		yaw = lerp_angle(yaw, _vista_yaw, 1.0 - exp(-delta * 1.5))
+		pitch = lerpf(pitch, -0.2, 1.0 - exp(-delta * 1.5))
+		_arm.spring_length = lerpf(_arm.spring_length, distance + 2.5, 1.0 - exp(-delta * 1.5))
+	elif indoor > 0:
+		if _manual_timer <= 0.0:
+			pitch = lerpf(pitch, -0.42, 1.0 - exp(-delta * 2.0))
+	elif _manual_timer <= 0.0:
+		var hint := _landmark_yaw(p, hv)
+		if not is_nan(hint):
+			yaw = lerp_angle(yaw, hint, 1.0 - exp(-delta * 2.2))
+			pitch = lerpf(pitch, -0.32, 1.0 - exp(-delta * 1.5))
+		elif hv.length() > 1.0:
+			var behind := atan2(-hv.x, -hv.z)
+			var rate := 0.9 * clampf(hv.length() / 6.5, 0.0, 1.0)
+			yaw = lerp_angle(yaw, behind, 1.0 - exp(-delta * rate))
+	global_position = _focus
+	_apply()
+
+
+func _apply() -> void:
+	rotation = Vector3(pitch, yaw, 0.0)
+	if _vista_timer <= 0.0:
+		var want := minf(distance, 3.4) if indoor > 0 else distance + ride_distance
+		_arm.spring_length = lerpf(_arm.spring_length, want, 0.15)
+
+
+## Yaw that puts the camera outside the nearest landmark, a little behind her motion.
+func _landmark_yaw(p: Vector3, hv: Vector3) -> float:
+	for lm in get_tree().get_nodes_in_group("landmarks"):
+		var l := lm as Landmark
+		var off := Vector3(p.x - l.global_position.x, 0.0, p.z - l.global_position.z)
+		var h := p.y - l.global_position.y
+		if off.length() > l.camera_radius or h < 1.2 or h > l.climb_top + 3.0:
+			continue
+		var out := off.normalized()
+		var tangent := Vector3.UP.cross(out)
+		var lead := clampf(hv.dot(tangent) / 4.0, -1.0, 1.0)
+		var dir := (out - tangent * lead * 0.45).normalized()
+		return atan2(dir.x, dir.z)
+	return NAN
+
+
+func _handle_input(delta: float) -> void:
+	var look := Vector2.ZERO
+	var zoom := 1.0
+	if controls:
+		look = controls.consume_look()
+		zoom = controls.consume_zoom()
+	var keys := Input.get_axis("cam_left", "cam_right")
+	if absf(keys) > 0.1:
+		look.x += keys * 900.0 * delta
+	if look != Vector2.ZERO:
+		yaw -= look.x * 0.0055
+		pitch = clampf(pitch - look.y * 0.004, -1.15, 0.3)
+		_manual_timer = 2.0
+	if zoom != 1.0:
+		distance = clampf(distance * zoom, min_distance, max_distance)

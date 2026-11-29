@@ -1,0 +1,74 @@
+[
+  {
+    "id": "home_meadow",
+    "title": "Home Meadow (Day)",
+    "prompt": "Peaceful cozy sunlit meadow folk music in G major at 86 BPM. Warm Acoustic Guitar fingerpicking, gentle Harp arpeggios, soft Ocarina and Woodwinds melody, and light Kalimba accents. Warm, cozy, nostalgic, sunny cottage atmosphere. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "home_meadow_night",
+    "title": "Home Meadow (Starry Night)",
+    "prompt": "Dreamy starry-night firefly lullaby in F major at 70 BPM. Delicate Glockenspiel and music-box celesta sparkles, soft Harp arpeggios, muted Smooth Pianos, and gentle airy Synth Pads. Sleepy, starry, cozy, peaceful bedtime atmosphere. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "ocean",
+    "title": "Open Ocean Sailing",
+    "prompt": "Breezy uplifting open-ocean sailing and dolphin adventure music in C major at 96 BPM. Gentle Harp water ripples, Warm Acoustic Guitar strumming, bright soft Woodwinds and Ocarina melody, light Marimba, and airy strings. Sunlit, hopeful, gentle rolling wave motion, peaceful maritime joy. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "beach_bay",
+    "title": "Beach Bay",
+    "prompt": "Relaxed tropical coastal bay music in D major at 92 BPM. Soft Bossa Nova Nylon Guitar, gentle Steel Drum melody, warm Marimba chords, subtle Maracas rhythm, and mellow upright acoustic bass. Sunny, playful, laid-back sandcastle beach atmosphere, peaceful and breezy. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "mushroom_forest",
+    "title": "Mushroom Forest",
+    "prompt": "Whimsical enchanted glowing mushroom woods folk music in A major at 84 BPM. Kalimba and Mbira plucks, soft Marimba ostinato, playful gentle Woodwinds melody, dreamy Harp, and airy Synth Pads. Magical, curious, glowing fireflies, peaceful fairytale forest atmosphere. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "candy_clouds",
+    "title": "Candy Clouds",
+    "prompt": "Sweet pastel cotton-candy sky fantasy music in Eb major at 94 BPM. Sparkling Glockenspiel, soft Vibraphone chords, delicate Harp glissandos, playful gentle Pizzicato Viola Ensemble, and warm Smooth Pianos. Sweet, floaty, cheerful, dreamy cloud-island atmosphere, peaceful and whimsical. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "snowy_peaks",
+    "title": "Snowy Peaks",
+    "prompt": "Cozy winter snow-mountain cocoa cabin orchestral lullaby in Bb major at 78 BPM. Delicate crystalline Glockenspiel, shimmering Harp, warm Smooth Pianos, gentle Cello and Viola Ensemble, and airy Woodwinds. Crisp snowfall, cozy fireplace warmth, magical and peaceful. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "wizards_tower",
+    "title": "Wizard's Tower",
+    "prompt": "Playful storybook magic tower chamber music in F major with gentle D minor coloring at 88 BPM. Gentle Baroque chamber Harpsichord and Harp, whimsical Woodwinds melody, twinkling Glockenspiel, and soft pizzicato strings. Enchanting, curious, cozy friendly wizard cat library atmosphere, never scary, peaceful and wondrous. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "sky_castle",
+    "title": "Sky Castle",
+    "prompt": "Serene golden floating sky castle fantasy Orchestral Score in C major at 90 BPM. Soaring Harp arpeggios, warm Viola Ensemble and Cello, crystalline Glockenspiel, and airy Woodwinds with gentle noble warmth. Wondrous, ethereal, joyful, peaceful heavenly cloud-castle atmosphere. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  }
+]

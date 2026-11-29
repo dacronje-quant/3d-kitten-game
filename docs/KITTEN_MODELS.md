@@ -8,7 +8,8 @@ and colours, so adding a breed, a rescued kitten or a random AI friend is pure d
 
 ## Run it
 
-Open the project in Godot 4.7+ and press **Play** (`res://demo/kitten_showcase.tscn`).
+Open the project in Godot 4.7+, open `res://demo/kitten_showcase.tscn` and press **F6**
+(Play Scene). The project's main scene is now the Home Meadow hub ([World Building](WORLD_BUILDING.md)).
 
 - Drag to orbit, scroll or pinch to zoom.
 - Tap a kitten to open the **Kitten Maker**. Every slider edits that kitten live.
@@ -153,5 +154,5 @@ godot --headless --path . --script res://tools/test_kitten_build.gd
 Screenshots (as used for this page):
 
 ```powershell
-godot --path . -- --shot=shot.png --focus=siamese --anim=sit --yaw=20 --noui --solo
+godot --path . res://demo/kitten_showcase.tscn -- --shot=shot.png --focus=siamese --anim=sit --yaw=20 --noui --solo
 ```

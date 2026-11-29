@@ -1,0 +1,301 @@
+# World Building
+
+Whisker Isles is built the same way as the kittens: **you design the layout,
+code builds the pieces**. Islands, landmarks, platforms and props are made at
+runtime from a few numbers, with no imported meshes or textures. Climbs are
+generated from a seed, then *baked* into the scene so they are fixed,
+playtestable and hand-tweakable.
+
+![Home Meadow](images/home_meadow.png)
+
+## Run it
+
+Open the project in Godot 4.7+ and press **Play**. The main scene is now
+`res://world/home_meadow.tscn`. The kitten gallery and Kitten Maker are still
+at `res://demo/kitten_showcase.tscn` (open it and press F6).
+
+| Control | Touch (Tab S9) | Keyboard / gamepad |
+|---|---|---|
+| Move | floating thumbstick, left half of the screen | WASD / arrows / left stick (Shift = walk) |
+| Camera | drag on the right half, pinch to zoom | Q / E, mouse wheel / right stick |
+| Jump | big paw button (hold for a higher jump) | Space / A |
+| Meow | cat-face button | M / Y |
+| Do the thing (swing, sleep, slide...) | the action button that appears with the activity's icon | F / Enter / X |
+| Mute | speaker, top right | |
+
+On desktop, clicking and dragging with the mouse works like a finger.
+
+## Home Meadow
+
+### Cosy things to do
+
+Walk up to anything fun and a bobbing paw bubble appears above it. The action
+button turns into that activity's icon: swing, slide, moon, fish bowl, mirror
+and so on. Tap it to start.
+
+| Where | What | How it plays |
+|---|---|---|
+| **Paw Park** | Swing set (3 swings) | Swings by itself. Push the stick or tap to go higher, jump at the top to fly off. |
+| | Spiral slide | Walk up the steps into the chute: whee! Faster on the steep bits, and she flies off the end. |
+| | Trampoline | Hold jump as she lands to go higher each bounce, up to 7.5 m with somersaults. |
+| | Roundabout | Stand on it and it carries her round; tap to push it faster. |
+| | Beach ball and goal | Run into the ball to kick it (gentle aim assist). A goal pops confetti and gives a fish coin. |
+| | Capsule machine | 25 fish coins for a surprise outfit capsule. |
+| | Music tiles | Eight rainbow stepping stones that each play a marimba note. |
+| **Campfire** | Log seats round a crackling fire | Sit and watch the sparks (best at night). |
+| **Cottage** | Opening door, wallpaper, rug, bookshelf, crackling fireplace | The camera tucks in close indoors. |
+| | **Her bed** | Tap the moon to curl up under a blanket. After a nap, day turns to a starry night (or night to morning). |
+| | Window seat, cat-tree top, food bowl | Sit, loaf, eat (with hearts and a purr). |
+| | Magic mirror | Tap to try the next coat (breed). |
+| | Wardrobe | Wear outfit items she has won (below). |
+
+**Day and night (`DayNight`).**
+
+- One sky shader draws the sun by day, a crescent moon and stars at night, and a sunset in between.
+- At night, lamp posts, cottage windows and lighthouses glow and fireflies come out.
+- The time of day is saved.
+
+**Friends.** Four island kittens give Home Meadow a lived-in feel:
+
+- Mochi on a swing
+- Biscuit wandering the park
+- Juniper on the dock
+- Pip asleep by the fire
+
+They wear outfits and turn to look when she comes close. They meow back when she meows, with hearts if she is right next to them.
+
+![Paw Park](images/park.png)
+![Cottage](images/cottage_inside.png)
+![Night](images/night.png)
+
+### The island
+
+- **Cottage** (wardrobe and mirror come in a later milestone), **dock**, dirt
+  paths, round trees, flowers and rocks.
+- **The giant oak**, the hub's landmark. Its climb spirals up to a treehouse
+  deck under the canopy, where the **treasure chest** waits.
+  - Opening the chest gives a Golden Yarn Ball and swings the camera out to sea
+    toward Beach Bay. A dolphin fin then circles the end of the dock, a promise
+    of the next milestone.
+- **5 Golden Yarn Balls**, matching the design plan's 5 per island:
+  1. In the treasure chest.
+  2. On one balloon side branch off the oak climb.
+  3. On a second balloon side branch.
+  4. On the cottage roof: climb the rain barrel, then the crates, then the ridge.
+  5. On a rock out at sea, reached over stepping stones.
+- **All six other islands on the horizon**, each with its own landmark and a
+  lighthouse, so a kid can see where to go from the top of the oak:
+
+  | Island | Landmark silhouette |
+  |---|---|
+  | Beach Bay | giant sandcastle and palm trees |
+  | Mushroom Forest | giant toadstool |
+  | Candy Clouds | cloud puffs, a lollipop and a cupcake |
+  | Snowy Peaks | snowy mountain, pines and a cocoa cabin |
+  | Wizard's Tower | stone tower with a purple roof |
+  | Sky Castle | floating castle |
+
+![Oak climb](images/oak_climb.png)
+
+## The player kitten
+
+`KittenPlayer` (a `CharacterBody3D`) wraps a `Kitten` drawn at 2.5x real size,
+so she stands about 1 m tall and the physics works in sensible units.
+
+- **One ruler for feel and levels.** Every number lives in `MoveMetrics`
+  (`world/kitten_moves.tres`):
+  - jump height 2.4 m, 0.4 s to the apex, heavier falls
+  - run speed 6.5 m/s
+  - coyote time 0.18 s and jump buffer 0.15 s, from the design plan
+  - short hops when the button is released early
+
+  `ClimbPath` reads the same resource, so if you re-tune the jump, the next
+  regenerate re-spaces the levels to match.
+- **Kid-friendly assists.**
+  - Gentle ledge assist pops her onto a ledge she only just missed.
+  - A soft drop shadow always sits under her.
+  - Bounce mushrooms launch her 4.6 m.
+  - Moving leaves carry her.
+- **No game over.**
+  - After she touches a lantern, a long fall sparkles her back to it.
+  - Walking into deep water pops her back onto the last dry ground.
+  - Opening the chest clears the lantern, so she can jump all the way down.
+- **Follow camera.**
+  - Runs behind her after a short pause.
+  - Ignores the small hops of a jump.
+  - Near a landmark it swings to look from the outside in, so the trunk never
+    hides her.
+
+![Climbing](images/climb_gameplay.png)
+
+## Climb generation (`ClimbPath`)
+
+Put a `ClimbPath` under any `Landmark`, choose a seed and press **Regenerate**
+in the inspector (or run the bake tool below). The generator:
+
+1. **Spirals up the landmark.**
+   - Ground stumps teach the jump.
+   - The climb ends at the `climb_top` deck, where a railing gap faces the
+     final jump.
+2. **Picks platform styles by height:**
+   - fungus pads and branches from the start
+   - bounce mushrooms from 20% of the height
+   - moving leaves from 30%
+   - a lantern checkpoint every 6 hops
+   - balloon seats near the top, out beyond the deck's edge
+3. **Measures every jump against MoveMetrics.**
+   - A jump uses `comfort` of the kitten's real reach: 50% at the bottom,
+     rising to 74% at the top.
+   - Rises after a mushroom bounce use the bounce height.
+4. **Checks clearances.**
+   - Each landing gets headroom: no platform sits above it within a full jump
+     arc (more above mushrooms).
+   - The straight jump between platforms must clear the trunk.
+5. **Adds rewards.**
+   - Fish-coin arcs trace the route.
+   - Coin columns rise over mushrooms, and coins line each leaf ride.
+   - Two optional balloon side branches each hold a Golden Yarn Ball.
+6. **Retries quietly.** If a layout dead-ends, it tries derived seeds. Every
+   seed gives a finished climb, and the same seed always gives the same climb.
+
+The output is ordinary `ClimbPlatform`, `FishCoin`, `Checkpoint`, `GoldenYarn`
+and `TreasureChest` nodes saved in the `.tscn`. Each platform stores only a
+handful of exported values (style, radius, attach, travel...) and builds its
+own mesh and collision, so the scene stays small. You can drag or resize any
+piece in the editor afterwards. Regenerating replaces only the generated nodes.
+
+Home Meadow uses seed 21: 16 hops to the deck, and the hardest jump uses 69% of
+the kitten's limit.
+
+![Treasure chest](images/treasure_chest.png)
+
+## The other islands
+
+All eight islands are built; see **[ISLANDS_PLAN.md](ISLANDS_PLAN.md)** for the
+full design. Each island is its own scene in `world/islands/`, streamed in by
+`IslandStreamer` as she gets close.
+
+- **Getting there:** ride the dolphin (walk into deep water once the hub chest is open), or fire a cannon at an island she has already visited.
+- **The Wizard's Tower is an obby:** five themed floors, each a random mix of ten platform types including spinners, crumbling slabs, blinking pads, lifts, pendulums and orbiting planets. It re-rolls on every visit and ends with a pick-one-of-three treasure chest.
+- **Outfits:** 147 items to win (hats, glasses, pirate patches, scarves, wings, capes, special coats). They come from chests, the tower pick and the capsule machine, and she wears them at the cottage wardrobe.
+
+## Adding the next island
+
+Each island keeps the same recipe, with its own landmark:
+
+The quick way: add a row to `tools/make_islands.py`, run it, then bake. By hand:
+
+1. **Ground.** An `IslandTerrain` with a new `IslandProfile`: radius, plateau
+   height, hills, coast noise, colours, flat zones and dirt paths.
+2. **Landmark.** A new `Landmark` subclass (for example `Sandcastle`,
+   `GiantMushroom` or `WizardTower`). It only has to implement
+   `climb_radius(h)` (how far the solid core reaches out at height `h`) and set
+   `climb_top` / `deck_radius`. `GiantOak` is the example.
+3. **Climb.** A `ClimbPath` child of the landmark, with a seed. Later islands
+   can raise `comfort_end` for a harder climb (the Sky Castle finale) or add
+   island-themed platform styles. New styles go at the end of
+   `ClimbPlatform.Style`, because baked scenes store the number.
+4. **Props and extras.** `MeadowDecor`-style scattering plus hand-placed
+   `ClimbPlatform` pieces (`ROCK`, `CRATE`, `BARREL`, ...) for side puzzles
+   like the roof and the sea rock.
+5. **Swap the horizon stand-in.** Replace the island's `DistantIsland`
+   silhouette in the hub with the real island scene, loaded by distance.
+6. **Music.** Drop a looping `.ogg` track at `world/audio/music/<island_id>.ogg`
+   (and optionally `<island_id>_night.ogg`) and call
+   `Music.play_island("<island_id>", day_night.is_night())`. To generate new
+   island tracks with Lyria 3.5, append an entry to `tools/music_tracks.json`
+   and run `uv run --with "google-genai>=2.30.1" --with python-dotenv --with numpy --with soundfile --with miniaudio python tools/generate_music.py --only=<island_id>`.
+
+```
+world/
+  activities/  interactable.gd (base) + swing, slide, trampoline, roundabout, ball/goal,
+               music tiles, seat, bed, mirror, dance stage, magic portal
+  audio/       sfx.gd (autoload "Sfx": every sound synthesised at startup)
+  day_night.gd, sky.gdshader           sunny day / starry night
+  islands/     island.gd, island_streamer.gd and one .tscn per island
+  npc/         npc_kitten.gd (friends who wander, swing, dance and meow back)
+  outfits/     outfit_catalog.gd (147 items), outfit_builder.gd, chest_trio.gd,
+               capsule_machine.gd, reward_pop.gd, wardrobe_ui.gd, wardrobe_spot.gd
+  rides/       dolphin.gd, cannon.gd
+  move_metrics.gd, kitten_moves.tres   the shared movement ruler
+  game_state.gd                        autoload "Game": coins, yarn, flags, crash-safe save
+  home_meadow.gd/.tscn                 the hub scene (+ test and screenshot options)
+  island/   island_profile.gd, island_terrain.gd, distant_island.gd
+  landmarks/  landmark.gd, built_landmark.gd (bases), giant_oak.gd, sandcastle.gd,
+              giant_toadstool.gd, cake_tower.gd, ice_peak.gd, wizard_tower.gd,
+              music_box_tower.gd, jungle_temple.gd, sky_keep.gd, pillar.gd (mini climbs)
+  climb/    climb_path.gd (generator), climb_platform.gd (all platform styles)
+  pickups/  fish_coin.gd, golden_yarn.gd, checkpoint.gd, treasure_chest.gd
+  player/   kitten_player.gd, follow_camera.gd, touch_controls.gd, hud.gd, climb_bot.gd
+  props/    mesh_kit.gd (low-poly builder), cottage.gd, dock.gd, meadow_decor.gd
+  ocean/    ocean.gd, ocean.gdshader
+tools/bake_world.tscn                  regenerate + save climbs, print the hop report
+tools/make_islands.py                  writes every island scene from one spec table
+tools/check_scripts.tscn               compiles every script, reports broken ones
+```
+
+## Testing
+
+Climbs are proven with the real controller and physics. `ClimbBot` plays them
+the way a kid would: it runs to the edge, jumps, steers in the air and waits
+for moving leaves.
+
+```powershell
+# Bake the climb into the scene and print every hop against the kitten's limits
+godot --headless --path . res://tools/bake_world.tscn
+
+# Compare seeds (styles, yarn count, hardest hop)
+godot --headless --path . res://tools/bake_world.tscn -- --sweep
+
+# The bot climbs the oak to the chest (exit code 0 = success)
+godot --headless --path . --fixed-fps 60 -- --fresh --bot --quit
+
+# The bot fetches the other four Golden Yarn Balls (roof, sea rock, both oak side branches)
+godot --headless --path . --fixed-fps 60 -- --fresh --extrastest
+
+# Fall off a high platform and walk into the sea: both must respawn safely
+godot --headless --path . --fixed-fps 60 -- --fresh --falltest
+
+# Every playground activity, the cottage, the capsule machine and the wardrobe
+godot --headless --path . --fixed-fps 60 -- --fresh --activitytest
+
+# An island's climbs (main, or a mini with --climb=MiniA / MiniB)
+godot --headless --path . --fixed-fps 60 -- --fresh --island=beach_bay --bot --quit
+
+# The Wizard's Tower with a chosen random layout
+godot --headless --path . --fixed-fps 60 -- --fresh --island=wizards_tower --tower-seed=7 --bot --quit
+
+# Ride a dolphin from the hub dock to an island; fire the cannons there and back
+godot --headless --path . --fixed-fps 60 -- --fresh --travel=beach_bay
+godot --headless --path . --fixed-fps 60 -- --fresh --cannontest
+
+# Bake one island's climbs
+godot --headless --path . res://tools/bake_world.tscn -- res://world/islands/beach_bay.tscn
+```
+
+Current results:
+
+- The oak climb finishes in 25 s with 0 falls.
+- All 4 extra yarns, both fall tests and all 15 activity checks pass.
+- Every island's main climb and all 16 mini climbs are beaten by the bot.
+- The dolphin reaches Beach Bay in about 20 s, and the cannons fly there and back.
+
+Screenshots, as used on this page:
+
+```powershell
+godot --path . -- --fresh --cam=overview --noui --shot=shot.png
+godot --path . -- --fresh --at=5 --shot=shot.png
+godot --path . -- --fresh --bot --cam=chest --noui --shot=shot.png --shot-delay=1.5
+```
+
+`--cam` takes `overview`, `tree`, `island`, `islands` or `chest`. `--at=N`
+starts her on route platform N; `--at=top` starts her on the deck.
+
+## Performance notes (Tab S9)
+
+- Each prop group is one merged vertex-coloured mesh, all sharing one material.
+- The terrain is about 22k vertices.
+- The far islands are low-resolution and have no collision.
+- The player kitten uses 8 fur shells on mobile (`fur_quality = 1`).
+- Not yet profiled on the device. Coins could move to a MultiMesh if draw calls
+  turn out to matter.

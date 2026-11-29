@@ -6,3 +6,4 @@ Thumbs.db
 .env
 .env.local
 .godot/
+tools/music_raw/

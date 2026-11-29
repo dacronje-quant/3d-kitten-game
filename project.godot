@@ -11,10 +11,16 @@ config_version=5
 [application]
 
 config/name="Whisker Isles"
-config/description="Offline 3D kitten adventure. Kitten model showcase / Kitten Maker preview."
-run/main_scene="res://demo/kitten_showcase.tscn"
+config/description="Offline 3D kitten adventure for the Galaxy Tab S9."
+run/main_scene="res://world/home_meadow.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
+
+[autoload]
+
+Game="*res://world/game_state.gd"
+Sfx="*res://world/audio/sfx.gd"
+Music="*res://world/audio/music.gd"
 
 [display]
 

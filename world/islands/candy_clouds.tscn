@@ -1,0 +1,1198 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/islands/island.gd" id="1_island"]
+[ext_resource type="Script" path="res://world/island/island_terrain.gd" id="2_island"]
+[ext_resource type="Script" path="res://world/landmarks/cake_tower.gd" id="3_cake_t"]
+[ext_resource type="Script" path="res://world/climb/climb_path.gd" id="4_climb_"]
+[ext_resource type="Resource" path="res://world/kitten_moves.tres" id="5_kitten"]
+[ext_resource type="Script" path="res://world/landmarks/pillar.gd" id="6_pillar"]
+[ext_resource type="Script" path="res://world/climb/climb_platform.gd" id="7_85u3l"]
+[ext_resource type="Script" path="res://world/activities/slide.gd" id="7_slide"]
+[ext_resource type="Script" path="res://world/activities/trampoline.gd" id="8_trampo"]
+[ext_resource type="Script" path="res://world/pickups/fish_coin.gd" id="8_ua8sp"]
+[ext_resource type="Script" path="res://world/pickups/golden_yarn.gd" id="9_8xt77"]
+[ext_resource type="Script" path="res://world/activities/roundabout.gd" id="9_rounda"]
+[ext_resource type="Script" path="res://world/pickups/checkpoint.gd" id="10_m044x"]
+[ext_resource type="Script" path="res://world/npc/npc_kitten.gd" id="10_npc_ki"]
+[ext_resource type="Resource" path="res://kittens/breeds/bengal.tres" id="11_bengal"]
+[ext_resource type="Script" path="res://world/pickups/treasure_chest.gd" id="11_whskf"]
+[ext_resource type="Script" path="res://world/props/lighthouse.gd" id="12_lighth"]
+[ext_resource type="Script" path="res://world/rides/cannon.gd" id="13_cannon"]
+[ext_resource type="Script" path="res://world/props/meadow_decor.gd" id="14_meadow"]
+[ext_resource type="Script" path="res://world/island/island_profile.gd" id="15_island"]
+[ext_resource type="Script" path="res://world/npc/kitten_crowd.gd" id="16_crowd"]
+
+[sub_resource type="Resource" id="Profile"]
+script = ExtResource("15_island")
+radius = 38.0
+stretch = Vector2(1, 0.86)
+plateau_height = 2.4
+hill_height = 0.8
+seed = 33
+grass_color = Color(1, 0.74, 0.86, 1)
+grass_color_2 = Color(0.78, 0.95, 0.88, 1)
+sand_color = Color(1, 0.93, 0.8, 1)
+rock_color = Color(0.82, 0.72, 0.92, 1)
+path_color = Color(0.6, 0.38, 0.28, 1)
+seabed_color = Color(0.6, 0.85, 0.9, 1)
+flat_zones = Array[Vector4]([Vector4(0, 0, 8.5, 0), Vector4(5.087, 17.77, 4.5, 0), Vector4(-20.553, -6.845, 4.5, 0), Vector4(18.998, -0.237, 5.5, 0), Vector4(4.762, -14.124, 4, 0), Vector4(-4.996, -17.453, 4, 0)])
+paths = Array[PackedVector2Array]([PackedVector2Array(23.623, -16.352, 14.733, -10.527, 5.843, -4.703)])
+
+[node name="CandyClouds" type="Node3D" unique_id=1615332229]
+script = ExtResource("1_island")
+island_id = "candy_clouds"
+title = "Candy Clouds"
+reward_flag = "ability_dash"
+radius = 38.0
+
+[node name="Terrain" type="Node3D" parent="." unique_id=649901109]
+script = ExtResource("2_island")
+profile = SubResource("Profile")
+
+[node name="Landmark" type="Node3D" parent="." unique_id=451909144]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+script = ExtResource("3_cake_t")
+climb_top = 17.0
+
+[node name="ClimbPath" type="Node3D" parent="Landmark" unique_id=1811129801]
+script = ExtResource("4_climb_")
+seed = 9
+metrics = ExtResource("5_kitten")
+start_angle = -38.83
+comfort_start = 0.52
+chest_flag = "candy_clouds_chest"
+look = 3
+
+[node name="Stump_00" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=686202944]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.8815236, 0.75, -4.733939)
+script = ExtResource("7_85u3l")
+style = 1
+look = 3
+radius = 1.15
+length = 1.35
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.77900976, 0, 0.62701184)
+color_seed = 900
+metadata/route_index = 0
+metadata/climb_generated = true
+
+[node name="Stump_01" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=538473969]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.6237845, 1.6, -1.7458469)
+script = ExtResource("7_85u3l")
+style = 1
+look = 3
+radius = 1.05
+length = 2.2
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.9669758, 0, 0.25486815)
+color_seed = 901
+metadata/route_index = 1
+metadata/climb_generated = true
+
+[node name="Coin_000" type="Area3D" parent="Landmark/ClimbPath" unique_id=1788907646]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.104202, 2.991, -3.8375115)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_001" type="Area3D" parent="Landmark/ClimbPath" unique_id=1243918480]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2897673, 3.451, -3.0904884)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_002" type="Area3D" parent="Landmark/ClimbPath" unique_id=142002636]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4753323, 3.086, -2.343465)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Branch_02" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1628001425]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.720188, 2.185637, 2.1310961)
+script = ExtResource("7_85u3l")
+style = 2
+look = 3
+radius = 0.75
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.95321816, 0, -0.30228314)
+attach = 2.0500001907348637
+color_seed = 902
+metadata/route_index = 2
+metadata/climb_generated = true
+
+[node name="Coin_003" type="Area3D" parent="Landmark/ClimbPath" unique_id=13620544]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.6527057, 3.5396261, -0.5827639)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_004" type="Area3D" parent="Landmark/ClimbPath" unique_id=546076135]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.6768064, 3.8938808, 0.38647187)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_005" type="Area3D" parent="Landmark/ClimbPath" unique_id=1458796230]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.700907, 3.5553172, 1.3557078)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Branch_03" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1570767711]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.429234, 3.1874514, 4.4973235)
+script = ExtResource("7_85u3l")
+style = 2
+look = 3
+radius = 0.75
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.7701041, 0, -0.63791823)
+attach = 2.0500001907348637
+color_seed = 903
+metadata/route_index = 3
+metadata/climb_generated = true
+
+[node name="Coin_006" type="Area3D" parent="Landmark/ClimbPath" unique_id=567419191]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.332902, 4.599705, 2.8409643)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_007" type="Area3D" parent="Landmark/ClimbPath" unique_id=1023500625]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.0101633, 5.120431, 3.4325213)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_008" type="Area3D" parent="Landmark/ClimbPath" unique_id=1536398862]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.6874247, 4.7402496, 4.024078)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Branch_04" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=661714483]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.9356015, 4.319206, 6.409738)
+script = ExtResource("7_85u3l")
+style = 2
+look = 3
+radius = 0.75
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.41639736, 0, -0.90918267)
+attach = 2.0500001907348637
+color_seed = 904
+metadata/route_index = 4
+metadata/climb_generated = true
+
+[node name="Coin_009" type="Area3D" parent="Landmark/ClimbPath" unique_id=1167702939]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.681144, 5.739778, 5.071048)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_010" type="Area3D" parent="Landmark/ClimbPath" unique_id=997055071]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.057736, 6.3107166, 5.5491514)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_011" type="Area3D" parent="Landmark/ClimbPath" unique_id=191573553]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.434328, 5.921655, 6.027255)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Pad_05" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=784764829]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.0381788, 5.2538834, 6.192415)
+script = ExtResource("7_85u3l")
+look = 3
+radius = 1.2545547799196142
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.16534565, 0, -0.9862356)
+attach = 1.2788395881652836
+color_seed = 905
+metadata/route_index = 5
+metadata/climb_generated = true
+
+[node name="Coin_012" type="Area3D" parent="Landmark/ClimbPath" unique_id=877876218]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.7434673, 6.6567383, 6.344541)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_013" type="Area3D" parent="Landmark/ClimbPath" unique_id=57766760]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7500224, 7.150609, 6.2902107)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_014" type="Area3D" parent="Landmark/ClimbPath" unique_id=1866624459]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24342275, 6.777141, 6.23588)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Leaf_06" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1845630977]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.0315733, 5.371695, 5.965435)
+script = ExtResource("7_85u3l")
+style = 4
+look = 3
+radius = 1.05
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.55994076, 0, -0.82853264)
+travel = Vector3(-2.9032269, 0.72865963, -4.029318)
+color_seed = 906
+metadata/route_index = 6
+metadata/climb_generated = true
+
+[node name="Coin_015" type="Area3D" parent="Landmark/ClimbPath" unique_id=548902226]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.75738, 6.45386, 4.9581056)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_016" type="Area3D" parent="Landmark/ClimbPath" unique_id=2071936405]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.4831867, 6.636025, 3.950776)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_017" type="Area3D" parent="Landmark/ClimbPath" unique_id=359955814]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.2089934, 6.81819, 2.9434466)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Pad_07" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=589652685]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.112177, 7.501173, -0.96786636)
+script = ExtResource("7_85u3l")
+look = 3
+radius = 1.1464170161889893
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.9825458, 0, 0.18602115)
+attach = 1.2029910087585445
+color_seed = 907
+metadata/route_index = 7
+metadata/climb_generated = true
+
+[node name="Coin_018" type="Area3D" parent="Landmark/ClimbPath" unique_id=850594768]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.388013, 8.7334, 1.0649219)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_019" type="Area3D" parent="Landmark/ClimbPath" unique_id=1532746577]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.9323573, 9.371605, 0.33892608)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_020" type="Area3D" parent="Landmark/ClimbPath" unique_id=1491536917]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.4767017, 9.049809, -0.3870697)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Side_07_0" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=2138658036]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.576883, 8.386773, -4.4444623)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 0.95
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.9825458, 0, 0.18602115)
+color_seed = 9070
+metadata/side_of = 7
+metadata/climb_generated = true
+
+[node name="Side_07_1" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1612916538]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.90294, 9.272373, -7.781933)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 0.95
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.9825458, 0, 0.18602115)
+color_seed = 9071
+metadata/side_of = 7
+metadata/climb_generated = true
+
+[node name="GoldenYarn_07" type="Area3D" parent="Landmark/ClimbPath" unique_id=1452119045]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.90294, 10.272373, -7.781933)
+script = ExtResource("9_8xt77")
+metadata/climb_generated = true
+
+[node name="Checkpoint_08" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1452221596]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5105622, 7.8483915, -4.9777207)
+script = ExtResource("7_85u3l")
+style = 6
+look = 3
+radius = 1.9
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.45032504, 0, 0.89286464)
+attach = 1.5750002861022945
+color_seed = 908
+metadata/route_index = 8
+metadata/climb_generated = true
+
+[node name="Coin_021" type="Area3D" parent="Landmark/ClimbPath" unique_id=1284389176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.3316927, 9.169003, -2.1708226)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_022" type="Area3D" parent="Landmark/ClimbPath" unique_id=1892264458]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.6812887, 9.42789, -3.1732864)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_023" type="Area3D" parent="Landmark/ClimbPath" unique_id=1831496520]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.030885, 9.113168, -4.17575)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="@Area3D@17" type="Area3D" parent="Landmark/ClimbPath" unique_id=201172425]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5105622, 7.8483915, -4.9777207)
+script = ExtResource("10_m044x")
+post_offset = Vector3(-0.69800377, 0, -1.3839401)
+metadata/climb_generated = true
+
+[node name="Branch_09" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1536913294]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.052588, 8.859697, -5.691167)
+script = ExtResource("7_85u3l")
+style = 2
+look = 3
+radius = 0.75
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.33927074, 0, 0.9406887)
+attach = 2.050000190734863
+color_seed = 909
+metadata/route_index = 9
+metadata/climb_generated = true
+
+[node name="Coin_024" type="Area3D" parent="Landmark/ClimbPath" unique_id=570070470]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1416171, 10.27328, -5.191755)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_025" type="Area3D" parent="Landmark/ClimbPath" unique_id=132611380]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.00082945824, 10.797803, -5.370116)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_026" type="Area3D" parent="Landmark/ClimbPath" unique_id=334781080]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1399581, 10.416672, -5.5484776)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Pad_10" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=490322456]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2058325, 9.7425, -3.0554383)
+script = ExtResource("7_85u3l")
+look = 3
+radius = 1.1367134087554394
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.8090424, 0, 0.58775026)
+attach = 1.1985316276550289
+color_seed = 910
+metadata/route_index = 10
+metadata/climb_generated = true
+
+[node name="Coin_027" type="Area3D" parent="Landmark/ClimbPath" unique_id=1262377267]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6985614, 11.138093, -4.9004483)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_028" type="Area3D" parent="Landmark/ClimbPath" unique_id=1833139123]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2368724, 11.611214, -4.241516)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_029" type="Area3D" parent="Landmark/ClimbPath" unique_id=31989589]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7751837, 11.242933, -3.582584)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Leaf_11" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=2146446351]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.128589, 9.8679285, -0.9382928)
+script = ExtResource("7_85u3l")
+style = 4
+look = 3
+radius = 1.05
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.9884822, 0, 0.15133755)
+travel = Vector3(-1.1873207, 0.5055628, 4.6831384)
+color_seed = 911
+metadata/route_index = 11
+metadata/climb_generated = true
+
+[node name="Coin_030" type="Area3D" parent="Landmark/ClimbPath" unique_id=1566871954]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.831759, 10.894319, 0.23249179)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_031" type="Area3D" parent="Landmark/ClimbPath" unique_id=385845487]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.534929, 11.02071, 1.4032764)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_032" type="Area3D" parent="Landmark/ClimbPath" unique_id=1905615689]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2380986, 11.1471, 2.5740612)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Pad_12" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=186890715]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.3300557, 11.378631, 4.174373)
+script = ExtResource("7_85u3l")
+look = 3
+radius = 1.1415665068568186
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.30358627, 0, -0.95280397)
+attach = 1.28114595413208
+color_seed = 912
+metadata/route_index = 12
+metadata/climb_generated = true
+
+[node name="Coin_033" type="Area3D" parent="Landmark/ClimbPath" unique_id=755366136]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8579044, 12.79135, 3.8737037)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_034" type="Area3D" parent="Landmark/ClimbPath" unique_id=1352964790]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.9551015, 13.313406, 3.9810858)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_035" type="Area3D" parent="Landmark/ClimbPath" unique_id=1477101930]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.0522983, 12.932892, 4.0884676)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Pad_13" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=525074557]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.1456046, 12.603411, 3.3641505)
+script = ExtResource("7_85u3l")
+look = 3
+radius = 1.0844380443845851
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.682983, 0, -0.7304343)
+attach = 1.5056852340698241
+color_seed = 913
+metadata/route_index = 13
+metadata/climb_generated = true
+
+[node name="Coin_036" type="Area3D" parent="Landmark/ClimbPath" unique_id=1836214757]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.012642384, 13.958864, 3.9313064)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_037" type="Area3D" parent="Landmark/ClimbPath" unique_id=2142923110]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1315575, 14.55306, 3.7287507)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_038" type="Area3D" parent="Landmark/ClimbPath" unique_id=1467735546]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2504725, 14.187255, 3.526195)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Side_13_0" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=2015458368]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.8761673, 13.489011, 4.4168196)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 0.95
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.682983, 0, -0.7304343)
+color_seed = 9130
+metadata/side_of = 13
+metadata/climb_generated = true
+
+[node name="Side_13_1" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1387465721]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.475502, 14.374611, 5.440287)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 0.95
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.682983, 0, -0.7304343)
+color_seed = 9131
+metadata/side_of = 13
+metadata/climb_generated = true
+
+[node name="GoldenYarn_13" type="Area3D" parent="Landmark/ClimbPath" unique_id=550966627]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.475502, 15.374611, 5.440287)
+script = ExtResource("9_8xt77")
+metadata/climb_generated = true
+
+[node name="Hanging_14" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1671082066]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.4067183, 13.548402, 1.7030935)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.9745682, 0, -0.22409126)
+color_seed = 914
+metadata/route_index = 14
+metadata/climb_generated = true
+
+[node name="Coin_039" type="Area3D" parent="Landmark/ClimbPath" unique_id=907259614]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.4239388, 14.952701, 2.8658333)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_040" type="Area3D" parent="Landmark/ClimbPath" unique_id=1185833955]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.4892173, 15.450697, 2.4505692)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_041" type="Area3D" parent="Landmark/ClimbPath" unique_id=1887922421]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.554496, 15.076198, 2.035305)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Checkpoint_15" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1674889189]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.897779, 13.913312, -3.1424654)
+script = ExtResource("7_85u3l")
+style = 6
+look = 3
+radius = 1.9
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.92915046, 0, 0.3697018)
+attach = 5.4
+color_seed = 915
+metadata/route_index = 15
+metadata/climb_generated = true
+
+[node name="Coin_042" type="Area3D" parent="Landmark/ClimbPath" unique_id=942565939]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5540366, 15.2364, 0.24942577)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_043" type="Area3D" parent="Landmark/ClimbPath" unique_id=1819516111]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.6768017, 15.502363, -0.96196413)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_044" type="Area3D" parent="Landmark/ClimbPath" unique_id=2139262797]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.7995667, 15.185872, -2.173354)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="@Area3D@18" type="Area3D" parent="Landmark/ClimbPath" unique_id=451045466]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.897779, 13.913312, -3.1424654)
+script = ExtResource("10_m044x")
+post_offset = Vector3(-1.4401832, 0, -0.5730378)
+metadata/climb_generated = true
+
+[node name="Hanging_16" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=735550708]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.8807352, 14.770502, -6.534516)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.51062304, 0, 0.85980475)
+color_seed = 916
+metadata/route_index = 16
+metadata/climb_generated = true
+
+[node name="Coin_045" type="Area3D" parent="Landmark/ClimbPath" unique_id=1252888468]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.6926656, 16.162508, -4.1600804)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_046" type="Area3D" parent="Landmark/ClimbPath" unique_id=147234042]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.688405, 16.625385, -5.008093)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_047" type="Area3D" parent="Landmark/ClimbPath" unique_id=1932359413]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.684144, 16.259666, -5.856106)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_17" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=1429127071]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02536039, 15.95076, -7.5999575)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.0033368936, 0, 0.9999944)
+color_seed = 917
+metadata/route_index = 17
+metadata/climb_generated = true
+
+[node name="Coin_048" type="Area3D" parent="Landmark/ClimbPath" unique_id=918848852]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.7089064, 17.33738, -6.8541484)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_049" type="Area3D" parent="Landmark/ClimbPath" unique_id=693065091]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.7323825, 17.920444, -7.1205087)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_050" type="Area3D" parent="Landmark/ClimbPath" unique_id=1596788641]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.75585866, 17.543509, -7.386869)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Deck" type="AnimatableBody3D" parent="Landmark/ClimbPath" unique_id=814116292]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 17, 0)
+script = ExtResource("7_85u3l")
+style = 7
+look = 3
+radius = 5.0
+inner_radius = 2.4499999999999997
+gaps = PackedFloat32Array(-1.5674595)
+metadata/route_index = 18
+metadata/climb_generated = true
+
+[node name="Coin_051" type="Area3D" parent="Landmark/ClimbPath" unique_id=1915548039]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.021481251, 18.418894, -6.4374638)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_052" type="Area3D" parent="Landmark/ClimbPath" unique_id=1726672254]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.018248636, 18.95859, -5.4687195)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_053" type="Area3D" parent="Landmark/ClimbPath" unique_id=1185698977]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01501602, 18.573666, -4.4999747)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="TreasureChest" type="Node3D" parent="Landmark/ClimbPath" unique_id=4880949]
+transform = Transform3D(-0.49572966, 0, -0.86847687, 0, 1, 0, 0.86847687, 0, -0.49572966, 3.6793408, 17, -1.6318935)
+script = ExtResource("11_whskf")
+flag = "candy_clouds_chest"
+metadata/climb_generated = true
+
+[node name="MiniA" type="Node3D" parent="." unique_id=922218901]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.087, 2.4, 17.77)
+script = ExtResource("6_pillar")
+kind = 4
+thickness = 0.5
+climb_top = 8.0
+deck_radius = 2.4
+camera_radius = 7.0
+
+[node name="ClimbPath" type="Node3D" parent="MiniA" unique_id=2030000309]
+script = ExtResource("4_climb_")
+seed = 7
+metrics = ExtResource("5_kitten")
+start_angle = -105.974
+comfort_end = 0.62
+checkpoint_every = 99
+side_yarn = 0
+look = 3
+reward = 1
+
+[node name="Stump_00" type="AnimatableBody3D" parent="MiniA/ClimbPath" unique_id=2141649982]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.92192376, 0.75, -3.2206454)
+script = ExtResource("7_85u3l")
+style = 1
+look = 3
+radius = 1.15
+length = 1.35
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.27520114, 0, 0.96138674)
+color_seed = 700
+metadata/route_index = 0
+metadata/climb_generated = true
+
+[node name="Stump_01" type="AnimatableBody3D" parent="MiniA/ClimbPath" unique_id=735756414]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3447943, 1.6, -2.4256167)
+script = ExtResource("7_85u3l")
+style = 1
+look = 3
+radius = 1.05
+length = 2.2
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.14073238, 0, 0.99004775)
+color_seed = 701
+metadata/route_index = 1
+metadata/climb_generated = true
+
+[node name="Coin_000" type="Area3D" parent="MiniA/ClimbPath" unique_id=1826798677]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5419083, 2.991, -2.9821367)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_001" type="Area3D" parent="MiniA/ClimbPath" unique_id=352669358]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.22522885, 3.451, -2.7833796)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_002" type="Area3D" parent="MiniA/ClimbPath" unique_id=946729483]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09145069, 3.086, -2.5846224)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Pad_02" type="AnimatableBody3D" parent="MiniA/ClimbPath" unique_id=592591039]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2159736, 2.782448, 1.146406)
+script = ExtResource("7_85u3l")
+look = 3
+radius = 1.3095150842761452
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.8881829, 0, -0.45949024)
+attach = 1.8949519634246825
+color_seed = 702
+metadata/route_index = 2
+metadata/climb_generated = true
+
+[node name="Coin_003" type="Area3D" parent="MiniA/ClimbPath" unique_id=674495783]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9061481, 4.1675344, -1.3540099)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_004" type="Area3D" parent="MiniA/ClimbPath" unique_id=354136701]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.373943, 4.7511463, -0.46100414)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_005" type="Area3D" parent="MiniA/ClimbPath" unique_id=941767829]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8417377, 4.3747582, 0.4320016)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_03" type="AnimatableBody3D" parent="MiniA/ClimbPath" unique_id=2018253156]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8535756, 3.8920245, 4.643733)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.3707151, 0, -0.9287466)
+color_seed = 703
+metadata/route_index = 3
+metadata/climb_generated = true
+
+[node name="Coin_006" type="Area3D" parent="MiniA/ClimbPath" unique_id=1338699313]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1072543, 5.319365, 2.1956043)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_007" type="Area3D" parent="MiniA/ClimbPath" unique_id=943070311]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.0166547, 5.883196, 3.0699358)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_008" type="Area3D" parent="MiniA/ClimbPath" unique_id=1913569203]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.9260552, 5.492238, 3.9442677)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_04" type="AnimatableBody3D" parent="MiniA/ClimbPath" unique_id=1118886817]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.651324, 5.1219044, 4.7194414)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.3302648, 0, -0.9438883)
+color_seed = 704
+metadata/route_index = 4
+metadata/climb_generated = true
+
+[node name="Coin_009" type="Area3D" parent="MiniA/ClimbPath" unique_id=734165936]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.80210567, 6.4737883, 4.6664457)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_010" type="Area3D" parent="MiniA/ClimbPath" unique_id=1168356670]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07411921, 7.069258, 4.685373)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_011" type="Area3D" parent="MiniA/ClimbPath" unique_id=1122031742]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.95034397, 6.7047286, 4.7043)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_05" type="AnimatableBody3D" parent="MiniA/ClimbPath" unique_id=1070840407]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.4254093, 5.9816065, 2.3271768)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.8850819, 0, -0.46543536)
+color_seed = 705
+metadata/route_index = 5
+metadata/climb_generated = true
+
+[node name="Coin_012" type="Area3D" parent="MiniA/ClimbPath" unique_id=746647691]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4835496, 7.373965, 4.001762)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_013" type="Area3D" parent="MiniA/ClimbPath" unique_id=1730364151]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.177071, 7.837846, 3.4036958)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_014" type="Area3D" parent="MiniA/ClimbPath" unique_id=1529832722]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.8705924, 7.471875, 2.8056297)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_06" type="AnimatableBody3D" parent="MiniA/ClimbPath" unique_id=1395319133]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.696522, 6.995271, -1.7154238)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.9393045, 0, 0.34308475)
+color_seed = 706
+metadata/route_index = 6
+metadata/climb_generated = true
+
+[node name="Coin_015" type="Area3D" parent="MiniA/ClimbPath" unique_id=1749486340]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5067434, 8.409184, 1.1143966)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_016" type="Area3D" parent="MiniA/ClimbPath" unique_id=154971226]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5745215, 8.93465, 0.103746414)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_017" type="Area3D" parent="MiniA/ClimbPath" unique_id=1373601497]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.6422997, 8.553284, -0.90690374)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Deck" type="AnimatableBody3D" parent="MiniA/ClimbPath" unique_id=130393709]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 0)
+script = ExtResource("7_85u3l")
+style = 7
+look = 3
+radius = 2.4
+inner_radius = 0.75
+gaps = PackedFloat32Array(-2.7913935)
+metadata/route_index = 7
+metadata/climb_generated = true
+
+[node name="Coin_018" type="Area3D" parent="MiniA/ClimbPath" unique_id=728664779]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.731387, 9.4126625, -1.3629042)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_019" type="Area3D" parent="MiniA/ClimbPath" unique_id=1102435951]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.9271073, 9.934553, -1.0691379)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_020" type="Area3D" parent="MiniA/ClimbPath" unique_id=1001886529]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.122828, 9.554081, -0.7753716)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="GoldenYarn_Top" type="Area3D" parent="MiniA/ClimbPath" unique_id=141579424]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1110984, 9, -1.5710768)
+script = ExtResource("9_8xt77")
+metadata/climb_generated = true
+
+[node name="MiniB" type="Node3D" parent="." unique_id=1499916639]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20.553, 2.4, -6.845)
+script = ExtResource("6_pillar")
+kind = 8
+climb_top = 8.0
+deck_radius = 2.4
+camera_radius = 7.0
+
+[node name="ClimbPath" type="Node3D" parent="MiniB" unique_id=1569575704]
+script = ExtResource("4_climb_")
+seed = 8
+metrics = ExtResource("5_kitten")
+start_angle = 18.421
+comfort_end = 0.62
+checkpoint_every = 99
+side_yarn = 0
+look = 3
+reward = 1
+
+[node name="Stump_00" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=622299121]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7096527, 0.75, 1.2355474)
+script = ExtResource("7_85u3l")
+style = 1
+look = 3
+radius = 1.15
+length = 1.35
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.9487603, 0, -0.31599677)
+color_seed = 800
+metadata/route_index = 0
+metadata/climb_generated = true
+
+[node name="Stump_01" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=1112907091]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1017368, 1.6, 1.9248903)
+script = ExtResource("7_85u3l")
+style = 1
+look = 3
+radius = 1.05
+length = 2.2
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.73745155, 0, -0.67540014)
+color_seed = 801
+metadata/route_index = 1
+metadata/climb_generated = true
+
+[node name="Coin_000" type="Area3D" parent="MiniB/ClimbPath" unique_id=326082033]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2272778, 2.991, 1.4423503)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_001" type="Area3D" parent="MiniB/ClimbPath" unique_id=1985090430]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.8252988, 3.451, 1.614686)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_002" type="Area3D" parent="MiniB/ClimbPath" unique_id=975003466]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4233198, 3.086, 1.7870216)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Pad_02" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=352881681]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5608119, 2.2759027, 2.079267)
+script = ExtResource("7_85u3l")
+look = 3
+radius = 1.2924667635181737
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.6003351, 0, -0.79974854)
+attach = 1.599901
+color_seed = 802
+metadata/route_index = 2
+metadata/climb_generated = true
+
+[node name="Coin_003" type="Area3D" parent="MiniB/ClimbPath" unique_id=1164558885]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.0029721, 3.642529, 1.9712033)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_004" type="Area3D" parent="MiniB/ClimbPath" unique_id=1870855211]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08733511, 4.0328903, 2.0097976)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_005" type="Area3D" parent="MiniB/ClimbPath" unique_id=947723104]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.82830215, 3.6852999, 2.0483916)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Branch_03" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=1831633143]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5343215, 3.3976564, -1.6969723)
+script = ExtResource("7_85u3l")
+style = 2
+look = 3
+radius = 0.75
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.83092505, 0, 0.5563843)
+attach = 2.0500002
+color_seed = 803
+metadata/route_index = 3
+metadata/climb_generated = true
+
+[node name="Coin_006" type="Area3D" parent="MiniB/ClimbPath" unique_id=825538094]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8528647, 4.8252287, 0.94639516)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_007" type="Area3D" parent="MiniB/ClimbPath" unique_id=155683158]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0962422, 5.393667, 0.00233531)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_008" type="Area3D" parent="MiniB/ClimbPath" unique_id=1355087016]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3396196, 5.0021057, -0.94172454)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_04" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=1835280360]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5084213, 4.6741366, -4.7670393)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(0.30168426, 0, 0.9534079)
+color_seed = 804
+metadata/route_index = 4
+metadata/climb_generated = true
+
+[node name="Coin_009" type="Area3D" parent="MiniB/ClimbPath" unique_id=374660643]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2265515, 5.9934006, -2.6179924)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_010" type="Area3D" parent="MiniB/ClimbPath" unique_id=2141582560]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.9700763, 6.6005206, -3.385509)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_011" type="Area3D" parent="MiniB/ClimbPath" unique_id=1638337474]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.7136014, 6.2476406, -4.1530256)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_05" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=123148357]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.505177, 5.291343, -4.327134)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.5010354, 0, 0.86542684)
+color_seed = 805
+metadata/route_index = 5
+metadata/climb_generated = true
+
+[node name="Coin_012" type="Area3D" parent="MiniB/ClimbPath" unique_id=538055842]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.30434167, 6.649752, -4.635068)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_013" type="Area3D" parent="MiniB/ClimbPath" unique_id=2050308883]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.69905794, 7.016635, -4.5250916)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_014" type="Area3D" parent="MiniB/ClimbPath" unique_id=344401528]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.7024575, 6.674914, -4.4151154)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_06" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=237083277]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.839357, 6.165641, -1.2572291)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.96787137, 0, 0.25144583)
+color_seed = 806
+metadata/route_index = 6
+metadata/climb_generated = true
+
+[node name="Coin_015" type="Area3D" parent="MiniB/ClimbPath" unique_id=811403875]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.205431, 7.5600424, -3.4061625)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_016" type="Area3D" parent="MiniB/ClimbPath" unique_id=167187231]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.788976, 8.029761, -2.6386862)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_017" type="Area3D" parent="MiniB/ClimbPath" unique_id=1710655889]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.372521, 7.6623316, -1.8712101)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Hanging_07" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=665697204]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.107336, 7.1501293, 2.8512785)
+script = ExtResource("7_85u3l")
+style = 5
+look = 3
+radius = 1.0
+gaps = PackedFloat32Array()
+to_axis = Vector3(-0.8214672, 0, -0.5702557)
+color_seed = 807
+metadata/route_index = 7
+metadata/climb_generated = true
+
+[node name="Coin_018" type="Area3D" parent="MiniB/ClimbPath" unique_id=90151853]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.6197505, 8.5599575, -0.0246768)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_019" type="Area3D" parent="MiniB/ClimbPath" unique_id=264244178]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.4367456, 9.073753, 1.0024502)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_020" type="Area3D" parent="MiniB/ClimbPath" unique_id=413231097]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2537403, 8.695304, 2.029577)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Deck" type="AnimatableBody3D" parent="MiniB/ClimbPath" unique_id=1329312764]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 0)
+script = ExtResource("7_85u3l")
+style = 7
+look = 3
+radius = 2.4
+inner_radius = 1.15
+gaps = PackedFloat32Array(0.6068171)
+metadata/route_index = 8
+metadata/climb_generated = true
+
+[node name="Coin_021" type="Area3D" parent="MiniB/ClimbPath" unique_id=480827658]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.3125665, 9.390982, 2.2995563)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_022" type="Area3D" parent="MiniB/ClimbPath" unique_id=910443581]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6502585, 9.85093, 1.8397875)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="Coin_023" type="Area3D" parent="MiniB/ClimbPath" unique_id=682060315]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.9879506, 9.485943, 1.3800188)
+script = ExtResource("8_ua8sp")
+metadata/climb_generated = true
+
+[node name="GoldenYarn_Top" type="Area3D" parent="MiniB/ClimbPath" unique_id=1776394603]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.32828593, 9, 1.7443776)
+script = ExtResource("9_8xt77")
+metadata/climb_generated = true
+
+[node name="RainbowSlide" type="Node3D" parent="." unique_id=983915807]
+transform = Transform3D(0.012, 0, -1, 0, 1, 0, 1, 0, 0.012, 18.998, 2.4, -0.237)
+script = ExtResource("7_slide")
+deck_height = 4.6
+turn = 0.85
+points = PackedVector3Array()
+chute_color = Color(1, 0.5, 0.65, 1)
+chute_color_2 = Color(1, 0.9, 0.4, 1)
+tower_color = Color(0.6, 0.9, 0.75, 1)
+roof_color = Color(1, 0.6, 0.8, 1)
+
+[node name="JellyTrampoline" type="StaticBody3D" parent="." unique_id=46113749]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.762, 2.4, -14.124)
+script = ExtResource("8_trampo")
+frame_color = Color(1, 1, 1, 1)
+pad_color = Color(0.55, 0.85, 1, 1)
+mat_color = Color(1, 0.55, 0.75, 1)
+
+[node name="CandyRoundabout" type="AnimatableBody3D" parent="." unique_id=958429568]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.996, 2.4, -17.453)
+script = ExtResource("9_rounda")
+
+[node name="Choco" type="Node3D" parent="." unique_id=1666529412]
+transform = Transform3D(-0.796, 0, 0.606, 0, 1, 0, -0.606, 0, -0.796, 14.021, 2.4, -2.968)
+script = ExtResource("10_npc_ki")
+breed = ExtResource("11_bengal")
+display_name = "Choco"
+outfit = PackedStringArray("party_hat_bubblegum", "bow_tie_sky")
+wander_points = PackedVector3Array()
+metadata/snap = true
+
+[node name="Lighthouse" type="Node3D" parent="." unique_id=291042836]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33.763, 2.4, 4.687)
+script = ExtResource("12_lighth")
+metadata/snap = true
+
+[node name="Landing" type="Marker3D" parent="." unique_id=789246707]
+transform = Transform3D(0.569, 0, -0.822, 0, 1, 0, 0.822, 0, 0.569, 24.866, 2.4, -17.212)
+
+[node name="Cannon" type="Area3D" parent="." unique_id=405705201]
+transform = Transform3D(-0.442, 0, 0.897, 0, 1, 0, -0.897, 0, -0.442, 26.372, 2.4, -13.005)
+script = ExtResource("13_cannon")
+only = PackedStringArray()
+icon = 8
+active_icon = 8
+prompt_height = 2.6
+zone_radius = 1.8
+metadata/snap = true
+
+[node name="Decor" type="Node3D" parent="." unique_id=1358490956 node_paths=PackedStringArray("terrain")]
+script = ExtResource("14_meadow")
+terrain = NodePath("../Terrain")
+kind = 3
+seed = 133
+trees = 20
+bushes = 50
+rocks = 0
+flowers = 140
+tufts = 300
+keep_out = Array[Vector3]([Vector3(0, 0, 9.5), Vector3(24.866, -17.212, 3), Vector3(26.372, -13.005, 2.5), Vector3(33.763, 4.687, 3), Vector3(5.087, 17.77, 4), Vector3(-20.553, -6.845, 4), Vector3(18.998, -0.237, 5), Vector3(4.762, -14.124, 3), Vector3(-4.996, -17.453, 3)])
+flower_colors = Array[Color]([Color(1, 0.45, 0.6, 1), Color(0.55, 0.85, 1, 1), Color(1, 0.95, 0.4, 1)])
+
+[node name="KittenCrowd" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0, 0)
+script = ExtResource("16_crowd")
+count = 5
+radius = 29.6
+avoid = Array[Vector3]([Vector3(0, 0, 7.0), Vector3(5.09, 17.77, 2.5), Vector3(-20.55, -6.84, 2.5)])
+min_height = 0.6

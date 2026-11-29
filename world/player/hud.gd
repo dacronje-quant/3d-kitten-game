@@ -1,0 +1,136 @@
+class_name Hud
+extends Control
+## Coins and Golden Yarn counters (top left) and big pop-up icons for rewards.
+## Everything is an icon plus a number, so it works before she can read.
+
+var _coins: Label
+var _yarn: Label
+var _toast_icon := ""
+var _toast_item: Dictionary = {}
+var _toast_t := 0.0
+var _coin_bump := 0.0
+var _yarn_bump := 0.0
+var yarn_goal := 5
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_coins = _label(Vector2(96, 30))
+	_yarn = _label(Vector2(96, 104))
+	Game.coins_changed.connect(func(n: int) -> void:
+		_coins.text = str(n)
+		_coin_bump = 1.0)
+	Game.yarn_changed.connect(func(_n: int) -> void:
+		_update_yarn()
+		_yarn_bump = 1.0)
+	Game.island_changed.connect(func(_id: String) -> void: _update_yarn())
+	Game.toast.connect(func(icon: String, _text: String) -> void:
+		_toast_icon = icon
+		_toast_t = 2.2)
+	Game.item_unlocked.connect(func(id: String) -> void:
+		_toast_icon = "gift"
+		_toast_item = OutfitCatalog.get_item(id)
+		_toast_t = 2.6)
+	_coins.text = str(Game.coins)
+	_update_yarn()
+
+
+## Yarn found on the island she's on, out of its 5.
+func _update_yarn() -> void:
+	_yarn.text = "%d/%d" % [Game.island_yarn(Game.current_island), yarn_goal]
+
+
+func _label(pos: Vector2) -> Label:
+	var l := Label.new()
+	l.position = pos
+	l.add_theme_font_size_override("font_size", 46)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	l.add_theme_color_override("font_outline_color", Color(0.25, 0.18, 0.35))
+	l.add_theme_constant_override("outline_size", 12)
+	add_child(l)
+	return l
+
+
+func _process(delta: float) -> void:
+	_coin_bump = maxf(0.0, _coin_bump - delta * 4.0)
+	_yarn_bump = maxf(0.0, _yarn_bump - delta * 3.0)
+	_toast_t = maxf(0.0, _toast_t - delta)
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_fish(Vector2(56, 60), 1.0 + _coin_bump * 0.3)
+	draw_yarn(Vector2(56, 134), 1.0 + _yarn_bump * 0.4)
+	if _toast_t > 0.0:
+		var k := clampf(_toast_t / 0.3, 0.0, 1.0) * clampf((2.2 - _toast_t) / 0.25, 0.0, 1.0)
+		var s := 3.2 * (0.6 + 0.4 * k) + sin(_toast_t * 8.0) * 0.08
+		var c := Vector2(size.x * 0.5, size.y * 0.3)
+		draw_circle(c, 120.0 * k, Color(1, 1, 1, 0.35 * k))
+		if _toast_icon == "yarn":
+			draw_yarn(c, s)
+		elif _toast_icon == "gift" and not _toast_item.is_empty():
+			var rc: Color = OutfitCatalog.RARITY_COLORS[_toast_item.rarity]
+			draw_circle(c, 95.0 * k, Color(rc.r, rc.g, rc.b, 0.55 * k))
+			_draw_item(c, 2.0 * (0.6 + 0.4 * k), _toast_item)
+			var font := get_theme_default_font()
+			draw_string(font, c + Vector2(-300, 140), str(_toast_item.name), HORIZONTAL_ALIGNMENT_CENTER, 600, 40, Color(1, 1, 1, k))
+		else:
+			draw_fish(c, s)
+
+
+func draw_fish(c: Vector2, s: float) -> void:
+	var gold := Color(1.0, 0.8, 0.25)
+	var deep := Color(0.92, 0.55, 0.15)
+	var body := PackedVector2Array()
+	for i in 20:
+		var a := TAU * i / 20.0
+		body.append(c + Vector2(cos(a) * 26.0, sin(a) * 17.0) * s)
+	draw_colored_polygon(body, gold)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-20, 0) * s, c + Vector2(-40, -16) * s, c + Vector2(-40, 16) * s]), deep)
+	draw_circle(c + Vector2(12, -4) * s, 3.5 * s, Color(0.2, 0.12, 0.08))
+	draw_polyline(body + PackedVector2Array([body[0]]), Color(0.55, 0.3, 0.1), 2.5 * s, true)
+
+
+func draw_yarn(c: Vector2, s: float) -> void:
+	var gold := Color(1.0, 0.82, 0.3)
+	draw_circle(c, 26.0 * s, gold)
+	var line := Color(0.85, 0.55, 0.15)
+	for k in 3:
+		draw_arc(c + Vector2(-8 + k * 8, -4 + k * 4) * s, (14.0 + k * 4.0) * s, -0.6 + k * 0.5, 1.6 + k * 0.5, 12, line, 3.0 * s, true)
+	draw_arc(c, 26.0 * s, 0, TAU, 32, Color(0.6, 0.35, 0.1), 3.0 * s, true)
+	draw_line(c + Vector2(18, 18) * s, c + Vector2(34, 30) * s, line, 3.0 * s, true)
+
+
+## The item's wardrobe icon, drawn big for the "you won it!" pop-up.
+func _draw_item(c: Vector2, k: float, item: Dictionary) -> void:
+	draw_set_transform(c, 0.0, Vector2.ONE * k)
+	_draw_slot(item)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_slot(item: Dictionary) -> void:
+	# Mirrors WardrobeUI.draw_slot_icon on this canvas.
+	var a: Color = item.colors[0]
+	var b: Color = item.colors[1]
+	match int(item.slot):
+		0:
+			var pts := PackedVector2Array()
+			for i in 13:
+				var ang := PI + PI * i / 12.0
+				pts.append(Vector2(cos(ang) * 28.0, sin(ang) * 26.0 + 12.0))
+			draw_colored_polygon(pts, a)
+			draw_rect(Rect2(Vector2(-32, 10), Vector2(64, 8)), b)
+		1:
+			for sx: float in [-1.0, 1.0]:
+				draw_circle(Vector2(sx * 16, 0), 13.0, a)
+				draw_circle(Vector2(sx * 16, 0), 8.0, Color(0.75, 0.9, 1.0))
+		2:
+			draw_arc(Vector2(0, -6), 24.0, 0.2, PI - 0.2, 14, a, 12.0, true)
+			draw_rect(Rect2(Vector2(6, 8), Vector2(12, 22)), b)
+		3:
+			for sx: float in [-1.0, 1.0]:
+				draw_colored_polygon(PackedVector2Array([Vector2(sx * 4, 4), Vector2(sx * 34, -22), Vector2(sx * 30, 14)]), a)
+		_:
+			for i in 5:
+				draw_circle(Vector2(cos(TAU * i / 5.0 - PI * 0.5), sin(TAU * i / 5.0 - PI * 0.5)) * 18.0, 9.0, [Color(1, 0.45, 0.5), Color(1, 0.85, 0.3), Color(0.5, 0.85, 0.5), Color(0.45, 0.65, 1), Color(0.75, 0.5, 1)][i])

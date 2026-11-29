@@ -1,0 +1,132 @@
+# Islands Plan
+
+Whisker Isles is one open sea. Home Meadow sits in the middle and eight islands
+ring it, each 240 to 330 m away: 20 to 35 seconds on a dolphin. Every island
+uses the same recipe, so a new one is mostly a row in `tools/make_islands.py`
+plus a landmark script.
+
+![The sea](images/islands_map.png)
+
+| | | |
+|---|---|---|
+| ![Beach Bay](images/isle_beach_bay.png) Beach Bay | ![Mushroom Forest](images/isle_mushroom_forest.png) Mushroom Forest | ![Candy Clouds](images/isle_candy_clouds.png) Candy Clouds |
+| ![Snowy Peaks](images/isle_snowy_peaks.png) Snowy Peaks | ![Wizard's Tower](images/isle_wizards_tower.png) Wizard's Tower | ![Fairy Ballet Isle](images/isle_fairy_ballet.png) Fairy Ballet Isle |
+| ![Jungle Forest](images/isle_jungle_forest.png) Jungle Forest | ![Sky Castle](images/isle_sky_castle.png) Sky Castle | ![Outfits](images/outfit_pirate.png) Outfits |
+
+## The recipe (every island)
+
+| Piece | What it is | Code |
+|---|---|---|
+| Ground | `IslandTerrain` + an `IslandProfile` (size, hills, colours, flat spots, a dirt path from the beach) | `world/island/` |
+| Landmark | A tall shape the climb spirals round: sandcastle, toadstool, cake, mountain, tower... | `world/landmarks/*.gd` |
+| Main climb | A `ClimbPath` in the island's **look** with a treasure chest at the top and 2 balloon side branches | `world/climb/` |
+| Mini climbs | Two `Pillar` landmarks (palm, sea stack, lollipop, ice column...) with a Golden Yarn Ball on top | `pillar.gd` |
+| Decor | `MeadowDecor` with the island's `kind`: palms, mushrooms, lollipops, pines, crystals, cloud trees | `meadow_decor.gd` |
+| Arrival | A lighthouse to steer by, a landing beach facing the hub, and a cannon | `lighthouse.gd`, `cannon.gd` |
+| Friend | A local kitten in a matching outfit who meows back | `npc_kitten.gd` |
+| Fun | Two or three signature activities (slides, trampolines, swings, portals, a stage, a zip line) | `world/activities/` |
+
+**5 Golden Yarn Balls per island:** the chest, 2 side branches and 2 mini climbs.
+**Every treasure chest also holds an outfit item.**
+
+## Getting around
+
+- **Dolphin.** Once the hub chest is open, walking into deep water makes a dolphin
+  pop up under her:
+  - Stick to steer.
+  - Tap jump to leap, hold it to zoom.
+  - Swim into the shallows to hop off onto any beach.
+  - The action button hops her onto a dock.
+- **Lighthouses.** Every island has one, so a kid at sea can always see where to swim.
+- **Cannons.** Every beach (and the hub) has one, the quick way back to islands she has found.
+  - Hop in, push the stick left or right to swing round to an island (the camera looks at it), jump to fire.
+  - The **Sky Castle** only appears once she has **20 Golden Yarn Balls**.
+- **Streaming.** `IslandStreamer` swaps each far-away silhouette for the real island scene when she comes within 200 m, and back again beyond 290 m.
+
+## The islands
+
+| # | Island | Landmark and look | Signature fun | Friend (outfit) | Chest reward |
+|---|---|---|---|---|---|
+| 1 | **Beach Bay** | Giant tiered sandcastle. Sandstone ledges, striped beach-umbrella bouncers, surfboard rides, beach-ball balloons | Water slide, beach trampoline, beach ball | Pebble (sunglasses, sun hat) | Sea Turtle ride |
+| 2 | **Mushroom Forest** | Enormous spotted toadstool; the deck is its frilly ring under the cap. Glowing shelf fungi, purple bounce caps, lily-leaf rides | Giant bouncy mushroom caps, vine swings | Mint (flower crown) | Wall climb |
+| 3 | **Candy Clouds** | Layer-cake tower with frosting drips, sprinkles and candles. Cookie ledges, candy-cane beams, gumdrop bouncers, cloud rides | Rainbow spiral slide, jelly trampoline, candy roundabout | Choco (party hat) | Pounce dash |
+| 4 | **Snowy Peaks** | Rocky snow-capped mountain with a lookout ring by the summit. Ice ledges, snowy logs, ice-floe rides | Sledge run, cocoa campfire | Powder (beanie, scarf) | Leaf glide |
+| 5 | **Wizard's Tower** | Five-floor stone tower: **the obby** (below) | Magic portals, pick-one-of-three chests | Merlin (wizard hat, glasses) | Wizard outfit |
+| 6 | **Fairy Ballet Isle** | Giant music box in pink, lilac and gold with heart windows; Prima the ballerina kitten twirls on top. Rose-petal pads, tutu-flower bouncers | Dance stage (pirouette + music-box tune), carousel, swings | Prima (tiara, tutu) | Fairy flutter |
+| 7 | **Jungle Forest** | Stepped jungle temple swallowed by vines, with a giant tree growing from the top shrine. Big leaves, vine-wrapped logs, jungle-flower bouncers, bamboo balconies | Zip line from the temple to the beach, vine swings, flower trampoline | Mango (bandana, lei) | Vine swing |
+| 8 | **Sky Castle** (finale) | White-and-gold keep on a floating rock 70 m up. Cloud pads, golden beams, cloud bouncers. The hardest climb (up to 84% comfort) | Cloud trampoline, rainbow slide | Aurum (crown, cape) | Golden crown |
+
+Falling off the Sky Castle sparkles her back onto the island, not into the sea.
+
+## Wizard's Tower: the obby
+
+The tower is a fresh climb **every visit** (`ClimbPath.regenerate_on_load`):
+
+- **Five floors**, each with its own look:
+  1. Library (spell books)
+  2. Potion Lab (corks and potions)
+  3. Crystal Cave (crystal shards)
+  4. Star Room (gold stars)
+  5. Clock Room (brass gears)
+- **Each floor draws its own random mix** from ten platform types. Pads are always in the mix, plus three others:
+
+  | Type | What it does |
+  |---|---|
+  | Pad | Steady ledge |
+  | Branch | Beam |
+  | Bouncer | Launches her high |
+  | Leaf | Carries her across a gap |
+  | **Spinner** | Turns slowly, carrying her round |
+  | **Crumble** | Shakes, falls, comes back |
+  | **Blink** | Vanishes for a moment |
+  | **Lift** | Rises and sinks |
+  | **Pendulum** | Swings |
+  | **Orbit** | Circles a point |
+
+- **A lantern balcony starts every floor**, so a fall only ever drops one floor.
+- **Every layout is fair.** Jumps are measured against the kitten's real reach. Moving platforms get shorter gaps and extra headroom. Nothing steady can follow something moving or bouncy.
+- **At the top: pick one of three chests.**
+  - The one she walks into bursts open with an outfit item.
+  - The other two pop open to show what she missed.
+  - The first pick also gives the tower's Golden Yarn.
+  - Climb it again for another pick.
+- Coins on the tower don't save, so they're there to collect again on every new layout.
+
+## Outfits (147 items)
+
+| Slot | Items |
+|---|---|
+| Hats (70) | Beanie, cap, party hat, beret, bow, flower crown, top hat, chef hat, cowboy hat, sun hat, pirate hat, wizard hat, witch hat, crown, tiara, bunny ears, antlers, halo, propeller cap, viking helmet, headphones, Santa hat |
+| Face (22) | Round, star and heart glasses, sunglasses, monocle, **pirate eye patch**, goggles, hero mask |
+| Neck (23) | Scarf, bow tie, bell collar, bandana, pearl necklace, fancy ruff, flower lei |
+| Back (25) | Fairy, angel, bat and butterfly wings, cape, backpack, tutu, toy jetpack, turtle shell |
+| Coats (7) | Galaxy, Rainbow, Golden, Glow, Candy, Snowflake, Magic Sparkle |
+
+- Each shape comes in 1 to 5 colourways.
+- Items are Common, Rare, Epic or Legendary; rarer ones turn up less often.
+- They're built from shapes in `OutfitBuilder` and attached to the kitten's head, neck and chest bones, so they follow every animation and fit every breed.
+
+**Ways to win them:**
+
+- every treasure chest
+- the Wizard's Tower three-chest pick
+- the **capsule machine** in the park (25 fish coins for a surprise capsule)
+
+**Wearing them:** the **wardrobe** in the cottage opens a big-icon screen with five tabs, and the camera turns to look at her while she tries things on.
+
+## Status and next steps
+
+**Built** (playable greybox, tested by bots):
+
+- all eight islands, their climbs and mini climbs
+- dolphin travel and cannons
+- the tower obby
+- outfits, the capsule machine and the wardrobe
+
+**Next:**
+
+1. **Abilities from the chests.** Leaf glide (hold jump while falling), pounce dash, flutter (a double jump), wall climb on vines, vine swing. The flags are already set when each chest opens.
+2. **Ride skins.** Sea Turtle, Orca, Seahorse and the gemstone dolphins, picked at the dock.
+3. **Secrets per island.** Hidden kittens to rescue with badge pop-ups, plus one secret costume per island.
+4. **Sea fun.** Coin trails and bubble rings between islands, sandbanks.
+5. **Art pass per island**, and a Tab S9 performance check with two islands loaded.

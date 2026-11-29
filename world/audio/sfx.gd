@@ -1,0 +1,182 @@
+extends Node
+## Autoload "Sfx": tiny procedural sound effects (no audio files). Every sound
+## is synthesised once at startup into an AudioStreamWAV, then played from a
+## small pool of players.
+##
+##   Sfx.play("boing", position, pitch)   3D sound at a world position
+##   Sfx.play("coin")                     2D (UI) sound
+##   Sfx.note(i, position)                marimba note i of a pentatonic scale
+##
+## Mute lives in Game.flags["muted"] and is applied to the Master bus.
+
+const RATE := 22050
+## C major pentatonic over two octaves (Hz), used by the music tiles.
+const SCALE: Array[float] = [261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 587.3, 659.3, 784.0, 880.0]
+
+var _streams: Dictionary = {}
+var _notes: Array[AudioStreamWAV] = []
+var _pool3d: Array[AudioStreamPlayer3D] = []
+var _pool2d: Array[AudioStreamPlayer] = []
+var _next3d := 0
+var _next2d := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for i in 10:
+		var p := AudioStreamPlayer3D.new()
+		p.unit_size = 6.0
+		p.max_distance = 60.0
+		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		add_child(p)
+		_pool3d.append(p)
+	for i in 5:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_pool2d.append(p)
+	_build_all()
+	apply_mute()
+
+
+func apply_mute() -> void:
+	AudioServer.set_bus_mute(0, Game.has_flag("muted"))
+
+
+func toggle_mute() -> void:
+	Game.set_flag("muted", not Game.has_flag("muted"))
+	apply_mute()
+
+
+func play(sound: String, at: Variant = null, pitch := 1.0, volume_db := 0.0) -> void:
+	var s: AudioStreamWAV = _streams.get(sound)
+	if s == null:
+		return
+	if at is Vector3:
+		var p := _pool3d[_next3d]
+		_next3d = (_next3d + 1) % _pool3d.size()
+		if not p.is_inside_tree():
+			return
+		p.global_position = at
+		p.stream = s
+		p.pitch_scale = pitch
+		p.volume_db = volume_db
+		p.play()
+	else:
+		var p := _pool2d[_next2d]
+		_next2d = (_next2d + 1) % _pool2d.size()
+		p.stream = s
+		p.pitch_scale = pitch
+		p.volume_db = volume_db
+		p.play()
+
+
+func note(i: int, at: Variant = null) -> void:
+	if _notes.is_empty():
+		return
+	var s := _notes[clampi(i, 0, _notes.size() - 1)]
+	if at is Vector3:
+		var p := _pool3d[_next3d]
+		_next3d = (_next3d + 1) % _pool3d.size()
+		p.global_position = at
+		p.stream = s
+		p.pitch_scale = 1.0
+		p.volume_db = -2.0
+		p.play()
+	else:
+		var p := _pool2d[_next2d]
+		_next2d = (_next2d + 1) % _pool2d.size()
+		p.stream = s
+		p.pitch_scale = 1.0
+		p.play()
+
+
+# ---------------------------------------------------------------------------
+# Synthesis
+# ---------------------------------------------------------------------------
+
+func _build_all() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	# Springy "boing": a sine sweeping up with a wobble.
+	_streams.boing = _synth(0.42, func(t: float, d: float) -> float:
+		var f := 180.0 + 520.0 * (1.0 - exp(-t * 9.0)) + 30.0 * sin(t * 60.0)
+		return _osc(f, t) * exp(-t * 6.0) * 0.8)
+	# Coin: two bright quick notes.
+	_streams.coin = _synth(0.22, func(t: float, d: float) -> float:
+		var f := 988.0 if t < 0.07 else 1319.0
+		return (_osc(f, t) * 0.7 + _osc(f * 2.0, t) * 0.2) * exp(-t * 14.0))
+	# Pop: tiny bubble.
+	_streams.pop = _synth(0.12, func(t: float, d: float) -> float:
+		return _osc(500.0 + 1400.0 * t / 0.12, t) * exp(-t * 30.0) * 0.8)
+	# Whee: slide whistle up then down.
+	_streams.whee = _synth(0.9, func(t: float, d: float) -> float:
+		var f := 500.0 + 700.0 * sin(PI * clampf(t / 0.9, 0.0, 1.0)) + 12.0 * sin(t * 40.0)
+		return _osc(f, t) * smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.7, 0.9, t)) * 0.45)
+	# Chime: sparkly arpeggio (yarn, chest, goals).
+	_streams.chime = _synth(1.1, func(t: float, d: float) -> float:
+		var v := 0.0
+		var notes := [784.0, 988.0, 1175.0, 1568.0]
+		for k in notes.size():
+			var t0 := k * 0.09
+			if t > t0:
+				v += _bell(notes[k], t - t0) * 0.35
+		return v)
+	# Swoosh: soft noise sweep (cannon, dolphin leaps).
+	_streams.swoosh = _synth(0.7, func(t: float, d: float) -> float:
+		return (rng.randf() * 2.0 - 1.0) * sin(PI * t / 0.7) * 0.35)
+	# Splash.
+	_streams.splash = _synth(0.6, func(t: float, d: float) -> float:
+		return (rng.randf() * 2.0 - 1.0) * exp(-t * 7.0) * 0.5 + _osc(220.0 - 120.0 * t, t) * exp(-t * 12.0) * 0.3)
+	# Purr: low rumbling hum, for beds and food bowls.
+	_streams.purr = _synth(1.4, func(t: float, d: float) -> float:
+		var am := 0.55 + 0.45 * sin(TAU * 24.0 * t)
+		var n := rng.randf() * 2.0 - 1.0
+		return (n * 0.25 + _osc(50.0, t) * 0.6) * am * sin(PI * t / 1.4) * 0.6)
+	# Click: door, mirror, buttons.
+	_streams.click = _synth(0.06, func(t: float, d: float) -> float:
+		return _osc(1800.0, t) * exp(-t * 80.0) * 0.6)
+	# Sparkle: the mirror's coat change.
+	_streams.sparkle = _synth(0.8, func(t: float, d: float) -> float:
+		var v := 0.0
+		for k in 6:
+			var t0 := k * 0.07
+			if t > t0:
+				v += _bell(1400.0 + k * 220.0, t - t0) * 0.18
+		return v)
+	# Meow: a little pitch-bent "mrrow".
+	_streams.meow = _synth(0.45, func(t: float, d: float) -> float:
+		var k := t / 0.45
+		var f := 520.0 + 380.0 * sin(PI * minf(k * 1.3, 1.0)) - 120.0 * k
+		var v := _osc(f, t) * 0.5 + _osc(f * 2.0, t) * 0.25 + _osc(f * 3.0, t) * 0.12
+		return v * smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.3, 0.45, t)) * 0.7)
+	for f in SCALE:
+		_notes.append(_synth(0.9, func(t: float, d: float) -> float: return _marimba(f, t)))
+
+
+func _osc(f: float, t: float) -> float:
+	return sin(TAU * f * t)
+
+
+func _bell(f: float, t: float) -> float:
+	return (sin(TAU * f * t) + 0.35 * sin(TAU * f * 2.76 * t) * exp(-t * 6.0)) * exp(-t * 5.0)
+
+
+func _marimba(f: float, t: float) -> float:
+	return (sin(TAU * f * t) * 0.8 + sin(TAU * f * 4.0 * t) * 0.25 * exp(-t * 25.0)) * exp(-t * 4.5) * minf(1.0, t * 400.0)
+
+
+## Renders `gen(t, duration)` (returning -1..1) into a 16-bit mono WAV stream.
+func _synth(duration: float, gen: Callable) -> AudioStreamWAV:
+	var n := int(duration * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / RATE
+		var v := clampf(float(gen.call(t, duration)), -1.0, 1.0)
+		data.encode_s16(i * 2, int(v * 32000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.stereo = false
+	s.data = data
+	return s

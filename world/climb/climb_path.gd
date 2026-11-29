@@ -1,0 +1,688 @@
+@tool
+class_name ClimbPath
+extends Node3D
+## Generates a climb that spirals up a Landmark to a treasure deck.
+##
+## Put a ClimbPath as a child of a Landmark, pick a seed and press Regenerate.
+## The platforms, coin trails, checkpoints, side-branch Golden Yarn and the
+## chest are written into the scene as ordinary nodes, so the result is fixed
+## (playtestable) and can be hand-tweaked afterwards.
+##
+## Every jump is measured against MoveMetrics, the same numbers the player
+## controller uses: gaps sit at `comfort` (a fraction of the kitten's real
+## reach), rising from `comfort_start` at the bottom to `comfort_end` at the top.
+## Each landing also gets enough headroom that no platform above blocks the jump.
+
+const P := ClimbPlatform.Style
+const GEN_META := "climb_generated"
+
+@export_tool_button("Regenerate", "Reload") var regenerate_button := regenerate
+@export_tool_button("Clear", "Remove") var clear_button := clear
+
+@export var seed := 1
+@export var metrics: MoveMetrics
+## Where the climb starts round the landmark (degrees, local).
+@export_range(-180, 180) var start_angle := 90.0
+## 1 = anticlockwise seen from above, -1 = clockwise.
+@export_enum("Clockwise:-1", "Anticlockwise:1") var direction := 1
+@export_range(0.3, 0.95) var comfort_start := 0.5
+@export_range(0.3, 0.95) var comfort_end := 0.74
+@export var checkpoint_every := 6
+@export var side_yarn := 2
+## Coins along every Nth jump (0 = none).
+@export var coin_every := 1
+@export var chest_flag := "chest"
+## Island dressing for every platform (see ClimbPlatform.Look).
+@export var look: ClimbPlatform.Look = ClimbPlatform.Look.OAK
+## What waits at the top: a treasure chest, a Golden Yarn Ball (mini climbs), or
+## three chests to pick one outfit item from (the Wizard's Tower).
+@export_enum("Chest", "Golden Yarn", "Pick One of Three") var reward := 0
+
+@export_group("Tower floors")
+## Split the climb into this many floors. Each floor has its own look and its
+## own random mix of platform types, with a lantern balcony where it starts.
+@export var floors := 0
+## ClimbPlatform.Look for each floor, bottom to top.
+@export var floor_looks: PackedInt32Array = PackedInt32Array()
+## Re-roll the whole climb with a new random seed every time the island loads.
+@export var regenerate_on_load := false
+
+## Every platform type a tower floor can draw its mix from.
+const FLOOR_POOL := [P.PAD, P.BRANCH, P.MUSHROOM, P.LEAF, P.SPINNER, P.CRUMBLE, P.BLINK, P.LIFT, P.PENDULUM, P.ORBIT]
+const MOVING := [P.LEAF, P.LIFT, P.PENDULUM, P.ORBIT]
+
+## Filled by generate(): one entry per hop, for tests and the climb bot.
+var report: Array[Dictionary] = []
+## Print why candidate platforms are rejected.
+var verbose := false
+
+var _rng := RandomNumberGenerator.new()
+var _plats: Array[Dictionary] = []
+## Platform types picked for each floor (filled when generating).
+var floor_styles: Array = []
+var _cur_look := 0
+var _side_count := 0
+var _landmark: Landmark
+var _owner: Node
+var _count := 0
+
+
+func _m() -> MoveMetrics:
+	if metrics == null:
+		metrics = MoveMetrics.new()
+	return metrics
+
+
+func landmark() -> Landmark:
+	return get_parent() as Landmark
+
+
+func _ready() -> void:
+	if Engine.is_editor_hint() or not regenerate_on_load:
+		return
+	var forced := -1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--tower-seed="):
+			forced = int(a.substr(13))
+	seed = forced if forced >= 0 else randi() % 100000
+	generate.call_deferred(owner)
+
+
+## The three chests at the top (pick-one climbs), or null.
+func trio() -> ChestTrio:
+	for c in get_children():
+		if c is ChestTrio:
+			return c
+	return null
+
+
+func clear() -> void:
+	for c in get_children():
+		if c.has_meta(GEN_META):
+			remove_child(c)
+			c.queue_free()
+	report.clear()
+
+
+func regenerate() -> void:
+	var root := get_tree().edited_scene_root if Engine.is_editor_hint() else owner
+	generate(root)
+
+
+## The main-path platforms in climbing order (works on baked scenes too).
+func route() -> Array[ClimbPlatform]:
+	var out: Array[ClimbPlatform] = []
+	for c in get_children():
+		if c is ClimbPlatform and c.has_meta("route_index"):
+			out.append(c)
+	out.sort_custom(func(a: Node, b: Node) -> bool: return int(a.get_meta("route_index")) < int(b.get_meta("route_index")))
+	return out
+
+
+func chest() -> TreasureChest:
+	for c in get_children():
+		if c is TreasureChest:
+			return c
+	return null
+
+
+## The Golden Yarn Ball at the top of a mini climb (null for chest climbs).
+func top_yarn() -> GoldenYarn:
+	return get_node_or_null("GoldenYarn_Top") as GoldenYarn
+
+
+# ---------------------------------------------------------------------------
+# Generation
+# ---------------------------------------------------------------------------
+
+## Builds the climb. If a layout dead-ends before the deck it quietly retries
+## with derived seeds, so every seed gives a finished climb (still deterministic).
+func generate(scene_owner: Node = null) -> bool:
+	for attempt in 8:
+		if _generate_once(scene_owner, seed + attempt * 7919):
+			return true
+	push_warning("ClimbPath: no finished layout for seed %d" % seed)
+	return false
+
+
+func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
+	clear()
+	_landmark = landmark()
+	if _landmark == null:
+		push_error("ClimbPath must be a child of a Landmark")
+		return false
+	_owner = scene_owner
+	_rng.seed = rng_seed
+	_plats.clear()
+	_count = 0
+	var m := _m()
+	var top := _landmark.climb_top
+	var deck_r := _landmark.deck_radius
+
+	_cur_look = look
+	_side_count = 0
+	floor_styles.clear()
+	for f in floors:
+		var pool: Array = FLOOR_POOL.duplicate()
+		var mix: Array = [P.PAD]
+		pool.erase(P.PAD)
+		for k in 3:
+			var pick: int = pool[_rng.randi() % pool.size()]
+			pool.erase(pick)
+			mix.append(pick)
+		floor_styles.append(mix)
+	var last_floor := 0
+	# The deck goes in first so every platform below keeps clear of it.
+	_plats.append({"style": P.DECK, "c": Vector3(0, top, 0), "r": deck_r, "head": m.jump_height + 1.4})
+
+	var ang := deg_to_rad(start_angle)
+	var dir := float(direction)
+	# Two tree stumps on the ground teach the jump.
+	var r0 := _landmark.climb_radius(0.0) + 2.4
+	var prev := _place(P.STUMP, _polar(ang, r0, 0.75), 1.15, {"length": 0.75 + 0.6})
+	var y: float = prev.c.y
+	ang += dir * 0.42
+	var second := _place(P.STUMP, _polar(ang, _landmark.climb_radius(1.6) + 1.7, 1.6), 1.05, {"length": 2.2})
+	_record_hop(prev, second, m.jump_height, comfort_start)
+	_arc_coins(prev, second, m.jump_height)
+	prev = second
+	y = prev.c.y
+
+	var since_cp := 0
+	var yarn_left := side_yarn
+	var next_yarn_t := 0.33
+	var last_style: int = P.STUMP
+	var hop := 0
+	var approach_r := deck_r + 1.6
+	while true:
+		var t := clampf(y / top, 0.0, 1.0)
+		var comfort := lerpf(comfort_start, comfort_end, t)
+		var peak := m.bounce_height if last_style == P.MUSHROOM else m.jump_height
+		var max_rise := peak * comfort
+		if last_style == P.MUSHROOM:
+			comfort = minf(comfort, 0.62)
+		var remaining: float = top - y
+		# Final hop onto the deck.
+		if remaining <= m.jump_height * comfort_end and _dist_xz(prev.get("c_end", prev.c)) >= deck_r + 0.3:
+			_finish(prev, ang, remaining)
+			return true
+		var floor_i := _floor_of(y)
+		if floors > 0:
+			_cur_look = floor_looks[floor_i] if floor_i < floor_looks.size() else look
+		var style := _pick_style(t, last_style, since_cp)
+		if floors > 0 and floor_i > last_floor:
+			# A lantern balcony starts each new floor (a fall only drops one floor).
+			style = P.CHECKPOINT
+			last_floor = floor_i
+		var approach := remaining < m.jump_height + 1.6 + m.jump_height * comfort
+		if approach:
+			style = P.HANGING if style != P.CHECKPOINT else P.CHECKPOINT
+		var placed: Dictionary = {}
+		for attempt in 16:
+			var cand := _candidate(prev, ang, dir, style, comfort, max_rise, peak, approach, approach_r, attempt)
+			if cand.is_empty():
+				continue
+			if _clear(cand, prev):
+				placed = cand
+				break
+		if placed.is_empty():
+			# Fallback: float a swing seat further out where nothing is in the way.
+			for attempt in 24:
+				# Negative approach_r means "this far outside the previous platform".
+				var cand := _candidate(prev, ang, dir, P.HANGING, comfort, max_rise, peak, true, -(0.4 + attempt * 0.3), attempt)
+				if not cand.is_empty() and _clear(cand, prev):
+					placed = cand
+					break
+		if placed.is_empty():
+			if verbose:
+				print("ClimbPath: dead end at hop %d, retrying" % hop)
+			return false
+		style = placed.style
+		var node := _place(style, placed.c, placed.r, placed)
+		_record_hop(prev, node, peak, comfort)
+		if style in [P.LEAF, P.LIFT]:
+			_leaf_coins(node)
+		elif coin_every > 0 and hop % coin_every == 0 and last_style != P.MUSHROOM:
+			_arc_coins(prev, node, peak)
+		if style == P.MUSHROOM:
+			_column_coins(node)
+		if style == P.CHECKPOINT:
+			_add_checkpoint(node)
+			since_cp = 0
+		else:
+			since_cp += 1
+		if yarn_left > 0 and t >= next_yarn_t and style in [P.PAD, P.BRANCH, P.CHECKPOINT, P.SPINNER]:
+			if _side_branch(node, dir):
+				yarn_left -= 1
+				next_yarn_t += 0.33
+		prev = node
+		ang = placed.ang
+		y = prev.get("c_end", prev.c).y
+		last_style = style
+		hop += 1
+		if hop > 120:
+			return false
+	return false
+
+
+func _floor_of(y: float) -> int:
+	if floors <= 0:
+		return 0
+	return clampi(int(y / (_landmark.climb_top / floors)), 0, floors - 1)
+
+
+func _pick_style(t: float, last: int, since_cp: int) -> int:
+	if floors > 0:
+		var mix: Array = floor_styles[_floor_of(t * _landmark.climb_top)]
+		var choices: Array = []
+		for st in mix:
+			# Something steady after anything that moves or bounces.
+			if (last in MOVING or last == P.MUSHROOM or last == P.SPINNER) and (st in MOVING or st == P.MUSHROOM or st == P.BLINK or st == P.SPINNER):
+				continue
+			if st == last and st != P.PAD:
+				continue
+			# No waiting on a crumbling slab: whatever follows must be steady.
+			if last == P.CRUMBLE and (st in MOVING or st == P.BLINK or st == P.SPINNER or st == P.CRUMBLE):
+				continue
+			choices.append(st)
+		if choices.is_empty():
+			return P.PAD
+		return choices[_rng.randi() % choices.size()]
+	if since_cp >= checkpoint_every:
+		return P.CHECKPOINT
+	if last == P.MUSHROOM or last == P.LEAF:
+		return P.PAD
+	var w := {P.PAD: 1.0, P.BRANCH: 0.0, P.MUSHROOM: 0.0, P.LEAF: 0.0}
+	if t > 0.08:
+		w[P.BRANCH] = 0.8
+	if t > 0.2:
+		w[P.MUSHROOM] = 0.45
+	if t > 0.3:
+		w[P.LEAF] = 0.4
+	var total := 0.0
+	for k in w:
+		total += w[k]
+	var r := _rng.randf() * total
+	for k in w:
+		r -= w[k]
+		if r <= 0.0:
+			return k
+	return P.PAD
+
+
+func _style_radius(style: int, t: float) -> float:
+	match style:
+		P.PAD:
+			return lerpf(1.3, 1.0, t) * _rng.randf_range(0.95, 1.1)
+		P.BRANCH:
+			return 0.75
+		P.MUSHROOM:
+			return 1.15
+		P.LEAF:
+			return 1.05
+		P.HANGING:
+			return 1.0
+		P.CHECKPOINT:
+			return 1.9
+		P.SPINNER:
+			return 1.2
+		P.CRUMBLE, P.BLINK:
+			return 1.05
+		P.LIFT:
+			return 1.05
+		P.PENDULUM, P.ORBIT:
+			return 1.0
+	return 1.0
+
+
+## Distance from the axis to the landing centre for a platform hugging the trunk.
+func _hug_radius(style: int, h: float, r: float) -> float:
+	var core := _landmark.climb_radius(h)
+	match style:
+		P.PAD:
+			return core + r * 0.6
+		P.BRANCH:
+			return core + 1.9
+		P.MUSHROOM:
+			return core + r + 0.5
+		P.CHECKPOINT:
+			return core + r * 0.75
+		P.LEAF:
+			return core + r + 1.0
+		P.CRUMBLE, P.BLINK:
+			return core + r + 0.5
+		P.SPINNER, P.LIFT:
+			return core + r + 0.8
+		P.PENDULUM, P.ORBIT:
+			return core + r + 1.6
+	return core + r + 1.2
+
+
+func _candidate(prev: Dictionary, ang: float, dir: float, style: int, comfort: float,
+		max_rise: float, peak: float, approach: bool, approach_r: float, attempt: int) -> Dictionary:
+	var m := _m()
+	var t := clampf(prev.get("c_end", prev.c).y / _landmark.climb_top, 0.0, 1.0)
+	var r := _style_radius(style, t)
+	var rise := max_rise * _rng.randf_range(0.4, 1.0)
+	if style == P.CHECKPOINT:
+		rise *= 0.5
+	if attempt > 8:
+		rise = max_rise * _rng.randf_range(0.8, 1.0)
+	var reach := m.reach(rise, peak) * comfort
+	var gap := lerpf(0.7, maxf(0.7, reach), _rng.randf_range(0.3, 0.85))
+	if style == P.LEAF:
+		gap = _rng.randf_range(0.6, 1.0)
+		rise = _rng.randf_range(0.0, 0.4)
+	elif style in [P.PENDULUM, P.ORBIT]:
+		# It swings up to 0.9 m nearer or further: keep the jump short.
+		gap = minf(gap, maxf(0.5, reach - 1.0))
+	elif style == P.LIFT:
+		rise = minf(rise, max_rise * 0.5)
+		gap = minf(gap, reach * 0.85)
+	elif style == P.BLINK:
+		gap = minf(gap, reach * 0.85)
+	var start: Vector3 = prev.get("c_end", prev.c)
+	var y: float = start.y + rise
+	var rp := _dist_xz(start)
+	var d: float = gap + prev.r + r
+	var rn := approach_r + r if approach else _hug_radius(style, y, r)
+	if not approach:
+		# Far enough out that the straight jump clears the trunk.
+		var core := _landmark.climb_radius((start.y + y) * 0.5) + 0.55
+		rn = maxf(rn, sqrt(core * core + d * d * 0.25) * 1.04)
+	if approach_r < 0.0:
+		rn = rp - approach_r
+	var cosd := (rp * rp + rn * rn - d * d) / (2.0 * rp * rn)
+	if cosd < -1.0 or cosd > 1.0:
+		# Radii too different for that gap: step straight out or in.
+		cosd = clampf(cosd, -1.0, 1.0)
+	var da := acos(cosd)
+	if da < 0.12:
+		da = 0.12
+	var a := ang + dir * da
+	var c := _polar(a, rn, y)
+	# Clamping above can stretch the jump: re-measure and reject if it got too long.
+	var real_gap: float = _dist_xz2(c, prev.get("c_end", prev.c)) - prev.r - r
+	if style != P.LEAF and real_gap > maxf(reach, 0.9) * 1.05:
+		if verbose: print("  reject gap %.2f > %.2f (style %d rp %.2f rn %.2f)" % [real_gap, reach, style, rp, rn])
+		return {}
+	var out := {"style": style, "c": c, "r": r, "ang": a, "gap": gap, "rise": rise, "head": _head(style)}
+	if style == P.LEAF:
+		# The leaf rides along the spiral to the far side of a wide gap.
+		var ride := _rng.randf_range(4.0, 5.5)
+		var a2 := a + dir * ride / rn
+		var y2 := y + _rng.randf_range(0.3, 0.9)
+		var far := _polar(a2, rn, y2)
+		out.travel = far - c
+		out.period = 5.0
+		out.ang = a2
+		out.far = far
+	elif style == P.LIFT:
+		var lift := _rng.randf_range(1.5, 2.1)
+		out.travel = Vector3(0, lift, 0)
+		out.period = 4.0
+		out.far = c + out.travel
+	elif style == P.PENDULUM:
+		var tangent := Vector3(-sin(a), 0.0, cos(a))
+		out.travel = tangent * 0.9
+		out.period = 3.2
+		out.rc = r + 0.9
+	elif style == P.ORBIT:
+		out.travel = Vector3(0.9, 0, 0)
+		out.period = 4.0
+		out.rc = r + 0.9
+	return out
+
+
+func _head(style: int) -> float:
+	var m := _m()
+	if style == P.MUSHROOM:
+		return m.bounce_height + 1.4
+	return m.jump_height + 1.3
+
+
+## True if `cand` keeps clear of the trunk and of every platform above or below it.
+func _clear(cand: Dictionary, prev: Dictionary) -> bool:
+	var discs: Array[Dictionary] = [cand]
+	if cand.has("far"):
+		discs.append({"c": (cand.c + cand.far) * 0.5, "r": cand.r, "head": cand.head})
+		discs.append({"c": cand.far, "r": cand.r, "head": cand.head})
+	if cand.has("rc"):
+		discs[0] = cand
+	# The jump itself must not cut through the trunk.
+	var mid: Vector3 = (prev.get("c_end", prev.c) + cand.c) * 0.5
+	if _dist_xz(mid) < _landmark.climb_radius(mid.y) + 0.45 and cand.style != P.LEAF:
+		if verbose: print("  reject trunk mid=%s r=%.2f core=%.2f" % [mid, _dist_xz(mid), _landmark.climb_radius(mid.y)])
+		return false
+	for di in discs.size():
+		var d: Dictionary = discs[di]
+		for q in _plats:
+			if di == 0 and q.get("id", -1) == prev.get("id", -2):
+				continue
+			var hd := Vector2(d.c.x - q.c.x, d.c.z - q.c.z).length()
+			var overlap: bool = hd < float(d.get("rc", d.r)) + float(q.get("rc", q.r)) + 0.5
+			if q.style == P.DECK:
+				overlap = _dist_xz(d.c) - d.r < q.r + 0.5
+			if not overlap:
+				continue
+			var dy: float = d.c.y - q.c.y
+			if dy >= 0.0 and dy < q.head:
+				if verbose: print("  reject above q=%s dy=%.2f" % [q.get("id", "deck"), dy])
+				return false
+			if dy < 0.0 and -dy < d.head:
+				if verbose: print("  reject below q=%s dy=%.2f" % [q.get("id", "deck"), dy])
+				return false
+	return true
+
+
+func _place(style: int, c: Vector3, r: float, extra: Dictionary = {}) -> Dictionary:
+	var node := ClimbPlatform.new()
+	node.name = "%s_%02d" % [ClimbPlatform.Style.keys()[style].capitalize().replace(" ", ""), _count]
+	node.style = style
+	node.radius = r
+	node.position = c
+	if style in [P.PAD, P.BRANCH, P.MUSHROOM, P.CHECKPOINT]:
+		node.attach = _dist_xz(c) - _landmark.climb_radius(c.y) + 0.15
+	node.color_seed = seed * 100 + _count
+	node.look = _cur_look
+	var to_axis := Vector3(-c.x, 0.0, -c.z).normalized()
+	node.to_axis = to_axis
+	if extra.has("length"):
+		node.length = extra.length
+	if style == P.BRANCH:
+		node.length = 2.6
+	if extra.has("travel"):
+		node.travel = extra.travel
+		node.period = extra.period
+	if style == P.MUSHROOM:
+		node.bounce_height = _m().bounce_height
+	node.set_meta("route_index", _count)
+	_add(node)
+	var entry := {"style": style, "c": c, "r": r, "head": _head(style), "id": _count, "node": node}
+	if extra.has("rc"):
+		entry.rc = extra.rc
+	if extra.has("far"):
+		entry.far = extra.far
+		entry.c_end = extra.far
+		_plats.append({"style": style, "c": (c + extra.far) * 0.5, "r": r, "head": entry.head, "id": _count})
+		_plats.append({"style": style, "c": extra.far, "r": r, "head": entry.head, "id": _count})
+	_plats.append(entry)
+	_count += 1
+	return entry
+
+
+func _add(node: Node) -> void:
+	node.set_meta(GEN_META, true)
+	add_child(node)
+	if _owner:
+		node.owner = _owner
+
+
+func _finish(prev: Dictionary, ang: float, remaining: float) -> void:
+	var top := _landmark.climb_top
+	var from: Vector3 = prev.get("c_end", prev.c)
+	var deck := ClimbPlatform.new()
+	deck.name = "Deck"
+	deck.style = P.DECK
+	deck.radius = _landmark.deck_radius
+	deck.inner_radius = _landmark.climb_radius(top)
+	var arrive := atan2(from.z, from.x)
+	deck.gaps = PackedFloat32Array([arrive])
+	deck.position = Vector3(0, top, 0)
+	deck.look = _cur_look
+	deck.set_meta("route_index", _count)
+	_add(deck)
+	var land := _polar(arrive, (_landmark.deck_radius + deck.inner_radius) * 0.5, top)
+	report.append({"from": prev.id, "to": _count, "rise": remaining, "gap": _dist_xz(from) - prev.r - _landmark.deck_radius,
+		"limit_rise": _m().jump_height, "limit_gap": _m().reach(remaining)})
+	_arc_coins(prev, {"c": land, "r": 0.5}, _m().jump_height)
+	_count += 1
+	var ca := arrive + float(direction) * 1.15
+	var cr := (_landmark.deck_radius + deck.inner_radius) * 0.5 + 0.3
+	if reward == 2:
+		var trio_node := ChestTrio.new()
+		trio_node.name = "ChestTrio"
+		trio_node.flag = chest_flag
+		trio_node.position = _polar(ca, cr, top)
+		var to_e := land - trio_node.position
+		trio_node.rotation.y = atan2(to_e.x, to_e.z)
+		_add(trio_node)
+		return
+	if reward == 1:
+		var yarn := GoldenYarn.new()
+		yarn.name = "GoldenYarn_Top"
+		yarn.position = _polar(ca, cr - 0.3, top) + Vector3.UP * 1.0
+		_add(yarn)
+		return
+	var chest := TreasureChest.new()
+	chest.name = "TreasureChest"
+	chest.flag = chest_flag
+	chest.position = _polar(ca, cr, top)
+	# Face the deck entrance so the kitten sees the clasp as she arrives.
+	var to_entry := land - chest.position
+	chest.rotation.y = atan2(to_entry.x, to_entry.z)
+	_add(chest)
+
+
+func _record_hop(from: Dictionary, to: Dictionary, peak: float, comfort: float) -> void:
+	var start: Vector3 = from.get("c_end", from.c)
+	var hd := _dist_xz2(start, to.c)
+	var gap: float = hd - from.r - to.r
+	var rise: float = to.c.y - start.y
+	report.append({"from": from.id, "to": to.id, "style": to.style, "rise": rise, "gap": gap,
+		"limit_rise": peak, "limit_gap": _m().reach(rise, peak), "comfort": comfort})
+
+
+# ---------------------------------------------------------------------------
+# Rewards
+# ---------------------------------------------------------------------------
+
+func _coin(p: Vector3) -> void:
+	var coin := FishCoin.new()
+	coin.name = "Coin_%03d" % _coin_count()
+	coin.persistent = not regenerate_on_load
+	coin.position = p
+	_add(coin)
+
+
+func _coin_count() -> int:
+	var n := 0
+	for c in get_children():
+		if c is FishCoin:
+			n += 1
+	return n
+
+
+func _arc_coins(from: Dictionary, to: Dictionary, peak: float) -> void:
+	var a: Vector3 = from.get("c_end", from.c)
+	var b: Vector3 = to.c
+	var lift := clampf(maxf(b.y - a.y, 0.0) + 0.8, 0.9, peak * 0.8)
+	for s in [0.3, 0.55, 0.8]:
+		var p := a.lerp(b, s)
+		p.y = lerpf(a.y, b.y, s) + 4.0 * s * (1.0 - s) * lift + 0.6
+		_coin(p)
+
+
+func _leaf_coins(leaf: Dictionary) -> void:
+	for s in [0.25, 0.5, 0.75]:
+		_coin(leaf.c.lerp(leaf.far, s) + Vector3.UP * 0.9)
+
+
+func _column_coins(mush: Dictionary) -> void:
+	for k in 3:
+		_coin(mush.c + Vector3.UP * (1.6 + k * 1.1))
+
+
+func _add_checkpoint(plat: Dictionary) -> void:
+	var cp := Checkpoint.new()
+	cp.name = "Checkpoint_%02d" % plat.id
+	cp.position = plat.c
+	var out := Vector3(plat.c.x, 0.0, plat.c.z).normalized()
+	cp.post_offset = out * (plat.r - 0.35)
+	_add(cp)
+
+
+## An optional detour: two swing seats out into the open air with a Golden Yarn Ball.
+func _side_branch(from: Dictionary, dir: float) -> bool:
+	var m := _m()
+	var out := Vector3(from.c.x, 0.0, from.c.z).normalized()
+	var side := out.rotated(Vector3.UP, -dir * 0.6)
+	var comfort := minf(comfort_end + 0.08, 0.85)
+	var pts: Array[Dictionary] = []
+	var cur := from
+	for k in 2:
+		var rise := m.jump_height * comfort * 0.45
+		var gap := m.reach(rise) * comfort * 0.8
+		var r := 0.95
+		var c: Vector3 = cur.c + side * (gap + cur.r + r) + Vector3.UP * rise
+		var cand := {"style": P.HANGING, "c": c, "r": r, "head": _head(P.HANGING), "rise": rise, "gap": gap}
+		if not _clear(cand, cur):
+			return false
+		pts.append(cand)
+		cur = cand
+	for k in pts.size():
+		var cand: Dictionary = pts[k]
+		var node := ClimbPlatform.new()
+		node.name = "Side_%02d_%d" % [from.id, k]
+		node.style = P.HANGING
+		node.radius = cand.r
+		node.position = cand.c
+		node.to_axis = -out
+		node.look = _cur_look
+		node.color_seed = seed * 1000 + from.id * 10 + k
+		node.set_meta("side_of", from.id)
+		_add(node)
+		cand.id = -100 - from.id * 10 - k
+		_plats.append(cand)
+	var yarn := GoldenYarn.new()
+	_side_count += 1
+	# Re-rolled climbs name their side yarn by order, so it's only found once.
+	yarn.name = ("GoldenYarn_Side%d" % _side_count) if regenerate_on_load else ("GoldenYarn_%02d" % from.id)
+	yarn.position = pts[-1].c + Vector3.UP * 1.0
+	_add(yarn)
+	return true
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+func _polar(a: float, r: float, y: float) -> Vector3:
+	return Vector3(cos(a) * r, y, sin(a) * r)
+
+
+func _dist_xz(p: Vector3) -> float:
+	return Vector2(p.x, p.z).length()
+
+
+func _dist_xz2(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## Plain-text table of every hop and how close it is to the kitten's limits.
+func describe() -> String:
+	var s := "hop  style        rise   max    gap   max\n"
+	for h in report:
+		s += "%3d  %-11s %5.2f %5.2f  %5.2f %5.2f\n" % [h.to, ClimbPlatform.Style.keys()[h.get("style", P.DECK)],
+			h.rise, h.limit_rise, h.gap, h.limit_gap]
+	return s

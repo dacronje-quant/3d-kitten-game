@@ -4,14 +4,23 @@ An offline 3D kitten adventure built in **Godot 4** for the **Samsung Galaxy Tab
 
 ## Highlights
 - **Plane-Ride Ready**: 100% offline, zero ads, zero paywalls, zero game-over, crash-safe auto-save, locked **60 FPS** (optional **120 FPS** when plugged in).
-- **7 Connected Islands**: Home Meadow (hub), Beach Bay, Mushroom Forest, Candy Clouds, Snowy Peaks, the 4-floor Wizard's Tower, and Sky Castle.
+- **9 Connected Islands**: Home Meadow (hub), Beach Bay, Mushroom Forest, Candy Clouds, Snowy Peaks, the 5-floor Wizard's Tower obby, Fairy Ballet Isle, Jungle Forest, and the Sky Castle finale.
 - **Ocean Travel & Rides**: Hop onto a **Dolphin** automatically in deep water, launch from **Island Cannons**, and unlock the **Sea Turtle**, **Orca**, **Seahorse**, **Narwhal**, and **Giant Rubber Duck**.
 - **Deep Kitten Maker & Dress-Up**: 12+ breeds, body & coat sliders, special skins, hats, wings, trails, pet companions, and an icon-only emote wheel.
 - **Roblox *Kitten Game* Extras**: Rescuable hidden kittens & pop-up badges, Morph-Anywhere HUD + Morph Pads, Gemstone Dolphins, XP Level perks (Toy Trumpet, Neon Antlers), Magic Milk / Tiny Berry consumables, offline AI Kitten friends, morph Cat Powers, Witch's Cauldron, and the secret Cozy Toyrooms portal.
 
 ## Getting Started
-Open this folder in **Godot 4.7+** and press Play to see the kitten gallery and the live **Kitten Maker** (17 procedural breeds, every slider editable, Save to `.tres`).
+Open this folder in **Godot 4.7+** and press Play to explore **Home Meadow**, the hub island:
+
+- **Play park:** swings, a spiral slide, a trampoline, a roundabout, a beach ball and goal, and music tiles.
+- **Cottage:** nap in your bed to turn day into a starry night; try coats at the magic mirror and outfits at the wardrobe.
+- **Island life:** a campfire, and friend kittens who meow back.
+- **The climb:** go up the giant oak to the treasure chest, then ride the dolphin out to the other eight islands.
+- **Outfits:** win 147 hats, glasses, eye patches, scarves, wings and coats along the way.
+The kitten gallery and live **Kitten Maker** (17 procedural breeds, every slider editable, Save to `.tres`) are in `demo/kitten_showcase.tscn`.
 
 ## Documentation
 - Read the full Core Plan & Tiered Roblox Extras in [GAME_DESIGN_PLAN.md](./GAME_DESIGN_PLAN.md).
 - How the procedural kitten rig, fur and breeds work, and how to add more: [docs/KITTEN_MODELS.md](./docs/KITTEN_MODELS.md).
+- How islands, landmarks and generated climbs are built and tested: [docs/WORLD_BUILDING.md](./docs/WORLD_BUILDING.md).
+- Every island, the Wizard's Tower obby and the outfit list: [docs/ISLANDS_PLAN.md](./docs/ISLANDS_PLAN.md).

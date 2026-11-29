@@ -1,0 +1,248 @@
+class_name MeshKit
+extends RefCounted
+## Tiny builder for low-poly, vertex-coloured meshes (no textures). Every prop,
+## platform and landmark is assembled from these shapes and drawn with one
+## shared material, which keeps draw calls and memory low on the Tab S9.
+
+var verts := PackedVector3Array()
+var normals := PackedVector3Array()
+var colors := PackedColorArray()
+var indices := PackedInt32Array()
+## Per-vertex colour noise (0 = flat colour). Gives surfaces a hand-painted wobble.
+var jitter := 0.06
+
+static var _material: StandardMaterial3D
+static var _material_cull_off: StandardMaterial3D
+
+
+static func material(double_sided := false) -> StandardMaterial3D:
+	if _material == null:
+		_material = StandardMaterial3D.new()
+		_material.vertex_color_use_as_albedo = true
+		_material.vertex_color_is_srgb = true
+		_material.roughness = 0.88
+		_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+		_material.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+		_material.metallic_specular = 0.25
+		_material_cull_off = _material.duplicate()
+		_material_cull_off.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _material_cull_off if double_sided else _material
+
+
+static func hash3(p: Vector3) -> float:
+	var h := sin(p.dot(Vector3(12.9898, 78.233, 37.719))) * 43758.5453
+	return h - floorf(h)
+
+
+func _col(c: Color, p: Vector3) -> Color:
+	if jitter <= 0.0:
+		return c
+	var k := 1.0 + (hash3(p.snappedf(0.01)) - 0.5) * 2.0 * jitter
+	return Color(c.r * k, c.g * k, c.b * k, c.a)
+
+
+func add_vertex(p: Vector3, n: Vector3, c: Color) -> int:
+	verts.append(p)
+	normals.append(n)
+	colors.append(_col(c, p))
+	return verts.size() - 1
+
+
+## Adds a triangle facing `n` (Godot draws clockwise triangles as front faces).
+func add_tri_idx(a: int, b: int, c: int, n: Vector3) -> void:
+	var cr := (verts[b] - verts[a]).cross(verts[c] - verts[a])
+	if cr.dot(n) > 0.0:
+		indices.append_array([a, c, b])
+	else:
+		indices.append_array([a, b, c])
+
+
+func tri(a: Vector3, b: Vector3, c: Vector3, col: Color, n := Vector3.ZERO) -> void:
+	var fn := (b - a).cross(c - a).normalized()
+	if n != Vector3.ZERO and fn.dot(n) < 0.0:
+		fn = -fn
+	var ia := add_vertex(a, fn, col)
+	var ib := add_vertex(b, fn, col)
+	var ic := add_vertex(c, fn, col)
+	add_tri_idx(ia, ib, ic, fn)
+
+
+func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, n := Vector3.ZERO) -> void:
+	var fn := (b - a).cross(c - a).normalized()
+	if fn == Vector3.ZERO:
+		fn = (c - a).cross(d - a).normalized()
+	if n != Vector3.ZERO and fn.dot(n) < 0.0:
+		fn = -fn
+	var ia := add_vertex(a, fn, col)
+	var ib := add_vertex(b, fn, col)
+	var ic := add_vertex(c, fn, col)
+	var id := add_vertex(d, fn, col)
+	add_tri_idx(ia, ib, ic, fn)
+	add_tri_idx(ia, ic, id, fn)
+
+
+## Axis-aligned (in `xf`) box centred on xf.origin.
+func box(xf: Transform3D, size: Vector3, col: Color, top_col := Color(0, 0, 0, 0)) -> void:
+	var h := size * 0.5
+	var c := [
+		Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(-h.x, h.y, -h.z),
+		Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z),
+	]
+	for i in c.size():
+		c[i] = xf * c[i]
+	var faces := [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]]
+	var dirs := [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT, Vector3.UP, Vector3.DOWN]
+	for i in 6:
+		var f: Array = faces[i]
+		var fc := top_col if (i == 4 and top_col.a > 0.0) else col
+		quad(c[f[0]], c[f[1]], c[f[2]], c[f[3]], fc, xf.basis * (dirs[i] as Vector3))
+
+
+## Tapered tube from xf.origin upward (local +Y) with optional caps.
+## `bend` offsets the top sideways (local X) for a gentle curve.
+func cylinder(xf: Transform3D, r0: float, r1: float, h: float, segs: int, col: Color,
+		caps := true, rings := 1, top_col := Color(0, 0, 0, 0), wobble := 0.0, bend := 0.0) -> void:
+	var base := verts.size()
+	var tc := top_col if top_col.a > 0.0 else col
+	for j in rings + 1:
+		var t := float(j) / rings
+		var r := lerpf(r0, r1, t)
+		var y := h * t
+		var off := Vector3(bend * t * t, 0.0, 0.0)
+		for i in segs + 1:
+			var a := TAU * float(i % segs) / segs
+			var w := 1.0 + wobble * (hash3(Vector3(i % segs, j, 3.1)) - 0.5) * 2.0
+			var p := Vector3(cos(a) * r * w, y, sin(a) * r * w) + off
+			var slope := (r0 - r1) / maxf(h, 0.001)
+			var n := Vector3(cos(a), slope, sin(a)).normalized()
+			add_vertex(xf * p, (xf.basis * n).normalized(), col.lerp(tc, t))
+	for j in rings:
+		for i in segs:
+			var a := base + j * (segs + 1) + i
+			var b := a + 1
+			var c := a + segs + 1
+			var d := c + 1
+			var n := normals[a]
+			add_tri_idx(a, b, d, n)
+			add_tri_idx(a, d, c, n)
+	if caps:
+		for end in 2:
+			var y := 0.0 if end == 0 else h
+			var r := r0 if end == 0 else r1
+			if r <= 0.0001:
+				continue
+			var n := xf.basis * (Vector3.DOWN if end == 0 else Vector3.UP)
+			var off := Vector3(bend if end == 1 else 0.0, 0.0, 0.0)
+			var cc := add_vertex(xf * (Vector3(0, y, 0) + off), n.normalized(), col if end == 0 else tc)
+			var first := verts.size()
+			for i in segs:
+				var a := TAU * float(i) / segs
+				add_vertex(xf * (Vector3(cos(a) * r, y, sin(a) * r) + off), n.normalized(), col if end == 0 else tc)
+			for i in segs:
+				add_tri_idx(cc, first + i, first + (i + 1) % segs, n)
+
+
+## Lumpy sphere (smooth normals). `squash` scales Y.
+func sphere(xf: Transform3D, r: float, col: Color, rings := 8, segs := 12,
+		lump := 0.0, seed := 0.0, squash := 1.0, bottom_col := Color(0, 0, 0, 0)) -> void:
+	var base := verts.size()
+	var bc := bottom_col if bottom_col.a > 0.0 else col
+	for j in rings + 1:
+		var v := float(j) / rings
+		var phi := PI * v
+		for i in segs + 1:
+			var th := TAU * float(i % segs) / segs
+			var d := Vector3(sin(phi) * cos(th), cos(phi), sin(phi) * sin(th))
+			var k := 1.0
+			if lump > 0.0:
+				var key := Vector3(i % segs if j != 0 and j != rings else 0, j, seed)
+				k += lump * (hash3(key) - 0.5) * 2.0
+			var p := Vector3(d.x, d.y * squash, d.z) * r * k
+			add_vertex(xf * p, (xf.basis * Vector3(d.x, d.y / squash, d.z)).normalized(), bc.lerp(col, clampf(d.y * 0.5 + 0.7, 0.0, 1.0)))
+	for j in rings:
+		for i in segs:
+			var a := base + j * (segs + 1) + i
+			var b := a + 1
+			var c := a + segs + 1
+			var e := c + 1
+			var n := normals[a] + normals[e]
+			if j != 0:
+				add_tri_idx(a, b, e, n)
+			if j != rings - 1:
+				add_tri_idx(a, e, c, n)
+
+
+## A dome (the top half of a squashed sphere) rising from xf.origin: radius `r`,
+## height `h`, with a flat bottom cap. Mushroom caps, cake tops.
+func dome(xf: Transform3D, r: float, h: float, col: Color, rings := 6, segs := 16, rim_col := Color(0, 0, 0, 0)) -> void:
+	var base := verts.size()
+	var rc := rim_col if rim_col.a > 0.0 else col
+	for j in rings + 1:
+		var phi := PI * 0.5 * float(j) / rings
+		for i in segs + 1:
+			var th := TAU * float(i % segs) / segs
+			var p := Vector3(cos(th) * cos(phi) * r, sin(phi) * h, sin(th) * cos(phi) * r)
+			var n := Vector3(cos(th) * cos(phi) / r, sin(phi) / maxf(h, 0.001), sin(th) * cos(phi) / r).normalized()
+			add_vertex(xf * p, (xf.basis * n).normalized(), rc.lerp(col, float(j) / rings))
+	for j in rings:
+		for i in segs:
+			var a := base + j * (segs + 1) + i
+			var b := a + 1
+			var c := a + segs + 1
+			var d := c + 1
+			var n := normals[a] + normals[d]
+			add_tri_idx(a, b, d, n)
+			if j != rings - 1:
+				add_tri_idx(a, d, c, n)
+			else:
+				add_tri_idx(a, d, c, n)
+	var cc := add_vertex(xf.origin, (xf.basis * Vector3.DOWN).normalized(), rc.darkened(0.2))
+	for i in segs:
+		add_tri_idx(cc, base + i, base + i + 1, xf.basis * Vector3.DOWN)
+
+
+## Triangular prism (a roof): width along X, peak height Y, length along Z. Base at xf.origin.
+func prism(xf: Transform3D, size: Vector3, col: Color, end_col := Color(0, 0, 0, 0)) -> void:
+	var w := size.x * 0.5
+	var l := size.z * 0.5
+	var ec := end_col if end_col.a > 0.0 else col
+	var p := func(v: Vector3) -> Vector3: return xf * v
+	var a0: Vector3 = p.call(Vector3(-w, 0, -l))
+	var b0: Vector3 = p.call(Vector3(w, 0, -l))
+	var c0: Vector3 = p.call(Vector3(0, size.y, -l))
+	var a1: Vector3 = p.call(Vector3(-w, 0, l))
+	var b1: Vector3 = p.call(Vector3(w, 0, l))
+	var c1: Vector3 = p.call(Vector3(0, size.y, l))
+	var up := xf.basis.y
+	var sx := xf.basis.x
+	quad(a0, c0, c1, a1, col, up - sx * 0.5)
+	quad(b0, b1, c1, c0, col, up + sx * 0.5)
+	tri(a0, b0, c0, ec, -xf.basis.z)
+	tri(a1, c1, b1, ec, xf.basis.z)
+	quad(a0, a1, b1, b0, col.darkened(0.3), -up)
+
+
+func commit(mesh: ArrayMesh = null) -> ArrayMesh:
+	var m := mesh if mesh else ArrayMesh.new()
+	if verts.is_empty():
+		return m
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = normals
+	arr[Mesh.ARRAY_COLOR] = colors
+	arr[Mesh.ARRAY_INDEX] = indices
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.surface_set_material(m.get_surface_count() - 1, material())
+	return m
+
+
+## Convenience: a MeshInstance3D child with this mesh.
+func make_instance(parent: Node, node_name := "Mesh", cast_shadows := true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = commit()
+	if not cast_shadows:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
