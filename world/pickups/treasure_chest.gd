@@ -8,6 +8,8 @@ signal opened
 
 ## Save flag that remembers this chest was opened.
 @export var flag := "chest"
+## Given instead of a random item while she doesn't own it yet.
+var signature := ""
 
 var _lid: Node3D
 var _area: Area3D
@@ -145,6 +147,8 @@ func open(player: KittenPlayer) -> void:
 			_yarn.take(player))
 	# Every treasure chest also has an outfit item inside.
 	var won := OutfitCatalog.roll(1, Game.owned)
+	if signature != "" and not Game.owned.has(signature) and not OutfitCatalog.get_item(signature).is_empty():
+		won = [signature]
 	if not won.is_empty():
 		tw.tween_interval(0.6)
 		Game.unlock_item(won[0], false, false)

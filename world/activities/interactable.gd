@@ -11,7 +11,7 @@ extends Area3D
 ##
 ## Subclasses override begin / drive / finish and, optionally, on_jump / on_action.
 
-enum Icon { PAW, SWING, SLIDE, SLEEP, SIT, EAT, MIRROR, SPIN, CANNON, MUSIC, WAKE, BALL, PUSH, BOOK, GIFT, HANGER, LEVER, HEART }
+enum Icon { PAW, SWING, SLIDE, SLEEP, SIT, EAT, MIRROR, SPIN, CANNON, MUSIC, WAKE, BALL, PUSH, BOOK, GIFT, HANGER, LEVER, HEART, DASH }
 
 @export var icon: Icon = Icon.PAW
 ## Icon on the action button while the activity runs (tap it to stop / push).

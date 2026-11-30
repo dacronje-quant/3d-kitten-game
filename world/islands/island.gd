@@ -22,6 +22,16 @@ extends Node3D
 
 var _on := false
 
+## Each island's chest gives its signature item the first time (then random
+## ones), so climbing a themed landmark pays off with that island's flex.
+const SIGNATURE := {
+	"beach_bay": "sun_hat_sunny", "mushroom_forest": "flower_crown_mint", "candy_clouds": "coat_candy",
+	"snowy_peaks": "coat_snowflake", "wizards_tower": "wizard_hat_lavender", "fairy_ballet": "fairy_wings_bubblegum",
+	"jungle_forest": "flower_crown_sunny", "sky_castle": "crown_golden",
+}
+## The ability each island's chest teaches (shown as a toast when won).
+const ABILITY_NAMES := {"ability_flutter": "Fairy Flutter", "ability_dash": "Pounce Dash", "ability_glide": "Leaf Glide"}
+
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
@@ -42,12 +52,17 @@ func _ready() -> void:
 
 
 func _bind_climb(climb: ClimbPath) -> void:
+	var sig: String = SIGNATURE.get(island_id, "") if climb == main_climb() else ""
 	var chest := climb.chest()
-	if chest and not chest.opened.is_connected(_on_chest_opened):
-		chest.opened.connect(_on_chest_opened)
+	if chest:
+		chest.signature = sig
+		if not chest.opened.is_connected(_on_chest_opened):
+			chest.opened.connect(_on_chest_opened)
 	var trio := climb.trio()
-	if trio and not trio.opened.is_connected(_on_chest_opened):
-		trio.opened.connect(_on_chest_opened)
+	if trio:
+		trio.signature = sig
+		if not trio.opened.is_connected(_on_chest_opened):
+			trio.opened.connect(_on_chest_opened)
 
 
 func _ground(terrain: IslandTerrain, p: Vector3) -> float:
@@ -99,4 +114,7 @@ func _on_chest_opened() -> void:
 	if p:
 		p.clear_checkpoint()
 	if reward_flag != "":
+		var fresh := not Game.has_flag(reward_flag)
 		Game.set_flag(reward_flag)
+		if fresh and ABILITY_NAMES.has(reward_flag):
+			Game.toast.emit(reward_flag, ABILITY_NAMES[reward_flag])

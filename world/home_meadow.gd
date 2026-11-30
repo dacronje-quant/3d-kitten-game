@@ -20,6 +20,7 @@ extends Node3D
 ##                           --climb=MiniA picks a mini climb)
 ##   --travel=beach_bay      ride a dolphin from the hub dock to that island (PASS/FAIL)
 ##   --cannontest            fire the hub cannon to Beach Bay and back (PASS/FAIL)
+##   --abilitytest           try Fairy Flutter, Pounce Dash and Leaf Glide (PASS/FAIL)
 
 @export var music_track := "home_meadow"
 ## How far from the middle still counts as "on Home Meadow".
@@ -128,6 +129,8 @@ func _apply_args() -> void:
 		_travel_test(str(args.travel))
 	if args.has("cannontest"):
 		_cannon_test()
+	if args.has("abilitytest"):
+		_ability_test()
 	if args.has("bot"):
 		_start_bot()
 
@@ -667,3 +670,59 @@ func _cannon_test() -> void:
 	var ok: bool = results[0][1] and results[1][1]
 	print("CANNONTEST ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
+
+
+## Checks the three island abilities on open ground by the dock.
+func _ability_test() -> void:
+	player.ai_active = true
+	var spot := $HubLanding.global_position as Vector3
+	var results: Array = []
+	# Plain jump height first, then with Fairy Flutter.
+	var peak_of := func(flutter: bool) -> float:
+		player.place_at(spot)
+		await _wait(0.5)
+		var y0 := player.global_position.y
+		var top := y0
+		player.ai_jump = true
+		for i in 90:
+			await get_tree().physics_frame
+			if flutter and i == 16:
+				player.ai_jump = false
+			if flutter and i == 18:
+				player.ai_jump = true
+			top = maxf(top, player.global_position.y)
+		player.ai_jump = false
+		await _wait(1.0)
+		return top - y0
+	var plain: float = await peak_of.call(false)
+	Game.set_flag("ability_flutter")
+	var flut: float = await peak_of.call(true)
+	results.append(["flutter", flut > plain + 0.8, "plain %.1f m, flutter %.1f m" % [plain, flut]])
+	# Pounce Dash: one tap of Action with nothing nearby.
+	Game.set_flag("ability_dash")
+	player.place_at(spot)
+	await _wait(0.5)
+	var p0 := player.global_position
+	player.ai_action = true
+	await _wait(0.6)
+	var dash := Vector2(player.global_position.x - p0.x, player.global_position.z - p0.z).length()
+	results.append(["dash", dash > 1.8, "%.1f m" % dash])
+	# Leaf Glide: drop from high up holding jump; falls slower than without.
+	var fall_speed := func(hold: bool) -> float:
+		player.place_at(spot + Vector3.UP * 20.0)
+		player.ai_jump = hold
+		await _wait(0.5)
+		var v := -player.velocity.y
+		player.ai_jump = false
+		await _wait(1.5)
+		return v
+	var free_fall: float = await fall_speed.call(false)
+	Game.set_flag("ability_glide")
+	var gl: float = await fall_speed.call(true)
+	results.append(["glide", gl < 2.5 and free_fall > gl * 2.0, "free %.1f m/s, glide %.1f m/s" % [free_fall, gl]])
+	var all_ok := true
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("ABILITY %-8s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	print("ABILITYTEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)

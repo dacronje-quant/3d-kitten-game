@@ -9,6 +9,7 @@ var _toast_icon := ""
 var _toast_item: Dictionary = {}
 var _toast_t := 0.0
 var _toast_len := 2.2
+var _toast_text := ""
 ## Toasts waiting their turn (a chest gives yarn and a gift at once).
 var _queue: Array[Dictionary] = []
 var _coin_bump := 0.0
@@ -28,8 +29,8 @@ func _ready() -> void:
 		_update_yarn()
 		_yarn_bump = 1.0)
 	Game.island_changed.connect(func(_id: String) -> void: _update_yarn())
-	Game.toast.connect(func(icon: String, _text: String) -> void:
-		_push_toast({"icon": icon, "len": 2.2}))
+	Game.toast.connect(func(icon: String, text: String) -> void:
+		_push_toast({"icon": icon, "text": text, "len": 3.0 if icon.begins_with("ability_") else 2.2}))
 	Game.item_unlocked.connect(func(id: String) -> void:
 		_push_toast({"icon": "gift", "item": OutfitCatalog.get_item(id), "len": 2.6}))
 	_coins.text = str(Game.coins)
@@ -74,6 +75,7 @@ func _push_toast(t: Dictionary) -> void:
 func _show_toast(t: Dictionary) -> void:
 	_toast_icon = t.icon
 	_toast_item = t.get("item", {})
+	_toast_text = t.get("text", "")
 	_toast_len = t.len
 	_toast_t = t.len
 
@@ -88,6 +90,12 @@ func _draw() -> void:
 		draw_circle(c, 120.0 * k, Color(1, 1, 1, 0.35 * k))
 		if _toast_icon == "yarn":
 			draw_yarn(c, s)
+		elif _toast_icon.begins_with("ability_"):
+			# A new island ability: a golden badge with its picture.
+			draw_circle(c, 95.0 * k, Color(1.0, 0.8, 0.35, 0.6 * k))
+			_draw_ability(c, (0.6 + 0.4 * k) * 1.6, _toast_icon, Color(1, 1, 1, k))
+			var font := get_theme_default_font()
+			draw_string(font, c + Vector2(-300, 140), _toast_text, HORIZONTAL_ALIGNMENT_CENTER, 600, 40, Color(1, 1, 1, k))
 		elif _toast_icon == "gift" and not _toast_item.is_empty():
 			var rc: Color = OutfitCatalog.RARITY_COLORS[_toast_item.rarity]
 			draw_circle(c, 95.0 * k, Color(rc.r, rc.g, rc.b, 0.55 * k))
@@ -153,3 +161,25 @@ func _draw_slot(item: Dictionary) -> void:
 		_:
 			for i in 5:
 				draw_circle(Vector2(cos(TAU * i / 5.0 - PI * 0.5), sin(TAU * i / 5.0 - PI * 0.5)) * 18.0, 9.0, [Color(1, 0.45, 0.5), Color(1, 0.85, 0.3), Color(0.5, 0.85, 0.5), Color(0.45, 0.65, 1), Color(0.75, 0.5, 1)][i])
+
+
+func _draw_ability(c: Vector2, s: float, id: String, col: Color) -> void:
+	match id:
+		"ability_flutter":
+			# Two pairs of fairy wings.
+			for sx: float in [-1.0, 1.0]:
+				draw_set_transform(c + Vector2(sx * 26, -10) * s, sx * 0.5, Vector2(1.0, 0.6))
+				draw_circle(Vector2.ZERO, 30.0 * s, col)
+				draw_set_transform(c + Vector2(sx * 20, 22) * s, sx * -0.4, Vector2(1.0, 0.6))
+				draw_circle(Vector2.ZERO, 20.0 * s, col)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+		"ability_dash":
+			for k in 3:
+				draw_line(c + Vector2(-50, -20 + k * 20) * s, c + Vector2(-10, -20 + k * 20) * s, col, 7.0 * s, true)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -34) * s, c + Vector2(48, 0) * s, c + Vector2(0, 34) * s]), col)
+		_:
+			# A leaf with its stem.
+			draw_set_transform(c, -0.5, Vector2(1.0, 0.45))
+			draw_circle(Vector2.ZERO, 50.0 * s, col)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+			draw_line(c + Vector2(-30, 30) * s, c + Vector2(-58, 56) * s, col, 6.0 * s, true)

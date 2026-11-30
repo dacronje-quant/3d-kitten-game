@@ -356,6 +356,11 @@ func draw_icon(icon: int, c: Vector2, s: float) -> void:
 		I.BOOK:
 			draw_colored_polygon(PackedVector2Array([_p(c, s, -32, -18), _p(c, s, -2, -12), _p(c, s, -2, 24), _p(c, s, -32, 18)]), w)
 			draw_colored_polygon(PackedVector2Array([_p(c, s, 32, -18), _p(c, s, 2, -12), _p(c, s, 2, 24), _p(c, s, 32, 18)]), w)
+		I.DASH:
+			# A paw with speed lines.
+			for k in 3:
+				draw_line(_p(c, s, -40, -14 + k * 14), _p(c, s, -14, -14 + k * 14), w, 5.0 * s, true)
+			_draw_paw(c + Vector2(14, 4) * s, 0.6 * s)
 		_:
 			_draw_paw(c + Vector2(0, 4) * s, 0.75 * s)
 

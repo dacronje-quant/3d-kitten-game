@@ -41,6 +41,17 @@ var last_safe := Transform3D.IDENTITY
 var falls := 0
 
 var _coyote := 0.0
+# Island abilities (unlocked by island chests; see Island.reward_flag).
+const DASH_SPEED := 11.0
+const DASH_TIME := 0.22
+const GLIDE_FALL := 1.8
+var _flutters := 0
+var _dash_t := 0.0
+var _dash_cd := 0.0
+var _dash_used := false
+var _dash_dir := Vector3.ZERO
+var _gliding := false
+var _leaf: Node3D
 var _buffer := 0.0
 var _jump_held := false
 var _jumping := false
@@ -180,6 +191,8 @@ func _physics_process(delta: float) -> void:
 		if it and start_activity(it):
 			_drive_activity(0.0, false, false)
 			return
+		if it == null and can_dash():
+			_start_dash()
 	if pressed:
 		_buffer = m.jump_buffer
 	_buffer = maxf(0.0, _buffer - delta)
@@ -188,6 +201,10 @@ func _physics_process(delta: float) -> void:
 	_air_frames -= 1
 	_coyote = m.coyote_time if on_floor else maxf(0.0, _coyote - delta)
 	_momentum = 0.0 if on_floor else maxf(0.0, _momentum - delta)
+	_dash_cd = maxf(0.0, _dash_cd - delta)
+	if on_floor:
+		_flutters = 0
+		_dash_used = false
 
 	# Horizontal: speed scales with how far the stick is pushed.
 	var mag := wish.length()
@@ -201,6 +218,11 @@ func _physics_process(delta: float) -> void:
 		target = hv if mag < 0.05 else wish.normalized() * maxf(hv.length(), m.run_speed * mag)
 		accel = m.air_accel * 0.4
 	hv = hv.move_toward(target, accel * delta)
+	if _dash_t > 0.0:
+		_dash_t -= delta
+		hv = _dash_dir * DASH_SPEED
+		if _dash_t <= 0.0:
+			_momentum = 0.35
 
 	# Vertical.
 	var vy := velocity.y
@@ -216,6 +238,22 @@ func _physics_process(delta: float) -> void:
 		_coyote = 0.0
 		_jumping = true
 		on_floor = false
+	elif pressed and not on_floor and _coyote <= 0.0 and _flutters < 1 and Game.has_flag("ability_flutter"):
+		# Fairy Flutter: one sparkly extra hop in the air.
+		vy = m.jump_velocity() * 0.85
+		_flutters += 1
+		_buffer = 0.0
+		_jumping = true
+		_sparkle.global_position = global_position + Vector3.UP * 0.4
+		_sparkle.restart()
+		Sfx.play("sparkle", global_position, 1.5, -4.0)
+	if _dash_t > 0.0:
+		vy = maxf(vy, 0.6)
+	# Leaf Glide: hold jump while falling to float gently down.
+	var glide := not on_floor and held and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide")
+	if glide:
+		vy = maxf(vy, -GLIDE_FALL)
+	_set_gliding(glide)
 	velocity = Vector3(hv.x, vy, hv.z)
 
 	move_and_slide()
@@ -240,6 +278,45 @@ func _physics_process(delta: float) -> void:
 	_update_shadow()
 	_update_prompt()
 	_auto_start()
+
+
+## Pounce Dash (Action with nothing to use): a quick forward burst, once per
+## jump, with a short cooldown on the ground.
+func can_dash() -> bool:
+	return Game.has_flag("ability_dash") and activity == null and not _dash_used and _dash_cd <= 0.0
+
+
+func _start_dash() -> void:
+	_dash_dir = facing()
+	_dash_t = DASH_TIME
+	_dash_cd = 0.5
+	if not is_on_floor():
+		_dash_used = true
+	_sparkle.global_position = global_position + Vector3.UP * 0.4
+	_sparkle.restart()
+	Sfx.play("swoosh", global_position, 1.6, -2.0)
+
+
+func _set_gliding(on: bool) -> void:
+	if on == _gliding:
+		return
+	_gliding = on
+	if on and _leaf == null:
+		_leaf = Node3D.new()
+		var mk := MeshKit.new()
+		var green := Color(0.45, 0.78, 0.35)
+		mk.sphere(Transform3D(Basis.from_scale(Vector3(1.0, 0.12, 1.4)), Vector3.ZERO), 0.55, green, 4, 10)
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -0.35, 0)), Vector3(0.05, 0.7, 0.05), Color(0.4, 0.3, 0.2))
+		var mi := MeshInstance3D.new()
+		mi.mesh = mk.commit()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_leaf.add_child(mi)
+		_leaf.position = Vector3(0, 1.45, 0)
+		add_child(_leaf)
+	if _leaf:
+		_leaf.visible = on
+	if on:
+		Sfx.play("swoosh", global_position, 0.7, -10.0)
 
 
 func _on_landed() -> void:
@@ -736,7 +813,7 @@ void fragment() {
 func _update_prompt() -> void:
 	var it := best_interactable()
 	if controls:
-		controls.action_icon = it.icon if it else -1
+		controls.action_icon = it.icon if it else (Interactable.Icon.DASH if can_dash() else -1)
 	if it == null:
 		_prompt.visible = false
 		return

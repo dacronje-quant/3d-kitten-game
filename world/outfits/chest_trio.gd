@@ -16,6 +16,8 @@ signal opened
 @export var arc_radius := 0.0
 
 var items: Array[String] = []
+## The chest she picks holds this while she doesn't own it yet.
+var signature := ""
 var _chests: Array[Node3D] = []
 var _lids: Array[Node3D] = []
 var _picked := -1
@@ -106,6 +108,11 @@ func pick(i: int, player: KittenPlayer) -> void:
 	if _picked >= 0 or items.size() < 3:
 		return
 	_picked = i
+	if signature != "" and not Game.owned.has(signature) and not OutfitCatalog.get_item(signature).is_empty():
+		var other := items.find(signature)
+		if other >= 0:
+			items[other] = items[i]
+		items[i] = signature
 	_open_lid(i)
 	RewardPop.spawn(get_tree().current_scene, _chests[i].global_position + Vector3.UP * 0.8, items[i], player)
 	if not Game.has_flag(flag):
