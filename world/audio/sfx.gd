@@ -40,6 +40,17 @@ func _ready() -> void:
 	apply_mute()
 
 
+func _exit_tree() -> void:
+	for p in _pool3d:
+		p.stop()
+		p.stream = null
+	for p in _pool2d:
+		p.stop()
+		p.stream = null
+	_streams.clear()
+	_notes.clear()
+
+
 func apply_mute() -> void:
 	AudioServer.set_bus_mute(0, Game.has_flag("muted"))
 
@@ -75,6 +86,8 @@ func play(sound: String, at: Variant = null, pitch := 1.0, volume_db := 0.0) -> 
 func note(i: int, at: Variant = null) -> void:
 	if _notes.is_empty():
 		return
+	if is_instance_valid(Music):
+		Music.duck(-10.0, 1.8)
 	var ci := clampi(i, 0, _notes.size() - 1)
 	var s := _notes[ci]
 	var pitch: float = SCALE[ci] / SCALE[0]

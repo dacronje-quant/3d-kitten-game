@@ -136,6 +136,8 @@ func pick(i: int, player: KittenPlayer) -> void:
 				_open_lid(k)
 				RewardPop.spawn(get_tree().current_scene, _chests[k].global_position + Vector3.UP * 0.8, items[k], player, true))
 	get_tree().create_timer(4.0).timeout.connect(func() -> void:
+		if not is_inside_tree():
+			return
 		var tw := create_tween()
 		tw.tween_property(self, "scale", Vector3.ONE * 0.01, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 		tw.tween_callback(func() -> void: visible = false))

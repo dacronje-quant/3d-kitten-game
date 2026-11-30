@@ -15,8 +15,8 @@ Open this folder in **Godot 4.7+** and press Play to explore **Home Meadow**, th
 - **Play park:** swings, a spiral slide, a trampoline, a roundabout, a beach ball and goal, and music tiles.
 - **Cottage:** nap in your bed to turn day into a starry night; try coats at the magic mirror and outfits at the wardrobe.
 - **Island life:** a campfire, and friend kittens who meow back.
-- **The climb:** go up the giant oak to the treasure chest, then ride the dolphin out to the other eight islands.
-- **Outfits:** win 147 hats, glasses, eye patches, scarves, wings and coats along the way.
+- **The climb:** go up the giant oak to the treasure chest. Walk into the sea any time and a dolphin, sea turtle or whale carries you to the other eight islands.
+- **Outfits:** win 147 hats, glasses, eye patches, scarves, wings and coats along the way, and change your look any time with the hanger button.
 The kitten gallery and live **Kitten Maker** (17 procedural breeds, every slider editable, Save to `.tres`) are in `demo/kitten_showcase.tscn`.
 
 ## Documentation

@@ -2,7 +2,12 @@
 class_name WardrobeSpot
 extends Interactable
 ## Stand by the cottage wardrobe and tap the hanger to open the wardrobe
-## screen. The camera turns to look at her while she tries things on.
+## screen. The hanger button (top right, or Tab) also opens a "portable" one
+## anywhere: then the camera swings round to look at her while she tries
+## things on (indoors it keeps its framing so it can't go through a wall).
+
+## Made on the spot by KittenPlayer.open_wardrobe(); frees itself when closed.
+var portable := false
 
 var _ui: WardrobeUI
 var _layer: CanvasLayer
@@ -13,6 +18,12 @@ func _init() -> void:
 	active_icon = Icon.HANGER
 	zone_radius = 1.2
 	prompt_height = 2.6
+
+
+func _ready() -> void:
+	super()
+	if portable:
+		monitoring = false
 
 
 func begin(p: KittenPlayer) -> void:
@@ -26,11 +37,13 @@ func begin(p: KittenPlayer) -> void:
 			rider.end_activity())
 	if p.controls:
 		p.controls.block_rect = _ui.panel_rect()
+	if portable and p.camera and p.camera.indoor <= 0:
+		p.camera.showcase = true
 	Sfx.play("click", global_position)
 
 
 func drive(p: KittenPlayer, _delta: float) -> void:
-	p.kitten.anim = Kitten.Anim.SIT
+	p.kitten.anim = Kitten.Anim.IDLE if portable else Kitten.Anim.SIT
 	# (The indoor camera keeps its framing: swinging round to her front would
 	# push the camera through the cottage wall.)
 	if p.controls and _ui:
@@ -40,10 +53,14 @@ func drive(p: KittenPlayer, _delta: float) -> void:
 func finish(p: KittenPlayer) -> void:
 	if p.controls:
 		p.controls.block_rect = Rect2()
+	if p.camera:
+		p.camera.showcase = false
 	if _layer:
 		_layer.queue_free()
 		_layer = null
 		_ui = null
+	if portable:
+		queue_free()
 
 
 func _exit_tree() -> void:

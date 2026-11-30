@@ -15,6 +15,20 @@ var _queue: Array[Dictionary] = []
 var _coin_bump := 0.0
 var _yarn_bump := 0.0
 var yarn_goal := 5
+## Keyboard help card (computers only): shown at start, fades, H toggles it.
+var _help_t := 0.0
+var _help_on := false
+const HELP_LINES := [
+	["W A S D / arrows", "walk (away from the camera = forward)"],
+	["Space", "jump"],
+	["Right mouse drag  /  Q E", "turn the camera"],
+	["R", "camera back behind her"],
+	["Mouse wheel", "zoom"],
+	["F", "do it! (swing, ride, open, lantern...)"],
+	["M", "meow"],
+	["Tab / B", "wardrobe, any time"],
+	["H", "show / hide this help"],
+]
 
 
 func _ready() -> void:
@@ -35,6 +49,9 @@ func _ready() -> void:
 		_push_toast({"icon": "gift", "item": OutfitCatalog.get_item(id), "len": 2.6}))
 	_coins.text = str(Game.coins)
 	_update_yarn()
+	if not OS.has_feature("mobile"):
+		_help_on = true
+		_help_t = 40.0
 
 
 ## Yarn found on the island she's on, out of its 5.
@@ -54,6 +71,13 @@ func _label(pos: Vector2) -> Label:
 
 
 func _process(delta: float) -> void:
+	if InputMap.has_action("help") and Input.is_action_just_pressed("help"):
+		_help_on = not (_help_on and _help_t > 0.0)
+		_help_t = 9999.0 if _help_on else 0.0
+	var helping := _help_t > 0.0
+	_help_t = maxf(0.0, _help_t - delta)
+	if helping:
+		queue_redraw()
 	_coin_bump = maxf(0.0, _coin_bump - delta * 4.0)
 	_yarn_bump = maxf(0.0, _yarn_bump - delta * 3.0)
 	var showing := _toast_t > 0.0
@@ -83,6 +107,8 @@ func _show_toast(t: Dictionary) -> void:
 func _draw() -> void:
 	draw_fish(Vector2(56, 60), 1.0 + _coin_bump * 0.3)
 	draw_yarn(Vector2(56, 134), 1.0 + _yarn_bump * 0.4)
+	if _help_t > 0.0 and not _wardrobe_open():
+		_draw_help(clampf(_help_t / 1.5, 0.0, 1.0))
 	if _toast_t > 0.0:
 		var k := clampf(_toast_t / 0.3, 0.0, 1.0) * clampf((_toast_len - _toast_t) / 0.25, 0.0, 1.0)
 		var s := 3.2 * (0.6 + 0.4 * k) + sin(_toast_t * 8.0) * 0.08
@@ -104,6 +130,23 @@ func _draw() -> void:
 			draw_string(font, c + Vector2(-300, 140), str(_toast_item.name), HORIZONTAL_ALIGNMENT_CENTER, 600, 40, Color(1, 1, 1, k))
 		else:
 			draw_fish(c, s)
+
+
+func _wardrobe_open() -> bool:
+	var p := get_tree().get_first_node_in_group("player") as KittenPlayer
+	return p != null and p.activity is WardrobeSpot
+
+
+func _draw_help(a: float) -> void:
+	var font := get_theme_default_font()
+	var fs := 20
+	var row := 28.0
+	var r := Rect2(Vector2(24, 186), Vector2(700, 20 + row * HELP_LINES.size()))
+	draw_rect(r, Color(0.16, 0.12, 0.25, 0.55 * a))
+	for i in HELP_LINES.size():
+		var y := r.position.y + 30.0 + i * row
+		draw_string(font, Vector2(r.position.x + 16, y), HELP_LINES[i][0], HORIZONTAL_ALIGNMENT_LEFT, 270, fs, Color(1.0, 0.85, 0.5, a))
+		draw_string(font, Vector2(r.position.x + 290, y), HELP_LINES[i][1], HORIZONTAL_ALIGNMENT_LEFT, 400, fs, Color(1, 1, 1, a))
 
 
 func draw_fish(c: Vector2, s: float) -> void:
@@ -159,8 +202,7 @@ func _draw_slot(item: Dictionary) -> void:
 			for sx: float in [-1.0, 1.0]:
 				draw_colored_polygon(PackedVector2Array([Vector2(sx * 4, 4), Vector2(sx * 34, -22), Vector2(sx * 30, 14)]), a)
 		_:
-			for i in 5:
-				draw_circle(Vector2(cos(TAU * i / 5.0 - PI * 0.5), sin(TAU * i / 5.0 - PI * 0.5)) * 18.0, 9.0, [Color(1, 0.45, 0.5), Color(1, 0.85, 0.3), Color(0.5, 0.85, 0.5), Color(0.45, 0.65, 1), Color(0.75, 0.5, 1)][i])
+			WardrobeUI.draw_coat_icon(self, Vector2.ZERO, 1.0, item.colors, str(item.get("shape", "coat")))
 
 
 func _draw_ability(c: Vector2, s: float, id: String, col: Color) -> void:

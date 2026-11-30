@@ -1,8 +1,8 @@
 @tool
 class_name Checkpoint
 extends Area3D
-## A lantern on a post. Touching it lights it up; after that a fall from higher
-## up sparkles the kitten back here instead of all the way down.
+## A lantern on a post. Touching it lights it up; after a big drop from higher
+## up the action button offers (never forces) a sparkly trip back here.
 
 @export var lit := false:
 	set(v):

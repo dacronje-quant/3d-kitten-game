@@ -82,10 +82,16 @@ const SHAPES := [
 	["shell", "Turtle Shell", Slot.BACK, Rarity.RARE, ["Leafy", "Ocean"]],
 ]
 
-## Special coats (KittenBreed.SkinType values).
-const COATS := [["galaxy", "Galaxy Coat", 1, Rarity.LEGENDARY], ["rainbow", "Rainbow Coat", 2, Rarity.LEGENDARY],
-	["golden", "Golden Coat", 3, Rarity.EPIC], ["glow", "Glow Coat", 4, Rarity.EPIC], ["candy", "Candy Coat", 5, Rarity.RARE],
-	["snowflake", "Snowflake Coat", 6, Rarity.RARE], ["sparkle", "Magic Sparkle Coat", 7, Rarity.LEGENDARY]]
+## Special coats (KittenBreed.SkinType values) with distinct icon palettes.
+const COATS := [
+	["galaxy", "Galaxy Coat", 1, Rarity.LEGENDARY, [Color(0.18, 0.14, 0.42), Color(1.0, 0.92, 0.55)]],
+	["rainbow", "Rainbow Coat", 2, Rarity.LEGENDARY, [Color(1.0, 0.45, 0.5), Color(0.45, 0.65, 1.0)]],
+	["golden", "Golden Coat", 3, Rarity.EPIC, [Color(1.0, 0.8, 0.25), Color(1.0, 0.97, 0.78)]],
+	["glow", "Glow Coat", 4, Rarity.EPIC, [Color(0.2, 0.95, 0.85), Color(0.8, 1.0, 0.98)]],
+	["candy", "Candy Coat", 5, Rarity.RARE, [Color(1.0, 0.62, 0.82), Color(0.58, 0.95, 0.85)]],
+	["snowflake", "Snowflake Coat", 6, Rarity.RARE, [Color(0.52, 0.8, 1.0), Color(0.96, 0.99, 1.0)]],
+	["sparkle", "Magic Sparkle Coat", 7, Rarity.LEGENDARY, [Color(0.75, 0.52, 1.0), Color(1.0, 0.92, 0.55)]],
+]
 
 static var _items: Array[Dictionary] = []
 static var _by_id: Dictionary = {}
@@ -99,8 +105,8 @@ static func items() -> Array[Dictionary]:
 					"shape": sh[0], "colors": COLORWAYS[cw], "rarity": sh[3]}
 				_items.append(item)
 		for c in COATS:
-			_items.append({"id": "coat_" + c[0], "name": c[1], "slot": Slot.COAT, "shape": "coat", "skin": c[2],
-				"colors": [Color(1, 1, 1), Color(1, 1, 1)], "rarity": c[3]})
+			_items.append({"id": "coat_" + c[0], "name": c[1], "slot": Slot.COAT, "shape": "coat_" + c[0], "skin": c[2],
+				"colors": c[4], "rarity": c[3]})
 		for it in _items:
 			_by_id[it.id] = it
 	return _items

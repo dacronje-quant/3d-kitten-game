@@ -10,6 +10,7 @@ signal closed
 const TAB_R := 40.0
 const CHIP := 112.0
 const GAP := 14.0
+const FOOTER_H := 44.0
 
 var slot := 0
 var _scroll := 0.0
@@ -19,9 +20,19 @@ var _moved := 0.0
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# It lives on its own CanvasLayer, where full-rect anchors left it 0 x 0:
+	# size it to the screen directly (and again if the window changes).
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fit()
+	get_viewport().size_changed.connect(_fit)
 	Game.outfit_changed.connect(queue_redraw)
+
+
+func _fit() -> void:
+	position = Vector2.ZERO
+	size = get_viewport().get_visible_rect().size
+	queue_redraw()
 
 
 func panel_rect() -> Rect2:
@@ -40,6 +51,10 @@ func _close_center() -> Vector2:
 
 func _grid_origin() -> Vector2:
 	return panel_rect().position + Vector2(28, 118)
+
+
+func _grid_bottom() -> float:
+	return panel_rect().end.y - FOOTER_H
 
 
 func _columns() -> int:
@@ -78,6 +93,13 @@ func _input(event: InputEvent) -> void:
 		pos = event.position
 		pressed = event.pressed
 		released = not event.pressed
+	elif event is InputEventMouseButton and event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		if panel_rect().has_point(event.position):
+			var step := (CHIP + GAP) * 0.5
+			_scroll = clampf(_scroll + (-step if event.button_index == MOUSE_BUTTON_WHEEL_UP else step), 0.0, _max_scroll())
+			queue_redraw()
+			get_viewport().set_input_as_handled()
+		return
 	elif (event is InputEventScreenDrag or event is InputEventMouseMotion) and _dragging:
 		var rel: Vector2 = event.relative
 		_scroll = clampf(_scroll - rel.y, 0.0, _max_scroll())
@@ -101,7 +123,7 @@ func _input(event: InputEvent) -> void:
 
 func _max_scroll() -> float:
 	var rows := ceili(float(_slot_items().size()) / _columns())
-	var view_h := panel_rect().end.y - 10.0 - _grid_origin().y
+	var view_h := _grid_bottom() - _grid_origin().y
 	return maxf(0.0, rows * (CHIP + GAP) - view_h)
 
 
@@ -118,9 +140,10 @@ func _tap(p: Vector2) -> void:
 			queue_redraw()
 			return
 	var list := _slot_items()
+	var bottom := _grid_bottom()
 	for i in list.size():
 		var r := _chip_rect(i)
-		if r.position.y < _grid_origin().y - 4.0:
+		if r.position.y < _grid_origin().y - 4.0 or r.end.y > bottom:
 			continue
 		if r.has_point(p):
 			if list[i] == "":
@@ -140,17 +163,18 @@ func _draw() -> void:
 		var c := _tab_center(i)
 		draw_circle(c, TAB_R, Color(1.0, 0.75, 0.85) if i == slot else Color(1, 1, 1))
 		draw_arc(c, TAB_R, 0, TAU, 32, Color(0.75, 0.5, 0.65), 3.0, true)
-		draw_slot_icon(i, c, 0.85, [Color(0.7, 0.45, 0.62), Color(1, 1, 1)], "")
+		draw_slot_icon(i, c, 0.85, [Color(0.7, 0.45, 0.62), Color(1, 1, 1)], "coat" if i == 4 else "")
 	var cc := _close_center()
 	draw_circle(cc, 34.0, Color(1.0, 0.55, 0.6))
 	draw_line(cc + Vector2(-14, -14), cc + Vector2(14, 14), Color(1, 1, 1), 6.0, true)
 	draw_line(cc + Vector2(14, -14), cc + Vector2(-14, 14), Color(1, 1, 1), 6.0, true)
 	var list := _slot_items()
 	var top := _grid_origin().y - 4.0
+	var bottom := _grid_bottom()
 	for i in list.size():
 		var cr := _chip_rect(i)
-		# Only whole chips (half-hidden ones would draw over the tabs).
-		if cr.position.y < top - 1.0 or cr.end.y > r.end.y - 4.0:
+		# Only whole chips (half-hidden ones would draw over the tabs or footer).
+		if cr.position.y < top - 1.0 or cr.end.y > bottom:
 			continue
 		var id := list[i]
 		var worn: bool = Game.equipped.get(OutfitCatalog.SLOT_NAMES[slot], "") == id
@@ -223,7 +247,57 @@ func draw_slot_icon(s: int, c: Vector2, k: float, colors: Array, shape: String) 
 				draw_colored_polygon(pts, a)
 				draw_circle(c + Vector2(sx * 22, -2) * k, 6.0 * k, b)
 		4:
+			draw_coat_icon(self, c, k, colors, shape)
+
+
+## Distinct, icon-only artwork for each special coat (and the Coat tab icon).
+static func draw_coat_icon(canvas: CanvasItem, c: Vector2, k: float, colors: Array, shape: String) -> void:
+	var a: Color = colors[0]
+	var b: Color = colors[1]
+	match shape:
+		"coat_galaxy":
+			canvas.draw_circle(c, 26.0 * k, a)
+			canvas.draw_circle(c + Vector2(-6, -4) * k, 11.0 * k, b)
+			canvas.draw_circle(c + Vector2(-1, -7) * k, 9.5 * k, a)
+			for p: Vector2 in [Vector2(11, -10), Vector2(14, 4), Vector2(-12, 12), Vector2(4, 14)]:
+				canvas.draw_circle(c + p * k, 3.0 * k, Color(1, 1, 1))
+		"coat_golden":
+			canvas.draw_circle(c, 26.0 * k, a)
+			canvas.draw_arc(c, 24.0 * k, 0, TAU, 24, b, 3.5 * k, true)
+			_draw_star4(canvas, c, 15.0 * k, b)
+		"coat_glow":
+			canvas.draw_circle(c, 28.0 * k, Color(a.r, a.g, a.b, 0.35))
+			canvas.draw_circle(c, 20.0 * k, a)
+			canvas.draw_circle(c, 11.0 * k, b)
+			canvas.draw_arc(c, 25.0 * k, 0, TAU, 24, b, 2.5 * k, true)
+		"coat_candy":
+			canvas.draw_circle(c, 26.0 * k, a)
+			for i in 3:
+				var off := (-12.0 + i * 12.0) * k
+				canvas.draw_line(c + Vector2(-16.0 * k, off + 8.0 * k), c + Vector2(16.0 * k, off - 8.0 * k), b, 5.5 * k, true)
+			canvas.draw_arc(c, 26.0 * k, 0, TAU, 24, Color(1, 1, 1), 3.0 * k, true)
+		"coat_snowflake":
+			canvas.draw_circle(c, 26.0 * k, a)
+			for i in 3:
+				var ang := PI * i / 3.0
+				var d := Vector2(cos(ang), sin(ang)) * 18.0 * k
+				canvas.draw_line(c - d, c + d, b, 3.5 * k, true)
+			canvas.draw_circle(c, 5.0 * k, b)
+		"coat_sparkle":
+			canvas.draw_circle(c, 26.0 * k, a)
+			_draw_star4(canvas, c + Vector2(-4, -3) * k, 14.0 * k, b)
+			_draw_star4(canvas, c + Vector2(12, 10) * k, 8.0 * k, Color(1, 1, 1))
+			_draw_star4(canvas, c + Vector2(11, -13) * k, 6.5 * k, b)
+		_:
 			var rainbow: Array[Color] = [Color(1, 0.45, 0.5), Color(1, 0.85, 0.3), Color(0.5, 0.85, 0.5), Color(0.45, 0.65, 1), Color(0.75, 0.5, 1)]
 			for i in 5:
-				draw_circle(c + Vector2(cos(TAU * i / 5.0 - PI * 0.5), sin(TAU * i / 5.0 - PI * 0.5)) * 18.0 * k, 9.0 * k, rainbow[i] if shape == "coat" else a)
-			draw_circle(c, 11.0 * k, Color(1, 1, 1))
+				canvas.draw_circle(c + Vector2(cos(TAU * i / 5.0 - PI * 0.5), sin(TAU * i / 5.0 - PI * 0.5)) * 18.0 * k, 9.0 * k, rainbow[i])
+			canvas.draw_circle(c, 11.0 * k, Color(1, 1, 1))
+
+
+static func _draw_star4(canvas: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 8:
+		var ang := TAU * i / 8.0 - PI * 0.5
+		pts.append(c + Vector2(cos(ang), sin(ang)) * (r if i % 2 == 0 else r * 0.32))
+	canvas.draw_colored_polygon(pts, col)

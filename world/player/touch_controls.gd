@@ -2,21 +2,24 @@ class_name TouchControls
 extends Control
 ## Tab S9 landscape touch layout (icons only, no reading needed):
 ##   left side   floating thumbstick that appears wherever the thumb lands
-##   right side  drag to orbit the camera, pinch to zoom
+##   right side  drag to orbit the camera, pinch to zoom, double-tap to swing
+##               the camera back behind her
 ##   bottom right  big paw = Jump, small cat face = Meow, and above them the
 ##                 action button, which only appears (with the activity's
 ##                 icon) when there is something to do nearby
-##   top right     mute
-## With a mouse (desktop testing) the same layout works by clicking, and the
-## scroll wheel zooms.
+##   top right     mute, and the hanger (the wardrobe, any time)
+## With a mouse (desktop testing) the same layout works by clicking, holding
+## the right button orbits the camera anywhere, and the scroll wheel zooms.
 
-enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE }
+enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, WARDROBE }
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 92.0
 const MEOW_RADIUS := 54.0
 const ACTION_RADIUS := 72.0
 const MUTE_RADIUS := 36.0
+const WARDROBE_RADIUS := 40.0
+const DOUBLE_TAP := 0.35
 const I := Interactable.Icon
 
 var move := Vector2.ZERO
@@ -35,6 +38,10 @@ var _action := false
 var _action_flash := 0.0
 var _stick_center := Vector2.ZERO
 var _use_mouse := true
+var _wardrobe := false
+var _recenter := false
+var _rmb := false
+var _last_cam_tap := -10.0
 
 
 func _ready() -> void:
@@ -73,6 +80,22 @@ func mute_center() -> Vector2:
 	return Vector2(size.x - 64.0, 64.0)
 
 
+func wardrobe_center() -> Vector2:
+	return mute_center() + Vector2(-MUTE_RADIUS - WARDROBE_RADIUS - 30.0, 0.0)
+
+
+func consume_wardrobe() -> bool:
+	var w := _wardrobe
+	_wardrobe = false
+	return w
+
+
+func consume_recenter() -> bool:
+	var r := _recenter
+	_recenter = false
+	return r
+
+
 func consume_action() -> bool:
 	var a := _action
 	_action = false
@@ -92,6 +115,8 @@ func _role_at(p: Vector2) -> Role:
 		return Role.ACTION
 	if p.distance_to(mute_center()) < MUTE_RADIUS * 1.5:
 		return Role.MUTE
+	if p.distance_to(wardrobe_center()) < WARDROBE_RADIUS * 1.3:
+		return Role.WARDROBE
 	if p.distance_to(jump_center()) < JUMP_RADIUS * 1.25:
 		return Role.JUMP
 	if p.distance_to(meow_center()) < MEOW_RADIUS * 1.3:
@@ -111,10 +136,18 @@ func _input(event: InputEvent) -> void:
 	elif _use_mouse and event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_touch(100, event.position, event.pressed)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			# Right-drag orbits the camera from anywhere (like most PC games).
+			_rmb = event.pressed
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_zoom *= 0.9
+			if not (block_rect.has_area() and block_rect.has_point(event.position)):
+				_zoom *= 0.9
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_zoom *= 1.1
+			if not (block_rect.has_area() and block_rect.has_point(event.position)):
+				_zoom *= 1.1
+	elif _use_mouse and event is InputEventMouseMotion and _rmb:
+		if not (block_rect.has_area() and block_rect.has_point(event.position)):
+			_look += event.relative
 	elif _use_mouse and event is InputEventMouseMotion and _touches.has(100):
 		_drag(100, event.position, event.relative)
 
@@ -135,9 +168,20 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 				_action_flash = 1.0
 			Role.MUTE:
 				Sfx.toggle_mute()
+			Role.WARDROBE:
+				_wardrobe = true
 	else:
 		if _touches.has(index):
 			var role: Role = _touches[index].role
+			var t: Dictionary = _touches[index]
+			if role == Role.CAMERA and (t.pos as Vector2).distance_to(t.start) < 24.0:
+				# A tap (not a drag) on the camera side: two quick ones recenter.
+				var now := Time.get_ticks_msec() * 0.001
+				if now - _last_cam_tap < DOUBLE_TAP:
+					_recenter = true
+					_last_cam_tap = -10.0
+				else:
+					_last_cam_tap = now
 			if role == Role.STICK and _count_role(Role.STICK) <= 1:
 				move = Vector2.ZERO
 			elif role == Role.JUMP:
@@ -237,6 +281,11 @@ func _draw() -> void:
 	draw_circle(uc, MUTE_RADIUS, Color(0.3, 0.3, 0.45, 0.35))
 	draw_arc(uc, MUTE_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.6), 2.5, true)
 	_draw_speaker(uc, muted)
+
+	var wc := wardrobe_center()
+	draw_circle(wc, WARDROBE_RADIUS, Color(1.0, 0.62, 0.78, 0.5))
+	draw_arc(wc, WARDROBE_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.7), 2.5, true)
+	draw_icon(I.HANGER, wc + Vector2(0, 4), 0.62)
 
 
 func _draw_paw(c: Vector2, s: float) -> void:
@@ -356,6 +405,15 @@ func draw_icon(icon: int, c: Vector2, s: float) -> void:
 		I.BOOK:
 			draw_colored_polygon(PackedVector2Array([_p(c, s, -32, -18), _p(c, s, -2, -12), _p(c, s, -2, 24), _p(c, s, -32, 18)]), w)
 			draw_colored_polygon(PackedVector2Array([_p(c, s, 32, -18), _p(c, s, 2, -12), _p(c, s, 2, 24), _p(c, s, 32, 18)]), w)
+		I.LANTERN:
+			# A glowing lantern with an "up" arrow: go back to the lantern.
+			draw_circle(_p(c, s, -8, 8), 22.0 * s, Color(1.0, 0.9, 0.55, 0.55))
+			draw_rect(Rect2(_p(c, s, -22, -8), Vector2(28, 32) * s), w)
+			draw_rect(Rect2(_p(c, s, -16, -2), Vector2(16, 20) * s), gold)
+			draw_rect(Rect2(_p(c, s, -25, -14), Vector2(34, 7) * s), w)
+			draw_arc(_p(c, s, -8, -16), 8.0 * s, PI, TAU, 8, w, 4.0 * s, true)
+			draw_colored_polygon(PackedVector2Array([_p(c, s, 26, -32), _p(c, s, 42, -10), _p(c, s, 10, -10)]), w)
+			draw_line(_p(c, s, 26, -12), _p(c, s, 26, 24), w, 8.0 * s, true)
 		I.DASH:
 			# A paw with speed lines.
 			for k in 3:

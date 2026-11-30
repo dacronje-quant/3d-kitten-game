@@ -8,6 +8,7 @@ extends RefCounted
 ##   OutfitBuilder.make_mesh(item)  (a stand-alone preview, e.g. popping out of a chest)
 
 const META := "_outfit"
+const MAX_CACHE := 400
 
 static var _cache: Dictionary = {}
 
@@ -53,7 +54,10 @@ static func dress(kitten: Kitten, equipped: Dictionary) -> void:
 		var params := {}
 		if int(item.slot) == OutfitCatalog.Slot.FACE:
 			var el := _bone_pos(kitten, "eye_l")
-			params = {"eye_dx": absf(el.x) / rh, "eye_r": float(info.get("eye_radius", rh * 0.3)) / rh}
+			params = {
+				"eye_dx": snappedf(absf(el.x) / rh, 0.05),
+				"eye_r": snappedf(float(info.get("eye_radius", rh * 0.3)) / rh, 0.05),
+			}
 		var mi := MeshInstance3D.new()
 		mi.mesh = make_mesh(item, params)
 		var bone_rest := kitten.skeleton.get_bone_global_rest(idx).origin
@@ -82,9 +86,16 @@ static func _rim(mk: MeshKit, pts: PackedVector3Array, thick: float, col: Color)
 
 
 static func make_mesh(item: Dictionary, params := {}) -> ArrayMesh:
-	var key := "%s|%s" % [item.get("id", ""), str(params)]
+	var norm_params := params
+	if params.has("eye_dx") or params.has("eye_r"):
+		norm_params = {
+			"eye_dx": snappedf(float(params.get("eye_dx", 0.4)), 0.05),
+			"eye_r": snappedf(float(params.get("eye_r", 0.3)), 0.05),
+		}
+	var key := "%s|%s" % [item.get("id", ""), str(norm_params)]
 	if _cache.has(key):
 		return _cache[key]
+	params = norm_params
 	var mk := MeshKit.new()
 	mk.jitter = 0.03
 	var a: Color = item.colors[0]
@@ -356,5 +367,7 @@ static func make_mesh(item: Dictionary, params := {}) -> ArrayMesh:
 			# Coats and unknown shapes: a little sparkle star.
 			mk.sphere(X, 0.5, a, 4, 8)
 	var mesh := mk.commit()
+	if _cache.size() >= MAX_CACHE:
+		_cache.clear()
 	_cache[key] = mesh
 	return mesh

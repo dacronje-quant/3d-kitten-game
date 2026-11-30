@@ -21,6 +21,9 @@ extends Node3D
 ##   --travel=beach_bay      ride a dolphin from the hub dock to that island (PASS/FAIL)
 ##   --cannontest            fire the hub cannon to Beach Bay and back (PASS/FAIL)
 ##   --abilitytest           try Fairy Flutter, Pounce Dash and Leaf Glide (PASS/FAIL)
+##   --wardrobetest          open and close the wardrobe out in the meadow (PASS/FAIL)
+##   --ride=turtle           start riding that sea friend off the dock (dolphin/turtle/whale)
+##   --wardrobe              start with the wardrobe open where she stands (screenshots)
 
 @export var music_track := "home_meadow"
 ## How far from the middle still counts as "on Home Meadow".
@@ -53,7 +56,9 @@ func _ready() -> void:
 	_setup_environment()
 	Music.play_island(music_track, day_night.is_night(), 0.6)
 	day_night.night_changed.connect(func(n: bool) -> void: Music.play_island(_music_for(Game.current_island), n, 3.0))
-	Game.island_changed.connect(func(id: String) -> void: Music.play_island(_music_for(id), day_night.is_night(), 2.5))
+	Game.island_changed.connect(func(id: String) -> void:
+		var delay := 1.2 if id == "sea" else 0.0
+		Music.play_island(_music_for(id), day_night.is_night(), 2.5, delay))
 	var clouds := SkyClouds.new()
 	clouds.name = "SkyClouds"
 	add_child(clouds)
@@ -76,8 +81,8 @@ func _ready() -> void:
 	var chest := climb.chest()
 	if chest:
 		chest.opened.connect(_on_chest_opened)
-		if Game.has_flag(chest.flag):
-			_show_dolphin_hint()
+	# Sea friends come from the start: a fin by the dock shows the way.
+	_show_dolphin_hint()
 	if args.has("report"):
 		if climb.report.is_empty():
 			print("(climb is baked: regenerate in the editor or run tools/bake_world.gd for the hop report)")
@@ -134,6 +139,13 @@ func _apply_args() -> void:
 		_cannon_test()
 	if args.has("abilitytest"):
 		_ability_test()
+	if args.has("wardrobetest"):
+		_wardrobe_test()
+	if args.has("ride"):
+		_start_ride(str(args.ride))
+	if args.has("wardrobe"):
+		await get_tree().create_timer(0.4).timeout
+		player.open_wardrobe()
 	if args.has("bot"):
 		_start_bot()
 
@@ -169,15 +181,13 @@ func _start_bot() -> void:
 				get_tree().quit(0 if ok else 1))
 
 
-## The music track for where she is (falls back while a track is missing).
+## The music track for where she is (falls back to ocean if a future island has no track yet).
 func _music_for(id: String) -> String:
 	if id == "sea":
 		return "ocean"
 	if id == "home_meadow":
 		return music_track
-	if Music.has_track(id):
-		return id
-	return {"fairy_ballet": "candy_clouds", "jungle_forest": "mushroom_forest"}.get(id, "ocean")
+	return id if Music.has_track(id) else "ocean"
 
 
 func _physics_process(_delta: float) -> void:
@@ -258,7 +268,9 @@ func _extras_test() -> void:
 	get_tree().quit(0 if all_ok else 1)
 
 
-## Walks off a high platform after touching a lantern: she must sparkle back to it.
+## Walks off a high platform after touching a lantern: she must land below
+## (never be sent back on her own), then the action button takes her back up.
+## Then walks off the dock: a sea friend must pick her up.
 func _fall_test() -> void:
 	var cp: Checkpoint = null
 	for c in climb.get_children():
@@ -271,17 +283,29 @@ func _fall_test() -> void:
 	var out := cp.global_position - oak.global_position
 	out.y = 0.0
 	player.ai_move = out.normalized()
-	await get_tree().create_timer(4.0).timeout
-	var ok_cp := player.falls == 1 and player.global_position.distance_to(cp.global_position) < 4.0
-	print("FALLTEST checkpoint: falls=%d dist=%.1f -> %s" % [player.falls, player.global_position.distance_to(cp.global_position), "PASS" if ok_cp else "FAIL"])
-	# Now walk into the sea from the dock: she should pop back onto dry land.
+	await get_tree().create_timer(1.0).timeout
+	player.ai_move = Vector3.ZERO
+	await get_tree().create_timer(3.0).timeout
+	var below := cp.global_position.y - player.global_position.y
+	var ok_free := player.falls == 0 and below > 5.0 and player.is_on_floor() and player.can_return_to_lantern()
+	print("FALLTEST no forced respawn: falls=%d below=%.1f offer=%s -> %s" % [player.falls, below, player.can_return_to_lantern(), "PASS" if ok_free else "FAIL"])
+	player.ai_action = true
+	await get_tree().create_timer(1.0).timeout
+	var ok_cp := player.global_position.distance_to(cp.global_position) < 4.0
+	print("FALLTEST back to lantern on request: dist=%.1f -> %s" % [player.global_position.distance_to(cp.global_position), "PASS" if ok_cp else "FAIL"])
+	# Now walk into the sea from the dock: a sea friend should pick her up.
 	player.clear_checkpoint()
 	player.place_at(dock.global_transform * Vector3(0, 1.0, -dock.length + 0.6))
 	player.ai_move = (dock.global_transform.basis * Vector3(0, 0, -1)).normalized()
-	await get_tree().create_timer(4.0).timeout
-	var ok_sea := player.falls == 2 and player.global_position.y > 0.5
-	print("FALLTEST sea: falls=%d y=%.1f -> %s" % [player.falls, player.global_position.y, "PASS" if ok_sea else "FAIL"])
-	get_tree().quit(0 if ok_cp and ok_sea else 1)
+	var rode := false
+	for i in 240:
+		await get_tree().physics_frame
+		if player.activity is Dolphin:
+			rode = true
+			break
+	var kind: String = player.activity.kind if rode else "-"
+	print("FALLTEST sea friend: rode=%s kind=%s -> %s" % [rode, kind, "PASS" if rode else "FAIL"])
+	get_tree().quit(0 if ok_free and ok_cp and rode else 1)
 
 
 func _fixed_camera(preset: String) -> void:
@@ -606,9 +630,9 @@ func _activity_test() -> void:
 	get_tree().quit(0 if all_ok else 1)
 
 
-## Ride a dolphin from the end of the hub's dock to an island's beach.
+## Ride a sea friend from the end of the hub's dock to an island's beach
+## (on a fresh save: no unlock needed).
 func _travel_test(id: String) -> void:
-	Game.set_flag("dock_open")
 	var d := streamer.find(id)
 	if d == null:
 		print("TRAVEL %s FAIL (no such island)" % id)
@@ -635,6 +659,43 @@ func _travel_test(id: String) -> void:
 	player.ai_move = Vector3.ZERO
 	print("TRAVEL %s %s in %.1fs (rode=%s, falls=%d)" % [id, "PASS" if ok else "FAIL", t, rode, player.falls])
 	get_tree().quit(0 if ok else 1)
+
+
+## The hanger button: the wardrobe opens anywhere, and closes again.
+func _wardrobe_test() -> void:
+	Game.unlock_item("crown_golden", false, false)
+	await _wait(0.8)
+	var opened := player.open_wardrobe()
+	await _wait(0.6)
+	var w := player.activity as WardrobeSpot
+	var ok_open := opened and w != null and w.portable and follow.showcase
+	print("WARDROBE open in the meadow: opened=%s portable=%s showcase=%s -> %s" % [opened, w != null and w.portable, follow.showcase, "PASS" if ok_open else "FAIL"])
+	Game.equip("crown_golden")
+	await _wait(0.3)
+	var worn := str(Game.equipped.get("hat", "")) == "crown_golden"
+	player.end_activity()
+	await _wait(0.4)
+	var ok_close := player.activity == null and not follow.showcase and not is_instance_valid(w)
+	print("WARDROBE change + close: worn=%s closed=%s -> %s" % [worn, ok_close, "PASS" if worn and ok_close else "FAIL"])
+	# Not in mid-air or while riding.
+	player.place_at(player.global_position + Vector3.UP * 6.0)
+	for i in 4:
+		await get_tree().physics_frame
+	var ok_air := not player.open_wardrobe()
+	print("WARDROBE refused in the air -> %s" % ("PASS" if ok_air else "FAIL"))
+	var all_ok := ok_open and worn and ok_close and ok_air
+	print("WARDROBETEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Start out at sea on a chosen sea friend (for screenshots).
+func _start_ride(kind: String) -> void:
+	var i := Dolphin.KINDS.find(kind)
+	Dolphin._next_kind = maxi(i, 0)
+	var end := dock.global_transform * Vector3(0, 0, -dock.length - 6.0)
+	player.place_at(Vector3(end.x, -1.2, end.z))
+	await get_tree().physics_frame
+	Dolphin.summon(player)
 
 
 ## Fire the hub cannon to Beach Bay, then Beach Bay's cannon back home.

@@ -2,8 +2,12 @@ class_name FollowCamera
 extends Node3D
 ## Third-person camera for a touch screen.
 ##
-## - Drag on the right side of the screen to orbit, pinch (or scroll) to zoom.
-## - When she runs, it drifts round behind her after a short pause.
+## - Drag on the right side of the screen (or hold the right mouse button, or
+##   Q/E) to orbit, pinch (or scroll) to zoom. Double-tap the right side (or R)
+##   to swing straight back behind her.
+## - When she runs away from the camera it drifts round behind her after a
+##   short pause. Running sideways or toward it never turns it, so "left"
+##   stays left instead of sending her round in circles.
 ## - Near a Landmark it swings to look from the outside in, so a trunk or tower
 ##   never hides the kitten while she climbs round it.
 ## - It ignores the small hops of a jump and only follows big height changes.
@@ -23,6 +27,14 @@ var camera: Camera3D
 var indoor := 0
 ## Extra distance while riding (the dolphin pulls the camera back).
 var ride_distance := 0.0
+## The wardrobe (outdoors): swing round to her front, close up, with her a
+## little right of centre so the wardrobe panel on the left doesn't cover her.
+var showcase := false:
+	set(v):
+		showcase = v
+		_showcase_free = false
+var _showcase_free := false
+var _recenter_t := 0.0
 
 var _arm: SpringArm3D
 var _focus := Vector3.ZERO
@@ -63,6 +75,13 @@ func snap_to_target() -> void:
 	_apply()
 
 
+## Swing straight back behind her (double-tap the right side, or R).
+func recenter() -> void:
+	_recenter_t = 0.45
+	_vista_timer = 0.0
+	_manual_timer = 0.0
+
+
 ## Swing round to look out over the sea for a few seconds (after a treasure chest).
 func vista(look_yaw: float, seconds := 4.0) -> void:
 	_vista_yaw = look_yaw
@@ -88,8 +107,18 @@ func _process(delta: float) -> void:
 
 	_manual_timer = maxf(0.0, _manual_timer - delta)
 	_vista_timer = maxf(0.0, _vista_timer - delta)
+	_recenter_t = maxf(0.0, _recenter_t - delta)
 	var hv := Vector3(target.velocity.x, 0.0, target.velocity.z)
-	if _vista_timer > 0.0:
+	camera.h_offset = lerpf(camera.h_offset, -0.75 if showcase else 0.0, 1.0 - exp(-delta * 4.0))
+	if showcase:
+		if not _showcase_free and target.kitten:
+			# Look at her face (the camera sits on her facing side).
+			yaw = lerp_angle(yaw, target.kitten.rotation.y + 0.35, 1.0 - exp(-delta * 3.0))
+			pitch = lerpf(pitch, -0.16, 1.0 - exp(-delta * 3.0))
+	elif _recenter_t > 0.0 and target.kitten:
+		yaw = lerp_angle(yaw, target.kitten.rotation.y + PI, 1.0 - exp(-delta * 8.0))
+		pitch = lerpf(pitch, -0.3, 1.0 - exp(-delta * 6.0))
+	elif _vista_timer > 0.0:
 		yaw = lerp_angle(yaw, _vista_yaw, 1.0 - exp(-delta * 1.5))
 		pitch = lerpf(pitch, -0.2, 1.0 - exp(-delta * 1.5))
 		_arm.spring_length = lerpf(_arm.spring_length, distance + 2.5, 1.0 - exp(-delta * 1.5))
@@ -102,9 +131,13 @@ func _process(delta: float) -> void:
 			yaw = lerp_angle(yaw, hint, 1.0 - exp(-delta * 2.2))
 			pitch = lerpf(pitch, -0.32, 1.0 - exp(-delta * 1.5))
 		elif hv.length() > 1.0:
+			# Only follow when she's heading away from the camera.
+			var cam_fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+			var away := clampf((hv.normalized().dot(cam_fwd) - 0.3) / 0.7, 0.0, 1.0)
 			var behind := atan2(-hv.x, -hv.z)
-			var rate := 0.9 * clampf(hv.length() / 6.5, 0.0, 1.0)
-			yaw = lerp_angle(yaw, behind, 1.0 - exp(-delta * rate))
+			var rate := 0.9 * clampf(hv.length() / 6.5, 0.0, 1.0) * away
+			if rate > 0.0:
+				yaw = lerp_angle(yaw, behind, 1.0 - exp(-delta * rate))
 	global_position = _focus
 	_apply()
 
@@ -113,6 +146,8 @@ func _apply() -> void:
 	rotation = Vector3(pitch, yaw, 0.0)
 	if _vista_timer <= 0.0:
 		var want := minf(distance, 3.4) if indoor > 0 else distance + ride_distance
+		if showcase:
+			want = 3.8
 		var dt := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
 		# Frame-rate independent (same feel at 60 and 120 Hz).
 		_arm.spring_length = lerpf(_arm.spring_length, want, 1.0 - exp(-dt * 9.75))
@@ -150,6 +185,10 @@ func _handle_input(delta: float) -> void:
 	if controls:
 		look = controls.consume_look()
 		zoom = controls.consume_zoom()
+		if controls.consume_recenter():
+			recenter()
+	if Input.is_action_just_pressed("cam_reset"):
+		recenter()
 	var keys := Input.get_axis("cam_left", "cam_right")
 	if absf(keys) > 0.1:
 		look.x += keys * 900.0 * delta
@@ -157,5 +196,7 @@ func _handle_input(delta: float) -> void:
 		yaw -= look.x * 0.0055
 		pitch = clampf(pitch - look.y * 0.004, -1.15, 0.3)
 		_manual_timer = 2.0
+		_recenter_t = 0.0
+		_showcase_free = showcase
 	if zoom != 1.0:
 		distance = clampf(distance * zoom, min_distance, max_distance)

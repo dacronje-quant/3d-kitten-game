@@ -75,8 +75,8 @@ They wear outfits and turn to look when she comes close. They meow back when she
 - **The giant oak**, the hub's landmark. Its climb spirals up to a treehouse
   deck under the canopy, where the **treasure chest** waits.
   - Opening the chest gives a Golden Yarn Ball and swings the camera out to sea
-    toward Beach Bay. A dolphin fin then circles the end of the dock, a promise
-    of the next milestone.
+    toward Beach Bay. A dolphin fin circles the end of the dock from the start:
+    the sea is open from the very first minute.
 - **5 Golden Yarn Balls**, matching the design plan's 5 per island:
   1. In the treasure chest.
   2. On one balloon side branch off the oak climb.
@@ -113,18 +113,43 @@ so she stands about 1 m tall and the physics works in sensible units.
   regenerate re-spaces the levels to match.
 - **Kid-friendly assists.**
   - Gentle ledge assist pops her onto a ledge she only just missed.
-  - A soft drop shadow always sits under her.
+  - A soft drop shadow always sits under her, with a little arrow in front of
+    her nose showing which way she faces.
   - Bounce mushrooms launch her 4.6 m.
   - Moving leaves carry her.
-- **No game over.**
-  - After she touches a lantern, a long fall sparkles her back to it.
-  - Walking into deep water pops her back onto the last dry ground.
-  - Opening the chest clears the lantern, so she can jump all the way down.
+- **No game over, and nothing forced.**
+  - Lanterns never pull her back on their own: she can jump off a climb any
+    time to go and do something else. After a big drop below a lit lantern
+    the action button shows a lantern for 10 s; tap it to sparkle back up.
+    Walking a few metres away, or starting another activity, cancels it and
+    gives the button back to Pounce Dash.
+  - Walking into deep water anywhere brings a sea friend to ride (below).
 - **Follow camera.**
-  - Runs behind her after a short pause.
+  - Drifts behind her after a short pause, but only while she runs away from
+    it, so running sideways or toward the camera never sends her in circles.
+  - Double-tap the right side of the screen (R on a keyboard) to swing it
+    straight back behind her.
   - Ignores the small hops of a jump.
   - Near a landmark it swings to look from the outside in, so the trunk never
     hides her.
+- **Controls.**
+
+  | | Tablet | Keyboard / mouse |
+  |---|---|---|
+  | Walk | left thumbstick | W A S D or arrows |
+  | Jump | paw button | Space |
+  | Turn the camera | drag the right side | hold the right mouse button, or Q / E |
+  | Camera behind her | double-tap the right side | R |
+  | Zoom | pinch | mouse wheel |
+  | Do it (swing, ride, open, dash, lantern) | action button | F or Enter |
+  | Meow | cat-face button | M |
+  | Wardrobe, any time | hanger button (top right) | Tab or B |
+  | Help card | | H (shown at start on computers) |
+
+- **Wardrobe anywhere.** The hanger button opens the wardrobe where she
+  stands (not in the air or on a ride). Out of doors the camera swings round
+  to her face; jump, the X or the hanger again closes it. The cottage
+  wardrobe still works too.
 
 ![Climbing](images/climb_gameplay.png)
 
@@ -175,9 +200,9 @@ All eight islands are built; see **[ISLANDS_PLAN.md](ISLANDS_PLAN.md)** for the
 full design. Each island is its own scene in `world/islands/`, streamed in by
 `IslandStreamer` as she gets close.
 
-- **Getting there:** ride the dolphin (walk into deep water once the hub chest is open), or fire a cannon at an island she has already visited.
+- **Getting there:** walk into deep water anywhere, any time, and a sea friend pops up to ride: a dolphin, a sea turtle or a big whale, taking turns. Or fire a cannon at an island she has already visited.
 - **The Wizard's Tower is an obby:** five themed floors, each a random mix of ten platform types including spinners, crumbling slabs, blinking pads, lifts, pendulums and orbiting planets. It re-rolls on every visit and ends with a pick-one-of-three treasure chest.
-- **Outfits:** 147 items to win (hats, glasses, pirate patches, scarves, wings, capes, special coats). They come from chests, the tower pick and the capsule machine, and she wears them at the cottage wardrobe. Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
+- **Outfits:** 147 items to win (hats, glasses, pirate patches, scarves, wings, capes, special coats). They come from chests, the tower pick and the capsule machine, and she wears them from the hanger button anywhere (or the cottage wardrobe). Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
 - **Abilities:** three island chests teach a move, shown as a picture badge on the HUD:
   - Fairy Ballet Isle: **Fairy Flutter**, one extra hop in the air.
   - Candy Clouds: **Pounce Dash**, Action with nothing nearby, once per jump.
@@ -260,8 +285,14 @@ godot --headless --path . --fixed-fps 60 -- --fresh --bot --quit
 # The bot fetches the other four Golden Yarn Balls (roof, sea rock, both oak side branches)
 godot --headless --path . --fixed-fps 60 -- --fresh --extrastest
 
-# Fall off a high platform and walk into the sea: both must respawn safely
+# Jump off a high platform (no forced respawn; the lantern button takes her
+# back up) and walk off the dock (a sea friend must pick her up)
 godot --headless --path . --fixed-fps 60 -- --fresh --falltest
+
+# Open and close the wardrobe out in the meadow
+godot --headless --path . --fixed-fps 60 -- --fresh --wardrobetest
+
+# Screenshot a sea friend: --ride=dolphin|turtle|whale
 
 # Every playground activity, the cottage, the capsule machine and the wardrobe
 godot --headless --path . --fixed-fps 60 -- --fresh --activitytest
@@ -272,7 +303,8 @@ godot --headless --path . --fixed-fps 60 -- --fresh --island=beach_bay --bot --q
 # The Wizard's Tower with a chosen random layout
 godot --headless --path . --fixed-fps 60 -- --fresh --island=wizards_tower --tower-seed=7 --bot --quit
 
-# Ride a dolphin from the hub dock to an island; fire the cannons there and back
+# Ride a sea friend from the hub dock to an island (fresh save, no unlock);
+# fire the cannons there and back
 godot --headless --path . --fixed-fps 60 -- --fresh --travel=beach_bay
 godot --headless --path . --fixed-fps 60 -- --fresh --cannontest
 
@@ -286,7 +318,7 @@ godot --headless --path . res://tools/bake_world.tscn -- res://world/islands/bea
 Current results:
 
 - The oak climb finishes in 25 s with 0 falls.
-- All 4 extra yarns, both fall tests and all 15 activity checks pass.
+- All 4 extra yarns, the three fall tests, the wardrobe test and all 15 activity checks pass.
 - Every island's main climb and all 16 mini climbs are beaten by the bot.
 - The dolphin reaches Beach Bay in about 20 s, and the cannons fly there and back.
 - All three abilities pass, and random Wizard's Tower layouts are beaten (8 seeds per run).

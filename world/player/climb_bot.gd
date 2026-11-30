@@ -101,8 +101,12 @@ func _physics_process(delta: float) -> void:
 			index = k + 1
 			_best_index = maxi(_best_index, index)
 		elif k < 0 and not (floor_col is ClimbPlatform) and route.size() > 0 and p.y < _landing_point(route[0]).y - 0.2:
-			# Back on the ground (or after a fall): start again from the first waypoint.
+			# Back on the ground after a fall: take the lantern back up if it's
+			# offered (like a kid tapping the lantern button), else start again
+			# from the first waypoint.
 			index = 0
+			if player.can_return_to_lantern():
+				player.ai_action = true
 	if index >= route.size():
 		player.ai_move = Vector3.ZERO
 		player.ai_jump = false

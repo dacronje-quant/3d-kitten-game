@@ -7,8 +7,9 @@ extends CharacterBody3D
 ##   coyote time, jump buffering, short hops on release, heavier falls.
 ## - Gentle ledge assist pops her up onto ledges she only just misses.
 ## - Bouncy mushrooms launch her; moving leaves carry her.
-## - No game over: falling far below a lit lantern, or into deep water, sparkles
-##   her straight back.
+## - No game over: deep water brings a sea friend to ride (or sparkles her back
+##   to shore), and after a big drop below a lit lantern the action button
+##   offers a trip back up (never forced).
 
 signal respawned
 signal meowed
@@ -39,6 +40,14 @@ var water_rescue: Callable
 var checkpoint: Checkpoint
 var last_safe := Transform3D.IDENTITY
 var falls := 0
+## Seconds left on the "back to the lantern?" offer after a big drop below a
+## lit lantern. She is never sent back on her own: the action button shows
+## a lantern and she can tap it, or just walk away (a few metres from where
+## she landed, or starting something else, gives the button back to Dash).
+var return_offer := 0.0
+const RETURN_OFFER_TIME := 10.0
+const RETURN_OFFER_WALK := 5.0
+var _offer_from := Vector3.ZERO
 
 var _coyote := 0.0
 # Island abilities (unlocked by island chests; see Island.reward_flag).
@@ -105,8 +114,9 @@ func _ready() -> void:
 	add_child(kitten)
 	kitten.rebuilt.connect(_dress)
 	Game.outfit_changed.connect(_on_outfit_changed)
-	_apply_coat()
-	_dress()
+	set_meta("coat", str(Game.equipped.get("coat", "")))
+	if not _apply_coat():
+		_dress()
 	_yaw = rotation.y
 	rotation = Vector3.ZERO
 	kitten.rotation.y = _yaw
@@ -119,6 +129,9 @@ func _ready() -> void:
 
 ## Adds the keyboard and gamepad actions if the project doesn't define them.
 static func setup_input_actions() -> void:
+	# Keys are plain ints; gamepad sticks are [axis, dir]; gamepad buttons are
+	# {"pad": button} (Space, M and F are small ints too, so they can't be
+	# told apart from button numbers by value).
 	var defs := {
 		"move_left": [KEY_A, KEY_LEFT, [JOY_AXIS_LEFT_X, -1.0]],
 		"move_right": [KEY_D, KEY_RIGHT, [JOY_AXIS_LEFT_X, 1.0]],
@@ -126,9 +139,12 @@ static func setup_input_actions() -> void:
 		"move_back": [KEY_S, KEY_DOWN, [JOY_AXIS_LEFT_Y, 1.0]],
 		"cam_left": [KEY_Q, [JOY_AXIS_RIGHT_X, -1.0]],
 		"cam_right": [KEY_E, [JOY_AXIS_RIGHT_X, 1.0]],
-		"jump": [KEY_SPACE, JOY_BUTTON_A],
-		"meow": [KEY_M, JOY_BUTTON_Y],
-		"interact": [KEY_F, KEY_ENTER, JOY_BUTTON_X],
+		"cam_reset": [KEY_R, {"pad": JOY_BUTTON_RIGHT_STICK}],
+		"jump": [KEY_SPACE, {"pad": JOY_BUTTON_A}],
+		"meow": [KEY_M, {"pad": JOY_BUTTON_Y}],
+		"interact": [KEY_F, KEY_ENTER, {"pad": JOY_BUTTON_X}],
+		"wardrobe": [KEY_TAB, KEY_B, {"pad": JOY_BUTTON_BACK}],
+		"help": [KEY_H, KEY_F1],
 		"walk": [KEY_SHIFT],
 	}
 	for action in defs:
@@ -142,9 +158,9 @@ static func setup_input_actions() -> void:
 				j.axis = d[0]
 				j.axis_value = d[1]
 				ev = j
-			elif action in ["jump", "meow", "interact"] and d < 100:
+			elif d is Dictionary:
 				var b := InputEventJoypadButton.new()
-				b.button_index = d
+				b.button_index = d.pad
 				ev = b
 			else:
 				var k := InputEventKey.new()
@@ -183,6 +199,11 @@ func _physics_process(delta: float) -> void:
 	_jump_held = held
 	var action := _action_input()
 	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
+	if _wardrobe_input():
+		if activity is WardrobeSpot:
+			end_activity()
+		else:
+			open_wardrobe()
 	if activity:
 		_drive_activity(delta, pressed, action)
 		return
@@ -190,6 +211,9 @@ func _physics_process(delta: float) -> void:
 		var it := best_interactable()
 		if it and start_activity(it):
 			_drive_activity(0.0, false, false)
+			return
+		if it == null and can_return_to_lantern():
+			return_to_lantern()
 			return
 		if it == null and can_dash():
 			_start_dash()
@@ -321,6 +345,12 @@ func _set_gliding(on: bool) -> void:
 
 func _on_landed() -> void:
 	_cancel_flip()
+	# A big drop from up by a lit lantern: offer (never force) a trip back up.
+	if checkpoint and is_instance_valid(checkpoint):
+		var cp_y := checkpoint.global_position.y
+		if _air_peak_y > cp_y - 1.5 and global_position.y < cp_y - 6.0:
+			return_offer = RETURN_OFFER_TIME
+			_offer_from = global_position
 	var plat := floor_collider()
 	if plat and plat.has_method("is_bouncy") and plat.is_bouncy():
 		var h: float = plat.bounce_for(self) if plat.has_method("bounce_for") else plat.bounce()
@@ -384,9 +414,28 @@ func set_checkpoint(cp: Checkpoint) -> void:
 
 func clear_checkpoint() -> void:
 	checkpoint = null
+	return_offer = 0.0
+
+
+## True while the "back to the lantern" button is on offer.
+func can_return_to_lantern() -> bool:
+	return return_offer > 0.0 and activity == null and checkpoint != null and is_instance_valid(checkpoint)
+
+
+## Sparkle back up to the last lantern she lit (only when she asks).
+func return_to_lantern() -> void:
+	if not can_return_to_lantern():
+		return
+	return_offer = 0.0
+	falls -= 1  # Her choice, not a fall (respawn() counts one back).
+	respawn(checkpoint.respawn_transform())
+	Sfx.play("chime", global_position, 1.3, -4.0)
 
 
 func _safety(delta: float) -> void:
+	return_offer = maxf(0.0, return_offer - delta)
+	if return_offer > 0.0 and Vector2(global_position.x - _offer_from.x, global_position.z - _offer_from.z).length() > RETURN_OFFER_WALK:
+		return_offer = 0.0  # She walked off to do something else.
 	if is_on_floor():
 		_safe_timer -= delta
 		var col := floor_collider()
@@ -408,10 +457,9 @@ func _safety(delta: float) -> void:
 		return
 	if checkpoint and not is_instance_valid(checkpoint):
 		checkpoint = null
-	if checkpoint and not is_on_floor() and velocity.y < 0.0:
-		var cp_y := checkpoint.global_position.y
-		if global_position.y < cp_y - 6.0 and _air_peak_y > cp_y - 1.5:
-			respawn(checkpoint.respawn_transform())
+		return_offer = 0.0
+	# (No automatic trip back to the lantern: jumping off a climb to go and do
+	# something else is allowed. See return_offer.)
 
 
 func respawn(xf: Transform3D) -> void:
@@ -455,7 +503,8 @@ func set_breed(path: String) -> void:
 
 
 ## Her breed, with a special coat (galaxy, rainbow...) if she's wearing one.
-func _apply_coat() -> void:
+## Returns true if `kitten.breed` changed (which already triggers `rebuilt` -> `_dress()`).
+func _apply_coat() -> bool:
 	var coat := OutfitCatalog.get_item(str(Game.equipped.get("coat", "")))
 	var b := breed
 	if not coat.is_empty():
@@ -463,14 +512,18 @@ func _apply_coat() -> void:
 		b.skin = coat.skin
 	if kitten.breed != b:
 		kitten.breed = b
+		return true
+	return false
 
 
 func _on_outfit_changed() -> void:
 	var coat_id := str(Game.equipped.get("coat", ""))
+	var rebuilt := false
 	if coat_id != str(get_meta("coat", "")):
 		set_meta("coat", coat_id)
-		_apply_coat()
-	_dress()
+		rebuilt = _apply_coat()
+	if not rebuilt:
+		_dress()
 
 
 func _dress() -> void:
@@ -529,7 +582,7 @@ func _animate(delta: float, wish: Vector3) -> void:
 func _build_shadow() -> void:
 	_shadow = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(1.3, 1.3)
+	pm.size = Vector2(2.4, 2.4)
 	_shadow.mesh = pm
 	var sm := ShaderMaterial.new()
 	var sh := Shader.new()
@@ -537,10 +590,20 @@ func _build_shadow() -> void:
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 uniform float strength = 0.45;
+uniform float arrow = 1.0;
 void fragment() {
-	float d = length(UV - 0.5) * 2.0;
-	ALBEDO = vec3(0.05, 0.04, 0.08);
-	ALPHA = (1.0 - smoothstep(0.35, 1.0, d)) * strength;
+	// The quad is 2.4 m across; the shadow itself is the middle 1.3 m.
+	vec2 p = (UV - 0.5) * 2.0;
+	float d = length(p) * (2.4 / 1.3);
+	float shade = (1.0 - smoothstep(0.35, 1.0, d)) * strength;
+	// A soft chevron just in front of her nose (local -Z = the way she faces),
+	// so which way is "forward" is always easy to see.
+	vec2 q = vec2(abs(p.x), -p.y - 0.8);
+	float chev = 1.0 - smoothstep(0.022, 0.045, abs(q.y + q.x * 0.85));
+	chev *= step(q.x, 0.2) * step(-0.2, q.y) * step(q.y, 0.04);
+	chev *= arrow;
+	ALBEDO = mix(vec3(0.05, 0.04, 0.08), vec3(1.0, 0.95, 0.97), chev);
+	ALPHA = max(shade, chev * 0.75);
 }
 """
 	sm.shader = sh
@@ -561,10 +624,17 @@ func _update_shadow() -> void:
 	var n: Vector3 = hit.normal
 	var h := global_position.y - (hit.position as Vector3).y
 	var k := clampf(1.0 - h / 14.0, 0.35, 1.0)
-	var b := Basis(n.cross(Vector3.FORWARD).normalized(), n, Vector3.ZERO)
-	b.z = b.x.cross(n)
+	# Local -Z points the way she faces (the shader draws its arrow there).
+	var f := facing()
+	var fz := (f - n * f.dot(n))
+	fz = fz.normalized() if fz.length() > 0.01 else Vector3.FORWARD
+	var bz := -fz
+	var b := Basis(n.cross(bz).normalized(), n, bz)
 	_shadow.global_transform = Transform3D(b.orthonormalized().scaled(Vector3.ONE * lerpf(0.6, 1.0, k)), hit.position + n * 0.03)
-	(_shadow.material_override as ShaderMaterial).set_shader_parameter("strength", 0.5 * k)
+	var sm := _shadow.material_override as ShaderMaterial
+	sm.set_shader_parameter("strength", 0.5 * k)
+	# The arrow only while she's on her own feet (not riding or sitting).
+	sm.set_shader_parameter("arrow", 1.0 if activity == null else 0.0)
 
 
 func _build_sparkle() -> void:
@@ -595,6 +665,31 @@ func _build_sparkle() -> void:
 # ---------------------------------------------------------------------------
 # Activities (swings, slides, beds...) and the action button
 # ---------------------------------------------------------------------------
+
+func _wardrobe_input() -> bool:
+	if ai_active:
+		return false
+	var pressed := Input.is_action_just_pressed("wardrobe")
+	if controls and controls.consume_wardrobe():
+		pressed = true
+	return pressed
+
+
+## Opens the wardrobe right where she stands (the hanger button / Tab), so
+## she can change her look any time, not only at the cottage.
+func open_wardrobe() -> bool:
+	if activity or not is_on_floor():
+		return false
+	var w := WardrobeSpot.new()
+	w.name = "PocketWardrobe"
+	w.portable = true
+	get_tree().current_scene.add_child(w)
+	w.global_position = global_position
+	if not start_activity(w, true):
+		w.queue_free()
+		return false
+	return true
+
 
 func _action_input() -> bool:
 	if ai_active:
@@ -631,6 +726,7 @@ func start_activity(a: Interactable, force := false) -> bool:
 		return false
 	activity = a
 	a.rider = self
+	return_offer = 0.0
 	velocity = Vector3.ZERO
 	_cancel_flip()
 	a.begin(self)
@@ -813,7 +909,12 @@ void fragment() {
 func _update_prompt() -> void:
 	var it := best_interactable()
 	if controls:
-		controls.action_icon = it.icon if it else (Interactable.Icon.DASH if can_dash() else -1)
+		if it:
+			controls.action_icon = it.icon
+		elif can_return_to_lantern():
+			controls.action_icon = Interactable.Icon.LANTERN
+		else:
+			controls.action_icon = Interactable.Icon.DASH if can_dash() else -1
 	if it == null:
 		_prompt.visible = false
 		return

@@ -21,6 +21,7 @@ extends Node3D
 @export var void_depth := 14.0
 
 var _on := false
+var _owns_void := false
 
 ## Each island's chest gives its signature item the first time (then random
 ## ones), so climbing a themed landmark pays off with that island's flex.
@@ -106,7 +107,20 @@ func _physics_process(_delta: float) -> void:
 		# Keep catching falls a little way past the rim too (jumping off the
 		# edge), but never during a ride (cannon arcs pass below it).
 		var near := d < radius * 2.0 and p.global_position.y > gy - void_depth - 20.0
-		p.void_level = gy - void_depth if (on or near) and p.activity == null else -INF
+		if (on or near) and p.activity == null:
+			p.void_level = gy - void_depth
+			_owns_void = true
+		elif _owns_void:
+			p.void_level = -INF
+			_owns_void = false
+
+
+func _exit_tree() -> void:
+	if _owns_void and not Engine.is_editor_hint() and is_inside_tree():
+		var p := get_tree().get_first_node_in_group("player") as KittenPlayer
+		if p:
+			p.void_level = -INF
+		_owns_void = false
 
 
 func _on_chest_opened() -> void:
