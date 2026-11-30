@@ -24,7 +24,8 @@ extends Node3D
 ##   --towertest             (with --island=wizards_tower) zap hazards, conjuring, re-roll
 ##                           and the portal home (PASS/FAIL; --tower-seed=11111 has every obstacle)
 ##   --wardrobetest          open and close the wardrobe out in the meadow (PASS/FAIL)
-##   --creator               open the start-of-game Cat Creator (with --welcome: returning view)
+##   --creator               open the start-of-game Cat Creator (with --welcome: returning view,
+##                           --creator-tab=0..3 to show Breeds / Colors / Shape / Style)
 ##   --creatortest           open the Cat Creator, customise a kitten, save and play (PASS/FAIL)
 ##   --wave1test             verify XP, emotes, rescues, morph pads, 6 rides, size treats (PASS/FAIL)
 ##   --place=x,y,z           start her at that world position (screenshots, debugging)
@@ -205,6 +206,12 @@ func _apply_args() -> void:
 		if args.has("welcome"):
 			Game.set_flag("created_cat", true)
 		player.open_cat_creator.call_deferred(true)
+		if args.has("creator-tab"):
+			# Screenshots of each tab: --creator-tab=0..3
+			await get_tree().create_timer(0.3).timeout
+			var spot := get_node_or_null("CatCreator") as CatCreatorSpot
+			if spot and spot.ui:
+				spot.ui._select_tab(int(args.get("creator-tab")))
 	elif not _should_skip_startup_creator():
 		player.open_cat_creator.call_deferred(true)
 	if args.has("bot"):

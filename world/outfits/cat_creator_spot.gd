@@ -6,6 +6,8 @@ extends Interactable
 
 var startup := true
 var ui: CatCreatorUI
+## The glowing ring and sparkles under her kitten while the creator is open.
+var _stage: CreatorStage
 
 var _layer: CanvasLayer
 var _hud: Control
@@ -61,6 +63,11 @@ func begin(p: KittenPlayer) -> void:
 	ui.startup = startup
 	ui.welcome_mode = welcome
 	_layer.add_child(ui)
+	_stage = CreatorStage.new()
+	_stage.name = "CreatorStage"
+	get_tree().current_scene.add_child(_stage)
+	_stage.global_position = p.global_position
+	ui.on_big_change = _stage.poof
 	ui.play_pressed.connect(func() -> void:
 		if rider:
 			rider.end_activity())
@@ -91,8 +98,11 @@ func finish(p: KittenPlayer) -> void:
 		p.controls.set_process_input(true)
 	if _hud:
 		_hud.visible = _prev_hud_vis
+	if _stage and is_instance_valid(_stage):
+		_stage.vanish()
+		_stage = null
 	if _layer:
-		_layer.queue_free()
+		UiTheme.dismiss(_layer, ui, 0.22)
 		_layer = null
 		ui = null
 	queue_free()
@@ -102,6 +112,9 @@ func _exit_tree() -> void:
 	if _layer and is_instance_valid(_layer):
 		_layer.queue_free()
 		_layer = null
+	if _stage and is_instance_valid(_stage):
+		_stage.queue_free()
+		_stage = null
 
 
 func on_jump(_p: KittenPlayer) -> void:
