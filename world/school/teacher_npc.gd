@@ -147,6 +147,20 @@ func drive(p: KittenPlayer, _delta: float) -> void:
 	p.kitten.anim = Kitten.Anim.SIT
 
 
+func on_jump(_p: KittenPlayer) -> void:
+	pass
+
+
+func on_action(p: KittenPlayer) -> void:
+	Sfx.play("click")
+	p.end_activity()
+
+
+func on_cancel(p: KittenPlayer) -> void:
+	Sfx.play("click")
+	p.end_activity()
+
+
 func finish(p: KittenPlayer) -> void:
 	if p.controls:
 		p.controls.block_rect = Rect2()

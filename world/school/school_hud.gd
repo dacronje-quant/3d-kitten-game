@@ -17,6 +17,13 @@ const COPY_MOVES := [
 	{"id": "dance", "label": "Dance", "color": Color(1.0, 0.78, 0.24)},
 	{"id": "roll", "label": "Roll", "color": Color(0.68, 0.50, 0.98)},
 ]
+const COPY_PAD_GLYPHS := ["X", "Y", "B", "A"]
+const COPY_PAD_COLORS := [
+	Color(0.24, 0.56, 0.96),
+	Color(0.96, 0.74, 0.16),
+	Color(0.94, 0.30, 0.34),
+	Color(0.26, 0.78, 0.44),
+]
 
 const DASH_COLORS := [
 	{"id": "red", "label": "Red Apple", "color": Color(0.95, 0.34, 0.40)},
@@ -57,12 +64,19 @@ func _ready() -> void:
 	_build_leave_button()
 	_fit()
 	get_viewport().size_changed.connect(_fit)
+	Game.input_mode_changed.connect(_on_input_mode_changed)
 
 
 func _exit_tree() -> void:
 	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_fit):
 		get_viewport().size_changed.disconnect(_fit)
+	if is_instance_valid(Game) and Game.input_mode_changed.is_connected(_on_input_mode_changed):
+		Game.input_mode_changed.disconnect(_on_input_mode_changed)
 	_clear_touch_blocks()
+
+
+func _on_input_mode_changed(_is_gamepad: bool) -> void:
+	queue_redraw()
 
 
 func _build_leave_button() -> void:
@@ -284,9 +298,29 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if _victory_root != null and is_instance_valid(_victory_root):
+		if event is InputEventJoypadButton and event.pressed:
+			if event.button_index == JOY_BUTTON_A:
+				Sfx.play("click")
+				play_again_requested.emit()
+				get_viewport().set_input_as_handled()
+			elif event.button_index == JOY_BUTTON_B:
+				Sfx.play("click")
+				leave_requested.emit()
+				get_viewport().set_input_as_handled()
 		return
 	if game_id != "copy_teacher":
 		return
+	if event is InputEventJoypadButton and event.pressed:
+		var pidx := -1
+		match event.button_index:
+			JOY_BUTTON_X: pidx = 0
+			JOY_BUTTON_Y: pidx = 1
+			JOY_BUTTON_B: pidx = 2
+			JOY_BUTTON_A: pidx = 3
+		if pidx >= 0:
+			copy_move_picked.emit(COPY_MOVES[pidx].id)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var idx := -1
 		match event.physical_keycode:
@@ -405,6 +439,11 @@ func _draw_copy_buttons(fb: Font) -> void:
 		UiTheme.draw_gloss_circle(self, c, COPY_BTN_R * sc, col, Color.WHITE, false, halo)
 		_draw_move_icon(m.id, c + Vector2(0, -4), 0.72 * sc, Color.WHITE)
 		draw_string(fb, c + Vector2(-46, 39), m.label, HORIZONTAL_ALIGNMENT_CENTER, 92, 15, Color.WHITE)
+		if Game.gamepad_mode:
+			var bc := c + Vector2(36.0, -36.0)
+			draw_circle(bc, 16.0, COPY_PAD_COLORS[i])
+			draw_arc(bc, 16.0, 0.0, TAU, 20, Color.WHITE, 2.2, true)
+			draw_string(fb, bc + Vector2(-14, 6), COPY_PAD_GLYPHS[i], HORIZONTAL_ALIGNMENT_CENTER, 28, 17, Color.WHITE)
 
 
 func _draw_color_dash_banner(r: Rect2, fb: Font) -> void:

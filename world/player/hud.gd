@@ -31,6 +31,8 @@ const BANNER_DUR := 3.0
 
 var _help_t := 0.0
 var _help_on := false
+var _pad_prompt_badge := ""
+var _pad_prompt_text := ""
 const HELP_LINES := [
 	["W A S D / arrows", "walk (away from camera = forward)"],
 	["Space", "jump (hold to glide / boost at sea)"],
@@ -42,6 +44,19 @@ const HELP_LINES := [
 	["I", "archipelago map"],
 	["T", "switch day / night"],
 	["H", "show / hide help"],
+]
+const GAMEPAD_HELP_LINES := [
+	["Left Stick", "walk / swim / steer sea friend"],
+	["Right Stick", "orbit camera  ·  R3 recenter"],
+	["LT / RT", "zoom camera out / in"],
+	["A", "jump (hold to glide / boost at sea)"],
+	["B / RB", "pounce dash  ·  B closes menus / hops off"],
+	["X", "interact / lantern"],
+	["Y", "meow to friends"],
+	["LB", "hold or tap for emote wheel"],
+	["D-Pad ↑ / Start", "archipelago map"],
+	["D-Pad ↓ / Back", "wardrobe anywhere"],
+	["D-Pad ← / →", "day & night  ·  show / hide help"],
 ]
 
 
@@ -56,6 +71,7 @@ func _ready() -> void:
 	Game.xp_changed.connect(_on_xp_changed)
 	Game.toast.connect(_on_toast)
 	Game.item_unlocked.connect(_on_item_unlocked)
+	Game.input_mode_changed.connect(_on_input_mode_changed)
 	_coins.text = str(Game.coins)
 	_update_yarn()
 	var pr := Game.xp_progress()
@@ -81,6 +97,15 @@ func _exit_tree() -> void:
 		Game.toast.disconnect(_on_toast)
 	if Game.item_unlocked.is_connected(_on_item_unlocked):
 		Game.item_unlocked.disconnect(_on_item_unlocked)
+	if Game.input_mode_changed.is_connected(_on_input_mode_changed):
+		Game.input_mode_changed.disconnect(_on_input_mode_changed)
+
+
+func _on_input_mode_changed(_is_gamepad: bool) -> void:
+	if not _is_gamepad:
+		_pad_prompt_badge = ""
+		_pad_prompt_text = ""
+	queue_redraw()
 
 
 func _on_coins_changed(n: int) -> void:
@@ -136,10 +161,12 @@ func _label(pos: Vector2) -> Label:
 
 
 func _process(delta: float) -> void:
-	if InputMap.has_action("help") and Input.is_action_just_pressed("help"):
+	if InputMap.has_action("help") and Input.is_action_just_pressed("help") \
+			and not _menu_open() and not SchoolArena.is_copy_game_active() and not SchoolArena.is_victory_open():
 		_help_on = not (_help_on and _help_t > 0.0)
 		_help_t = 9999.0 if _help_on else 0.0
 		queue_redraw()
+	var pad_dirty := _update_gamepad_prompt()
 	var helping := _help_t > 0.0
 	_help_t = maxf(0.0, _help_t - delta)
 	var banner_on := _banner_t > 0.0
@@ -158,8 +185,65 @@ func _process(delta: float) -> void:
 	if _toast_t <= 0.0 and not _queue.is_empty():
 		_show_toast(_queue.pop_front())
 	# Only redraw while something is animating (zero idle cost on Tab S9).
-	if helping or banner_on or showing or _toast_t > 0.0 or had_bump or xp_moving:
+	if pad_dirty or helping or banner_on or showing or _toast_t > 0.0 or had_bump or xp_moving:
 		queue_redraw()
+
+
+func _update_gamepad_prompt() -> bool:
+	var want_badge := ""
+	var want_text := ""
+	if Game.gamepad_mode and not _menu_open() and not SchoolArena.is_copy_game_active() and not SchoolArena.is_victory_open():
+		var p := get_tree().get_first_node_in_group("player") as KittenPlayer
+		if p:
+			if p.activity != null:
+				if p.activity is Cannon:
+					if not (p.activity as Cannon)._flying:
+						want_badge = "A"
+						want_text = "Fire  ·  Stick Aim  ·  B Exit"
+				elif p.activity is Swing:
+					want_badge = "X"
+					want_text = "Push  ·  A / B Hop Off"
+				elif p.activity is Dolphin:
+					want_badge = "A"
+					want_text = "Leap  ·  X / B Hop Off"
+				elif p.activity is Seat:
+					want_badge = "B"
+					want_text = "Hop Up"
+				elif p.activity is LadderClimb:
+					want_badge = "B"
+					want_text = "Hop Off"
+			else:
+				var it := p.best_interactable()
+				if it != null:
+					want_badge = "X"
+					want_text = _prompt_label_for(it.icon)
+				elif p.can_return_to_lantern():
+					want_badge = "X"
+					want_text = "Return to Lantern"
+				elif p.can_dash():
+					want_badge = "B"
+					want_text = "Pounce Dash"
+	if want_badge != _pad_prompt_badge or want_text != _pad_prompt_text:
+		_pad_prompt_badge = want_badge
+		_pad_prompt_text = want_text
+		return true
+	return false
+
+
+static func _prompt_label_for(ic: Interactable.Icon) -> String:
+	match ic:
+		Interactable.Icon.HEART: return "Rescue"
+		Interactable.Icon.CANNON: return "Cannon"
+		Interactable.Icon.BOOK: return "Cat School"
+		Interactable.Icon.SLEEP: return "Nap"
+		Interactable.Icon.SWING: return "Swing"
+		Interactable.Icon.HANGER: return "Wardrobe"
+		Interactable.Icon.MIRROR: return "Mirror"
+		Interactable.Icon.GIFT: return "Capsule"
+		Interactable.Icon.PUSH: return "Spin"
+		Interactable.Icon.SIT: return "Sit"
+		Interactable.Icon.EAT: return "Treat"
+		_: return "Interact"
 
 
 func _push_toast(t: Dictionary) -> void:
@@ -197,6 +281,8 @@ func _draw() -> void:
 		_draw_island_banner()
 	if _help_t > 0.0 and not _menu_open():
 		_draw_help(clampf(_help_t / 1.5, 0.0, 1.0))
+	if Game.gamepad_mode and _pad_prompt_text != "" and not _menu_open():
+		_draw_gamepad_prompt()
 	if _toast_t > 0.0:
 		_draw_toast_card()
 
@@ -342,12 +428,32 @@ func _draw_help(a: float) -> void:
 	var fr := UiTheme.font_regular()
 	var fs := 17
 	var row := 26.0
-	var r := Rect2(Vector2(20, 224), Vector2(540, 26 + row * HELP_LINES.size()))
+	var lines: Array = GAMEPAD_HELP_LINES if Game.gamepad_mode else HELP_LINES
+	var r := Rect2(Vector2(20, 224), Vector2(540, 26 + row * lines.size()))
 	UiTheme.draw_glass_rect(self, r, Color(0.14, 0.10, 0.24, 0.62 * a), Color(1, 1, 1, 0.35 * a), 18, 8, 2)
-	for i in HELP_LINES.size():
+	for i in lines.size():
 		var y := r.position.y + 30.0 + i * row
-		draw_string(fb, Vector2(r.position.x + 16, y), HELP_LINES[i][0], HORIZONTAL_ALIGNMENT_LEFT, 195, fs, Color(1.0, 0.88, 0.52, a))
-		draw_string(fr, Vector2(r.position.x + 215, y), HELP_LINES[i][1], HORIZONTAL_ALIGNMENT_LEFT, 315, fs, Color(1, 1, 1, 0.94 * a))
+		draw_string(fb, Vector2(r.position.x + 16, y), lines[i][0], HORIZONTAL_ALIGNMENT_LEFT, 195, fs, Color(1.0, 0.88, 0.52, a))
+		draw_string(fr, Vector2(r.position.x + 215, y), lines[i][1], HORIZONTAL_ALIGNMENT_LEFT, 315, fs, Color(1, 1, 1, 0.94 * a))
+
+
+func _draw_gamepad_prompt() -> void:
+	var fb := UiTheme.font_bold()
+	var txt_w := fb.get_string_size(_pad_prompt_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	var pw := maxf(164.0, txt_w + 84.0)
+	var ph := 54.0
+	var r := Rect2(Vector2(size.x - pw - 28.0, size.y - ph - 26.0), Vector2(pw, ph))
+	UiTheme.draw_glass_rect(self, r, UiTheme.GLASS_DARK, Color(1.0, 0.94, 0.72, 0.82), 27, 10, 2)
+	var badge_col := Color(0.24, 0.56, 0.96)
+	if _pad_prompt_badge == "A":
+		badge_col = Color(0.26, 0.78, 0.44)
+	elif _pad_prompt_badge == "B":
+		badge_col = Color(0.94, 0.30, 0.34)
+	var bc := Vector2(r.position.x + 30.0, r.get_center().y)
+	draw_circle(bc, 17.0, badge_col)
+	draw_arc(bc, 17.0, 0.0, TAU, 24, Color.WHITE, 2.2, true)
+	draw_string(fb, bc + Vector2(-14, 7), _pad_prompt_badge, HORIZONTAL_ALIGNMENT_CENTER, 28, 19, Color.WHITE)
+	draw_string(fb, Vector2(r.position.x + 58.0, r.position.y + 34.0), _pad_prompt_text, HORIZONTAL_ALIGNMENT_LEFT, pw - 74.0, 20, Color.WHITE)
 
 
 func draw_fish(c: Vector2, s: float) -> void:

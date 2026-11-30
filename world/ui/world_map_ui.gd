@@ -44,6 +44,8 @@ const REWARDS := {
 
 var _open_t := 0.0
 var _pulse_t := 0.0
+var _nav_cd := 0.0
+var _open_age := 0.0
 var _selected := ""
 var _islands: Array[Dictionary] = []   # [{id, pos: Vector2, radius: float}]
 
@@ -55,11 +57,18 @@ func _ready() -> void:
 	_collect_islands()
 	_fit()
 	get_viewport().size_changed.connect(_fit)
+	Game.input_mode_changed.connect(_on_input_mode_changed)
 
 
 func _exit_tree() -> void:
 	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_fit):
 		get_viewport().size_changed.disconnect(_fit)
+	if is_instance_valid(Game) and Game.input_mode_changed.is_connected(_on_input_mode_changed):
+		Game.input_mode_changed.disconnect(_on_input_mode_changed)
+
+
+func _on_input_mode_changed(_is_gamepad: bool) -> void:
+	queue_redraw()
 
 
 func _fit() -> void:
@@ -126,9 +135,120 @@ func island_screen_positions() -> Dictionary:
 
 func _process(delta: float) -> void:
 	_pulse_t += delta
+	_open_age += delta
+	_nav_cd = maxf(0.0, _nav_cd - delta)
 	if _open_t < 1.0:
 		_open_t = minf(1.0, _open_t + delta / 0.24)
+	var sv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if sv.length() > 0.55 and _nav_cd <= 0.0:
+		_step_selection(sv.normalized())
+		_nav_cd = 0.24
+	elif sv.length() < 0.25:
+		_nav_cd = minf(_nav_cd, 0.04)
 	queue_redraw()
+
+
+func _cycle_selection(step: int) -> void:
+	if _islands.is_empty():
+		return
+	var cur := 0
+	for i in _islands.size():
+		if _islands[i].id == _selected:
+			cur = i
+			break
+	var nxt := (cur + step + _islands.size()) % _islands.size()
+	_selected = _islands[nxt].id
+	Sfx.play("click", null, 1.2)
+	queue_redraw()
+
+
+func _step_selection(dir: Vector2) -> void:
+	if _islands.size() <= 1 or dir.length_squared() < 0.01:
+		return
+	var d_n := dir.normalized()
+	var cur_p := _world_to_map(Vector2.ZERO)
+	for isl in _islands:
+		if isl.id == _selected:
+			cur_p = _world_to_map(isl.pos)
+			break
+	var best_id := ""
+	var best_score := INF
+	for isl in _islands:
+		if isl.id == _selected:
+			continue
+		var delta_p := _world_to_map(isl.pos) - cur_p
+		var dist := delta_p.length()
+		if dist < 4.0:
+			continue
+		if delta_p.normalized().dot(d_n) <= 0.35:
+			continue
+		var proj := delta_p.dot(d_n)
+		var perp := absf(delta_p.cross(d_n))
+		var score := proj + perp * 2.2
+		if score < best_score:
+			best_score = score
+			best_id = isl.id
+	if best_id != "":
+		_selected = best_id
+		Sfx.play("click", null, 1.2)
+		queue_redraw()
+	else:
+		_cycle_selection(1 if (d_n.x + d_n.y) >= 0.0 else -1)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_B:
+				Sfx.play("click")
+				closed.emit()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_START:
+				if _open_age > 0.12:
+					Sfx.play("click")
+					closed.emit()
+					get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_UP:
+				_step_selection(Vector2.UP)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_DOWN:
+				_step_selection(Vector2.DOWN)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_LEFT:
+				_step_selection(Vector2.LEFT)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_RIGHT:
+				_step_selection(Vector2.RIGHT)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_LEFT_SHOULDER:
+				_cycle_selection(-1)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_RIGHT_SHOULDER:
+				_cycle_selection(1)
+				get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_ESCAPE:
+				Sfx.play("click")
+				closed.emit()
+				get_viewport().set_input_as_handled()
+			KEY_I:
+				if _open_age > 0.12:
+					Sfx.play("click")
+					closed.emit()
+					get_viewport().set_input_as_handled()
+			KEY_LEFT, KEY_A:
+				_step_selection(Vector2.LEFT)
+				get_viewport().set_input_as_handled()
+			KEY_RIGHT, KEY_D:
+				_step_selection(Vector2.RIGHT)
+				get_viewport().set_input_as_handled()
+			KEY_UP, KEY_W:
+				_step_selection(Vector2.UP)
+				get_viewport().set_input_as_handled()
+			KEY_DOWN, KEY_S:
+				_step_selection(Vector2.DOWN)
+				get_viewport().set_input_as_handled()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -207,6 +327,11 @@ func _draw() -> void:
 	UiTheme.draw_gloss_circle(self, cc, 28.0, UiTheme.CORAL, Color.WHITE)
 	draw_line(cc + Vector2(-11, -11), cc + Vector2(11, 11), Color.WHITE, 4.5, true)
 	draw_line(cc + Vector2(11, -11), cc + Vector2(-11, 11), Color.WHITE, 4.5, true)
+	if Game.gamepad_mode:
+		var bc := cc + Vector2(20, 20)
+		draw_circle(bc, 12.0, Color(0.94, 0.30, 0.34))
+		draw_arc(bc, 12.0, 0.0, TAU, 18, Color.WHITE, 2.0, true)
+		draw_string(fb, bc + Vector2(-12, 5), "B", HORIZONTAL_ALIGNMENT_CENTER, 24, 14, Color.WHITE)
 
 	# Ocean panel: a sunlit gradient with slowly drifting wave marks.
 	var oc := _ocean_rect()
@@ -310,5 +435,7 @@ func _draw() -> void:
 		rescued_txt = "  ·  %s rescued!" % rk_info.name if Game.rescued.has(rk_info.id) else "  ·  Find %s!" % rk_info.name
 	draw_string(fb, info_r.position + Vector2(20, 26), "%s  (%d/5 Yarn)" % [s_title, s_yarn], HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 40, 20, UiTheme.INK)
 	draw_string(fr, info_r.position + Vector2(20, 48), s_rew + rescued_txt, HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 40, 16, Color(0.40, 0.32, 0.50))
+	if Game.gamepad_mode:
+		draw_string(fb, info_r.position + Vector2(info_r.size.x - 290, 26), "Stick / D-Pad Select  ·  B Close", HORIZONTAL_ALIGNMENT_RIGHT, 270, 15, Color(0.32, 0.26, 0.48))
 
 	draw_set_transform_matrix(Transform2D.IDENTITY)

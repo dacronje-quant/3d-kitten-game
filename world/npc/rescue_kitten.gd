@@ -162,6 +162,7 @@ func begin(p: KittenPlayer) -> void:
 	monitoring = false
 	Game.rescue_kitten(rescue_id, badge_id, badge_title, kitten_name)
 	Sfx.play("badge", global_position)
+	Game.rumble(0.4, 0.6, 0.22)
 	if _trap:
 		var tw := create_tween()
 		tw.tween_property(_trap, "scale", Vector3.ONE * 0.01, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)

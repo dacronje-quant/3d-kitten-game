@@ -122,3 +122,7 @@ func on_jump(p: KittenPlayer) -> void:
 		p.set_facing(atan2(hv.x, hv.z))
 	p.end_activity(launch)
 	Sfx.play("whee", p.global_position, 1.0, -4.0)
+
+
+func on_cancel(p: KittenPlayer) -> void:
+	on_jump(p)

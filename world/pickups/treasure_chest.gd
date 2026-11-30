@@ -136,6 +136,7 @@ func open(player: KittenPlayer) -> void:
 	_yarn.credit()
 	Game.set_flag(flag)
 	Sfx.play("sparkle", global_position)
+	Game.rumble(0.35, 0.65, 0.24)
 	var tw := create_tween()
 	tw.tween_property(_lid, "rotation:x", -1.9, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func() -> void: _confetti.emitting = true)

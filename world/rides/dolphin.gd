@@ -232,6 +232,7 @@ func on_jump(_p: KittenPlayer) -> void:
 		Sfx.play("quack", global_position, randf_range(0.95, 1.12))
 	else:
 		Sfx.play("swoosh", global_position, 1.1 + (_leaps - 1) * 0.25)
+	Game.rumble(0.25, 0.35, 0.12)
 
 
 func on_action(p: KittenPlayer) -> void:

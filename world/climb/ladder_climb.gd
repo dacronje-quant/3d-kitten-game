@@ -50,3 +50,7 @@ func on_jump(p: KittenPlayer) -> void:
 
 func on_action(_p: KittenPlayer) -> void:
 	pass
+
+
+func on_cancel(p: KittenPlayer) -> void:
+	on_jump(p)

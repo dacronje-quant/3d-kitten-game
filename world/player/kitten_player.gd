@@ -80,6 +80,7 @@ var _prompt: MeshInstance3D
 var _flip_t := 0.0
 var _flip_len := 0.0
 var _activity_cooldown := 0.0
+var _overlay_block_t := 0.0
 ## Frames to ignore the stale floor state after an activity launched her.
 var _air_frames := 0
 ## Seconds a launch (swing, slide, cannon) keeps its speed in the air.
@@ -152,16 +153,22 @@ static func setup_input_actions() -> void:
 		"move_back": [KEY_S, KEY_DOWN, [JOY_AXIS_LEFT_Y, 1.0]],
 		"cam_left": [KEY_Q, [JOY_AXIS_RIGHT_X, -1.0]],
 		"cam_right": [KEY_E, [JOY_AXIS_RIGHT_X, 1.0]],
+		"cam_up": [[JOY_AXIS_RIGHT_Y, -1.0]],
+		"cam_down": [[JOY_AXIS_RIGHT_Y, 1.0]],
+		"cam_zoom_out": [[JOY_AXIS_TRIGGER_LEFT, 1.0]],
+		"cam_zoom_in": [[JOY_AXIS_TRIGGER_RIGHT, 1.0]],
 		"cam_reset": [KEY_R, {"pad": JOY_BUTTON_RIGHT_STICK}],
 		"jump": [KEY_SPACE, {"pad": JOY_BUTTON_A}],
+		"cancel": [KEY_ESCAPE, {"pad": JOY_BUTTON_B}],
+		"dash": [{"pad": JOY_BUTTON_B}, {"pad": JOY_BUTTON_RIGHT_SHOULDER}],
 		"meow": [KEY_M, {"pad": JOY_BUTTON_Y}],
 		"interact": [KEY_F, KEY_ENTER, {"pad": JOY_BUTTON_X}],
-		"wardrobe": [KEY_TAB, KEY_B, {"pad": JOY_BUTTON_BACK}],
-		"emote": [KEY_G],
-		"map": [KEY_I],
-		"day_night": [KEY_T],
-		"help": [KEY_H, KEY_F1],
-		"walk": [KEY_SHIFT],
+		"wardrobe": [KEY_TAB, KEY_B, {"pad": JOY_BUTTON_BACK}, {"pad": JOY_BUTTON_DPAD_DOWN}],
+		"emote": [KEY_G, {"pad": JOY_BUTTON_LEFT_SHOULDER}],
+		"map": [KEY_I, {"pad": JOY_BUTTON_DPAD_UP}, {"pad": JOY_BUTTON_START}],
+		"day_night": [KEY_T, {"pad": JOY_BUTTON_DPAD_LEFT}],
+		"help": [KEY_H, KEY_F1, {"pad": JOY_BUTTON_DPAD_RIGHT}],
+		"walk": [KEY_SHIFT, {"pad": JOY_BUTTON_LEFT_STICK}],
 	}
 	for action in defs:
 		if InputMap.has_action(action):
@@ -207,53 +214,84 @@ func _jump_input() -> bool:
 	return Input.is_action_pressed("jump") or (controls != null and controls.jump_held)
 
 
+func has_overlay_open() -> bool:
+	return (_emote_wheel != null and is_instance_valid(_emote_wheel)) \
+		or (_map_ui != null and is_instance_valid(_map_ui)) \
+		or SchoolArena.is_victory_open()
+
+
+func _cancel_input() -> bool:
+	return not ai_active and InputMap.has_action("cancel") and Input.is_action_just_pressed("cancel")
+
+
+func _dash_input() -> bool:
+	return not ai_active and InputMap.has_action("dash") and Input.is_action_just_pressed("dash")
+
+
 func _physics_process(delta: float) -> void:
 	var m := metrics
+	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
+	_overlay_block_t = maxf(0.0, _overlay_block_t - delta)
+	if _size_timer > 0.0:
+		_size_timer -= delta
+		if _size_timer <= 0.0 and absf(_scale - 1.0) > 0.02:
+			set_size_effect(1.0, 0.0)
+	if has_overlay_open():
+		_jump_held = false
+		velocity.x = move_toward(velocity.x, 0.0, m.ground_decel * delta)
+		velocity.z = move_toward(velocity.z, 0.0, m.ground_decel * delta)
+		if not is_on_floor():
+			velocity.y = maxf(velocity.y - m.gravity_fall() * delta, -m.terminal_speed)
+			move_and_slide()
+		_animate(delta, Vector3.ZERO)
+		_update_shadow()
+		return
+	var blocked := _overlay_block_t > 0.0
+	var copy_game := SchoolArena.is_copy_game_active()
 	var wish := _wish()
-	var held := _jump_input()
+	var held := false if (blocked or copy_game) else _jump_input()
 	var pressed := held and not _jump_held
 	_jump_held = held
-	var action := _action_input()
-	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
-	if _wardrobe_input():
+	var action := false if (blocked or copy_game) else _action_input()
+	var cancel := false if (blocked or copy_game) else _cancel_input()
+	var dash := false if (blocked or copy_game) else _dash_input()
+	if not blocked and not copy_game and _wardrobe_input():
 		close_emote_wheel()
 		close_world_map()
 		if activity is WardrobeSpot:
 			end_activity()
 		else:
 			open_wardrobe()
-	if _emote_input() and activity == null:
+	if not blocked and not copy_game and _emote_input() and activity == null:
 		close_world_map()
 		toggle_emote_wheel()
-	if _map_input() and activity == null:
+	if not blocked and not copy_game and _map_input() and activity == null:
 		close_emote_wheel()
 		toggle_world_map()
-	if _day_night_input():
+	if not blocked and _day_night_input():
 		var dn := get_tree().get_first_node_in_group("day_night") as DayNight
 		if dn:
 			dn.toggle()
 			Sfx.play("chime", global_position, 1.25, -4.0)
 			if controls:
 				controls.queue_redraw()
-	if _size_timer > 0.0:
-		_size_timer -= delta
-		if _size_timer <= 0.0 and absf(_scale - 1.0) > 0.02:
-			set_size_effect(1.0, 0.0)
 	if activity:
-		_drive_activity(delta, pressed, action)
+		_drive_activity(delta, pressed, action, cancel)
 		return
-	if active_emote != "" and (wish.length() > 0.15 or pressed or action):
+	if active_emote != "" and (wish.length() > 0.15 or pressed or action or dash):
 		clear_emote()
 	if action:
 		var it := best_interactable()
 		if it and start_activity(it):
-			_drive_activity(0.0, false, false)
+			_drive_activity(0.0, false, false, false)
 			return
 		if it == null and can_return_to_lantern():
 			return_to_lantern()
 			return
 		if it == null and can_dash():
 			_start_dash()
+	elif dash and can_dash():
+		_start_dash()
 	if pressed:
 		_buffer = m.jump_buffer
 	_buffer = maxf(0.0, _buffer - delta)
@@ -308,6 +346,7 @@ func _physics_process(delta: float) -> void:
 		_sparkle.global_position = global_position + Vector3.UP * 0.4
 		_sparkle.restart()
 		Sfx.play("sparkle", global_position, 1.5, -4.0)
+		Game.rumble(0.22, 0.0, 0.08)
 	if _dash_t > 0.0:
 		vy = maxf(vy, 0.6)
 	# Leaf Glide: hold jump while falling to float gently down.
@@ -357,6 +396,7 @@ func _start_dash() -> void:
 	_sparkle.global_position = global_position + Vector3.UP * 0.4
 	_sparkle.restart()
 	Sfx.play("swoosh", global_position, 1.6, -2.0)
+	Game.rumble(0.35, 0.25, 0.11)
 
 
 func _set_gliding(on: bool) -> void:
@@ -599,8 +639,9 @@ func celebrate() -> void:
 # ---------------------------------------------------------------------------
 
 func _animate(delta: float, wish: Vector3) -> void:
-	if Input.is_action_just_pressed("meow") or (controls and controls.consume_meow()):
-		meow()
+	if _overlay_block_t <= 0.0 and not has_overlay_open() and not SchoolArena.is_copy_game_active():
+		if Input.is_action_just_pressed("meow") or (controls and controls.consume_meow()):
+			meow()
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	var speed := hv.length()
 	if hv.length() > 0.3:
@@ -816,16 +857,19 @@ func _action_input() -> bool:
 	return pressed
 
 
-func _drive_activity(delta: float, pressed: bool, action: bool) -> void:
+func _drive_activity(delta: float, pressed: bool, action: bool, cancel := false) -> void:
 	var a := activity
-	if a and pressed:
+	if a and cancel:
+		a.on_cancel(self)
+	elif a and pressed:
 		a.on_jump(self)
 	elif a and action:
 		a.on_action(self)
 	if a and activity == a and delta > 0.0:
 		a.drive(self, delta)
-	if Input.is_action_just_pressed("meow") or (controls and controls.consume_meow()):
-		meow()
+	if _overlay_block_t <= 0.0 and not SchoolArena.is_copy_game_active():
+		if Input.is_action_just_pressed("meow") or (controls and controls.consume_meow()):
+			meow()
 	if controls:
 		controls.action_icon = activity.active_icon if activity else -1
 	_prompt.visible = false
@@ -854,6 +898,7 @@ func toggle_emote_wheel() -> void:
 	_emote_layer.layer = 5
 	get_tree().current_scene.add_child(_emote_layer)
 	_emote_wheel = EmoteWheel.new()
+	_emote_wheel.opened_via_hold = Game.gamepad_mode and Input.is_action_pressed("emote")
 	_emote_layer.add_child(_emote_wheel)
 	_emote_wheel.closed.connect(close_emote_wheel)
 	_emote_wheel.emote_chosen.connect(func(id: String) -> void:
@@ -867,6 +912,7 @@ func toggle_emote_wheel() -> void:
 func close_emote_wheel() -> void:
 	if _emote_layer and is_instance_valid(_emote_layer):
 		UiTheme.dismiss(_emote_layer, _emote_wheel)
+		_overlay_block_t = 0.16
 	_emote_layer = null
 	_emote_wheel = null
 	if controls and activity == null and _map_ui == null:
@@ -911,6 +957,7 @@ func toggle_world_map() -> void:
 func close_world_map() -> void:
 	if _map_layer and is_instance_valid(_map_layer):
 		UiTheme.dismiss(_map_layer, _map_ui)
+		_overlay_block_t = 0.16
 	_map_layer = null
 	_map_ui = null
 	if controls and activity == null and _emote_wheel == null:
@@ -1016,6 +1063,8 @@ func end_activity(launch := Vector3.ZERO, cuttable := false) -> void:
 	activity = null
 	a.rider = null
 	a.finish(self)
+	if a is WardrobeSpot or a is RidePicker or a is TeacherNpc or a is CatCreatorSpot:
+		_overlay_block_t = 0.16
 	kitten.rotation = Vector3(0.0, _yaw, 0.0)
 	kitten.position = Vector3.ZERO
 	velocity = launch

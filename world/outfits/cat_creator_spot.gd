@@ -108,5 +108,11 @@ func on_jump(_p: KittenPlayer) -> void:
 	pass
 
 
+func on_cancel(p: KittenPlayer) -> void:
+	if not startup:
+		Sfx.play("click")
+		p.end_activity()
+
+
 func on_action(_p: KittenPlayer) -> void:
 	pass

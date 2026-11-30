@@ -234,6 +234,7 @@ func on_jump(p: KittenPlayer) -> void:
 	_label.visible = false
 	Sfx.play("swoosh", global_position, 0.8)
 	Sfx.play("pop", global_position, 0.6)
+	Game.rumble(0.45, 0.85, 0.26)
 	if p.camera:
 		p.camera.ride_distance = 4.0
 	p.clear_checkpoint()
@@ -254,3 +255,4 @@ func _fly(p: KittenPlayer, delta: float) -> void:
 		p.end_activity(dir * 2.0 + Vector3.UP * 3.0)
 		p.last_safe = Transform3D(Basis.IDENTITY, _to)
 		Sfx.play("pop", p.global_position, 0.8)
+		Game.rumble(0.25, 0.45, 0.14)

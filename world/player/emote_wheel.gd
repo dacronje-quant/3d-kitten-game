@@ -23,8 +23,10 @@ const EMOTES := [
 	["magic", "Magic Spell", Color(0.64, 0.44, 0.98)],
 ]
 
+var opened_via_hold := false
 var _hover := -1
 var _open_t := 0.0
+var _held_t := 0.0
 var _hover_scales: PackedFloat32Array = PackedFloat32Array()
 
 
@@ -35,11 +37,18 @@ func _ready() -> void:
 	_hover_scales.fill(1.0)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
+	Game.input_mode_changed.connect(_on_input_mode_changed)
 
 
 func _exit_tree() -> void:
 	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_fit):
 		get_viewport().size_changed.disconnect(_fit)
+	if is_instance_valid(Game) and Game.input_mode_changed.is_connected(_on_input_mode_changed):
+		Game.input_mode_changed.disconnect(_on_input_mode_changed)
+
+
+func _on_input_mode_changed(_is_gamepad: bool) -> void:
+	queue_redraw()
 
 
 func _fit() -> void:
@@ -83,9 +92,31 @@ func _petal_center(i: int, radius := WHEEL_R) -> Vector2:
 
 func _process(delta: float) -> void:
 	var dirty := false
+	_held_t += delta
 	if _open_t < 1.0:
 		_open_t = minf(1.0, _open_t + delta / 0.28)
 		dirty = true
+	var stick_l := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var stick_r := Vector2.ZERO
+	if InputMap.has_action("cam_up") and InputMap.has_action("cam_down"):
+		stick_r = Input.get_vector("cam_left", "cam_right", "cam_up", "cam_down")
+	var sv := stick_l if stick_l.length_squared() >= stick_r.length_squared() else stick_r
+	if sv.length() > 0.35:
+		var ang := fposmod(atan2(sv.y, sv.x) + PI * 0.5, TAU)
+		var idx := int(round(ang / (TAU / float(EMOTES.size())))) % EMOTES.size()
+		if idx != _hover:
+			_hover = idx
+			Sfx.play("click", null, 1.35, -10.0)
+			dirty = true
+	if opened_via_hold and not Input.is_action_pressed("emote"):
+		if _held_t >= 0.22:
+			if _hover >= 0 and is_unlocked(EMOTES[_hover][0]):
+				emote_chosen.emit(EMOTES[_hover][0])
+			else:
+				Sfx.play("click")
+				closed.emit()
+			return
+		opened_via_hold = false
 	var k := 1.0 - exp(-delta * 16.0)
 	for i in EMOTES.size():
 		var tgt := 1.14 if (i == _hover and is_unlocked(EMOTES[i][0])) else 1.0
@@ -94,6 +125,43 @@ func _process(delta: float) -> void:
 			dirty = true
 	if dirty:
 		queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_A:
+				if _hover >= 0:
+					var id: String = EMOTES[_hover][0]
+					if is_unlocked(id):
+						emote_chosen.emit(id)
+					else:
+						Sfx.play("click", null, 0.7)
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_B:
+				Sfx.play("click")
+				closed.emit()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_LEFT_SHOULDER:
+				if _held_t > 0.12:
+					Sfx.play("click")
+					closed.emit()
+					get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN:
+				_hover = 0 if _hover < 0 else (_hover + 1) % EMOTES.size()
+				Sfx.play("click", null, 1.35, -10.0)
+				queue_redraw()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP:
+				_hover = EMOTES.size() - 1 if _hover < 0 else (_hover - 1 + EMOTES.size()) % EMOTES.size()
+				Sfx.play("click", null, 1.35, -10.0)
+				queue_redraw()
+				get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE or (event.physical_keycode == KEY_G and _held_t > 0.12):
+			Sfx.play("click")
+			closed.emit()
+			get_viewport().set_input_as_handled()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -174,13 +242,24 @@ func _draw() -> void:
 			UiTheme.draw_glass_rect(self, pill, Color(0.16, 0.12, 0.24, 0.85), Color(1, 0.88, 0.48, 0.75), 10, 0, 1)
 			draw_string(fb, pill.position + Vector2(0, 16), unlock_hint(id), HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 14, Color(1, 0.94, 0.68))
 
-	# Center frosted label pill showing hovered emote (or "Emotes" hint).
-	var lbl := "Tap an Emote!"
+	# Pointer indicator toward hovered petal in gamepad mode.
+	if Game.gamepad_mode and _hover >= 0 and ring_k > 0.4:
+		var dir := (_petal_center(_hover) - c).normalized()
+		var tip := c + dir * (CLOSE_R * ring_k + 28.0)
+		var base := c + dir * (CLOSE_R * ring_k + 8.0)
+		var side := Vector2(-dir.y, dir.x) * 10.0
+		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(1.0, 0.94, 0.62, 0.95 * fade))
+
+	# Center frosted label pill showing hovered emote (or hint).
+	var lbl := "Aim Stick · A Pick · B Close" if Game.gamepad_mode else "Tap an Emote!"
 	if _hover >= 0:
 		lbl = EMOTES[_hover][1]
 		if not is_unlocked(EMOTES[_hover][0]):
 			lbl += " · " + unlock_hint(EMOTES[_hover][0])
-	var pill_r := Rect2(c + Vector2(-128, CLOSE_R + 20), Vector2(256, 40))
+		elif Game.gamepad_mode:
+			lbl += "  ·  A"
+	var pill_w := 316.0 if Game.gamepad_mode else 256.0
+	var pill_r := Rect2(c + Vector2(-pill_w * 0.5, CLOSE_R + 20), Vector2(pill_w, 40))
 	UiTheme.draw_glass_rect(self, pill_r, Color(0.14, 0.10, 0.24, 0.78 * fade), Color(1, 1, 1, 0.65 * fade), 20, 8, 2)
 	draw_string(fb, pill_r.position + Vector2(0, 27), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x, 20, Color(1, 1, 1, fade))
 

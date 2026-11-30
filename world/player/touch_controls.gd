@@ -55,13 +55,28 @@ var _shown_icon := -1
 # Top dock tap squash per button: MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE.
 var _dock_press := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
 const DOCK_ROLES := [Role.MUTE, Role.DAY_NIGHT, Role.MAP, Role.WARDROBE, Role.EMOTE]
+# Touch controls fade out while a gamepad is in use.
+var _pad_alpha := 1.0
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_use_mouse = true
+	_pad_alpha = 0.0 if Game.gamepad_mode else 1.0
+	modulate.a = _pad_alpha
+	Game.input_mode_changed.connect(_on_input_mode_changed)
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(Game) and Game.input_mode_changed.is_connected(_on_input_mode_changed):
+		Game.input_mode_changed.disconnect(_on_input_mode_changed)
+
+
+func _on_input_mode_changed(is_gamepad: bool) -> void:
+	if not is_gamepad:
+		queue_redraw()
 
 
 func jump_center() -> Vector2:
@@ -151,6 +166,8 @@ func consume_meow() -> bool:
 
 
 func _needs_redraw() -> bool:
+	if _pad_alpha <= 0.001:
+		return false
 	if action_icon >= 0 or _action_flash > 0.005 or _action_pop > 0.001:
 		return true
 	for f in _dock_press:
@@ -315,6 +332,12 @@ func _positions(role: Role) -> Array[Vector2]:
 
 func _process(delta: float) -> void:
 	_redraws_this_frame = false
+	var alpha_tgt := 0.0 if Game.gamepad_mode else 1.0
+	if absf(_pad_alpha - alpha_tgt) > 0.005:
+		_pad_alpha = move_toward(_pad_alpha, alpha_tgt, delta * 5.0)
+		if absf(_pad_alpha - alpha_tgt) <= 0.005:
+			_pad_alpha = alpha_tgt
+		modulate.a = _pad_alpha
 	var j_tgt := 0.89 if jump_held else 1.0
 	var m_tgt := 0.88 if _count_role(Role.MEOW) > 0 else 1.0
 	var a_tgt := 0.88 if _count_role(Role.ACTION) > 0 else 1.0

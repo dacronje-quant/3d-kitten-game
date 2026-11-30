@@ -211,11 +211,22 @@ func _handle_input(delta: float) -> void:
 		zoom = controls.consume_zoom()
 		if controls.consume_recenter():
 			recenter()
+	if target != null and target.has_overlay_open():
+		return
 	if Input.is_action_just_pressed("cam_reset"):
 		recenter()
-	var keys := Input.get_axis("cam_left", "cam_right")
-	if absf(keys) > 0.1:
-		look.x += keys * 900.0 * delta
+	var keys_x := Input.get_axis("cam_left", "cam_right")
+	if absf(keys_x) > 0.1:
+		look.x += keys_x * 900.0 * delta
+	if InputMap.has_action("cam_up") and InputMap.has_action("cam_down"):
+		var keys_y := Input.get_axis("cam_up", "cam_down")
+		if absf(keys_y) > 0.1:
+			look.y += keys_y * 650.0 * delta
+	var z_in := Input.get_action_strength("cam_zoom_in") if InputMap.has_action("cam_zoom_in") else 0.0
+	var z_out := Input.get_action_strength("cam_zoom_out") if InputMap.has_action("cam_zoom_out") else 0.0
+	var z_axis := z_out - z_in
+	if absf(z_axis) > 0.1:
+		zoom *= exp(z_axis * 1.1 * delta)
 	if look != Vector2.ZERO:
 		yaw -= look.x * 0.0055
 		pitch = clampf(pitch - look.y * 0.004, -1.15, 0.3)
@@ -223,7 +234,10 @@ func _handle_input(delta: float) -> void:
 		_recenter_t = 0.0
 		_showcase_free = showcase
 	if zoom != 1.0:
-		distance = clampf(distance * zoom, min_distance, max_distance)
+		if showcase:
+			showcase_distance = clampf(showcase_distance * zoom, 2.0, 5.5)
+		else:
+			distance = clampf(distance * zoom, min_distance, max_distance)
 
 
 ## Manual orbit and zoom used by full-screen overlays (e.g. Cat Creator) when

@@ -14,6 +14,7 @@ signal xp_changed(total_xp: int, level: int, in_level: int, need: int)
 signal level_up(new_level: int)
 signal badge_unlocked(badge_id: String, title: String, subtitle: String)
 signal ride_changed
+signal input_mode_changed(is_gamepad: bool)
 
 const SAVE_PATH := "user://save.json"
 
@@ -47,6 +48,8 @@ var custom_breed: Dictionary = {}
 ## Her saved Cat Creator kitten, never overwritten by Morph Pads.
 var saved_my_cat: Dictionary = {}
 var fresh := false
+var gamepad_mode := false
+var active_joypad := 0
 
 var _cli_breed := false
 var _dirty := false
@@ -74,6 +77,34 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if _dirty:
 			save_game()
+
+
+func set_gamepad_mode(on: bool, device := -1) -> void:
+	if device >= 0:
+		active_joypad = device
+	if on != gamepad_mode:
+		gamepad_mode = on
+		input_mode_changed.emit(on)
+
+
+func _input(event: InputEvent) -> void:
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventJoypadButton and event.pressed:
+		set_gamepad_mode(true, event.device)
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.30:
+		set_gamepad_mode(true, event.device)
+	elif (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		set_gamepad_mode(false)
+
+
+## Gentle controller vibration when playing with a gamepad (safe no-op otherwise).
+func rumble(weak := 0.3, strong := 0.5, duration := 0.12) -> void:
+	if not gamepad_mode or Engine.is_editor_hint():
+		return
+	if Input.get_connected_joypads().is_empty():
+		return
+	Input.start_joy_vibration(active_joypad, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), clampf(duration, 0.02, 0.8))
 
 
 ## Unique id for a collectible node: scene file plus node path. Nodes made at

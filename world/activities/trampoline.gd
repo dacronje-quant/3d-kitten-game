@@ -67,6 +67,8 @@ func bounce_for(p: KittenPlayer) -> float:
 		_height = 0.0
 		return 0.0
 	Sfx.play("boing", global_position, lerpf(0.85, 1.45, _height / max_height))
+	var rk := clampf(_height / max_height, 0.2, 1.0)
+	Game.rumble(0.2 + 0.35 * rk, 0.15 + 0.4 * rk, 0.10 + 0.06 * rk)
 	if _height > 4.6:
 		var g := p.metrics.gravity_up()
 		var up := sqrt(2.0 * _height / g)

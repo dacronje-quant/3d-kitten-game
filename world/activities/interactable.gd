@@ -114,3 +114,8 @@ func on_jump(p: KittenPlayer) -> void:
 ## Action button tapped while active: by default it stops.
 func on_action(p: KittenPlayer) -> void:
 	p.end_activity(p.facing() * 1.5 + Vector3.UP * 4.0)
+
+
+## Cancel button (B / Esc) tapped while active: by default behaves like stopping.
+func on_cancel(p: KittenPlayer) -> void:
+	on_action(p)

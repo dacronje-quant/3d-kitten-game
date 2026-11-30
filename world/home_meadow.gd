@@ -28,6 +28,7 @@ extends Node3D
 ##   --creatortest           open the Cat Creator, customise a kitten, save and play (PASS/FAIL)
 ##   --wave1test             verify XP, emotes, rescues, morph pads, 6 rides, size treats (PASS/FAIL)
 ##   --schooltest            verify Cat School, Miss Whiskers picker, Stop/Go, Copy Teacher, Color Dash & return (PASS/FAIL)
+##   --controllertest        verify gamepad actions, touch auto-hide, camera pitch/zoom, B cancel/dash, EmoteWheel, WorldMap & Copy Teacher (PASS/FAIL)
 ##   --school=stop_go        warp straight into a Cat School Sky Schoolyard mini-game (stop_go|copy_teacher|color_dash)
 ##   --emotewheel            open the Emote Wheel on startup (for screenshots)
 ##   --skip-creator          jump straight into Home Meadow without the startup Cat Creator
@@ -170,6 +171,8 @@ func _apply_args() -> void:
 		_polish234_test()
 	if args.has("schooltest"):
 		_school_test()
+	if args.has("controllertest"):
+		_controller_test()
 	if args.has("school"):
 		var sid := str(args.school) if args.school is String else "stop_go"
 		await get_tree().create_timer(0.3).timeout
@@ -207,7 +210,7 @@ func _apply_args() -> void:
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
-		"schooltest", "school",
+		"schooltest", "controllertest", "school",
 		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf"]:
 		if args.has(k):
 			return true
@@ -1566,4 +1569,176 @@ func _school_test() -> void:
 		all_ok = all_ok and r[1]
 		print("SCHOOL %-16s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
 	print("SCHOOLTEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Automated verification of Tier 1 & Tier 2 gamepad controller support.
+func _controller_test() -> void:
+	var results: Array = []
+	await _wait(0.35)
+
+	# 1. All required gamepad actions exist with joypad bindings.
+	var want_actions := ["cam_up", "cam_down", "cam_zoom_in", "cam_zoom_out",
+		"cancel", "dash", "emote", "map", "day_night", "help", "wardrobe"]
+	var ok_actions := true
+	var missing := ""
+	for act in want_actions:
+		if not InputMap.has_action(act):
+			ok_actions = false
+			missing += act + "(no_action) "
+			continue
+		var has_pad := false
+		for ev in InputMap.action_get_events(act):
+			if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+				has_pad = true
+				break
+		if not has_pad:
+			ok_actions = false
+			missing += act + "(no_pad) "
+	results.append(["actions_pad", ok_actions, "ok" if ok_actions else missing.strip_edges()])
+
+	# 2. Input mode switches on JoypadButton / ScreenTouch, auto-fades TouchControls with zero idle redraws.
+	var tap_pad := func(btn: JoyButton) -> void:
+		var ev_d := InputEventJoypadButton.new()
+		ev_d.button_index = btn
+		ev_d.pressed = true
+		Input.parse_input_event(ev_d)
+		var ev_u := InputEventJoypadButton.new()
+		ev_u.button_index = btn
+		ev_u.pressed = false
+		Input.parse_input_event(ev_u)
+	tap_pad.call(JOY_BUTTON_A)
+	await _wait(0.35)
+	var pad_on := Game.gamepad_mode
+	var hid_alpha := controls.modulate.a <= 0.01 and controls.visible
+	var pad_idle := not controls._needs_redraw() and not controls._redraws_this_frame
+	var st := InputEventScreenTouch.new()
+	st.index = 0
+	st.position = Vector2(20, 20)
+	st.pressed = true
+	Input.parse_input_event(st)
+	var st_up := InputEventScreenTouch.new()
+	st_up.index = 0
+	st_up.position = Vector2(20, 20)
+	st_up.pressed = false
+	Input.parse_input_event(st_up)
+	await _wait(0.35)
+	var back_touch := not Game.gamepad_mode and controls.modulate.a >= 0.99
+	var ok_mode := pad_on and hid_alpha and pad_idle and back_touch
+	results.append(["input_mode", ok_mode, "on=%s fade=%s idle=%s back=%s" % [pad_on, hid_alpha, pad_idle, back_touch]])
+
+	# 3. Camera vertical pitch (cam_up / cam_down) and analog trigger zoom (cam_zoom_in / cam_zoom_out).
+	var p0 := follow.pitch
+	var d0 := follow.distance
+	Input.action_press("cam_up", 1.0)
+	await _wait(0.22)
+	Input.action_release("cam_up")
+	var p_up := follow.pitch
+	Input.action_press("cam_zoom_in", 1.0)
+	await _wait(0.22)
+	Input.action_release("cam_zoom_in")
+	var d_in := follow.distance
+	Input.action_press("cam_zoom_out", 1.0)
+	await _wait(0.35)
+	Input.action_release("cam_zoom_out")
+	var d_out := follow.distance
+	var ok_cam := p_up > p0 + 0.05 and d_in < d0 - 0.2 and d_out > d_in + 0.2
+	results.append(["cam_pitch_zoom", ok_cam, "pitch=%.2f->%.2f dist=%.2f->%.2f->%.2f" % [p0, p_up, d0, d_in, d_out]])
+
+	# 4. Dedicated dash triggers Pounce Dash; B (on_cancel) closes Wardrobe & RidePicker with no upward hop.
+	Game.set_flag("ability_dash", true)
+	player.place_at($HubLanding.global_position + Vector3.UP * 0.2)
+	await _wait(0.25)
+	Input.action_press("dash", 1.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var dashed := player._dash_t > 0.0
+	Input.action_release("dash")
+	await _wait(0.25)
+	player.place_at($HubLanding.global_position + Vector3.UP * 0.2)
+	await _wait(0.2)
+	var opened_w := player.open_wardrobe()
+	await _wait(0.15)
+	if player.activity:
+		player.activity.on_cancel(player)
+	var closed_w := opened_w and player.activity == null and absf(player.velocity.y) < 0.5
+	await _wait(0.1)
+	var rp := get_node_or_null("Wave1Props/RidePicker") as RidePicker
+	var closed_rp := false
+	if rp:
+		var started_rp := player.start_activity(rp, true)
+		await _wait(0.15)
+		if player.activity:
+			player.activity.on_cancel(player)
+		closed_rp = started_rp and player.activity == null and absf(player.velocity.y) < 0.5
+		await _wait(0.1)
+	var ok_dash_cancel := dashed and closed_w and closed_rp
+	results.append(["dash_cancel", ok_dash_cancel, "dash=%s ward=%s ride=%s" % [dashed, closed_w, closed_rp]])
+
+	# 5. EmoteWheel D-pad / A confirm and B cancel.
+	Game.set_gamepad_mode(true, 0)
+	player.clear_emote()
+	player.toggle_emote_wheel()
+	await _wait(0.15)
+	tap_pad.call(JOY_BUTTON_DPAD_RIGHT)
+	await get_tree().process_frame
+	tap_pad.call(JOY_BUTTON_A)
+	await _wait(0.12)
+	var picked_emote := player.active_emote == "sit" and player._emote_wheel == null
+	player.clear_emote()
+	player.toggle_emote_wheel()
+	await _wait(0.12)
+	tap_pad.call(JOY_BUTTON_B)
+	await _wait(0.12)
+	var closed_emote := player._emote_wheel == null and player.active_emote == ""
+	var ok_emote := picked_emote and closed_emote
+	results.append(["emote_pad", ok_emote, "picked=%s closed=%s" % [picked_emote, closed_emote]])
+
+	# 6. WorldMapUI D-pad navigation changes selection and B closes cleanly.
+	player.toggle_world_map()
+	await _wait(0.18)
+	var map_ui := player._map_ui
+	var sel0 := map_ui._selected if map_ui else ""
+	tap_pad.call(JOY_BUTTON_DPAD_RIGHT)
+	await get_tree().process_frame
+	var sel1 := map_ui._selected if map_ui else ""
+	tap_pad.call(JOY_BUTTON_B)
+	await _wait(0.12)
+	var ok_map := sel0 != "" and sel1 != "" and sel1 != sel0 and player._map_ui == null
+	results.append(["world_map_pad", ok_map, "%s->%s closed=%s" % [sel0, sel1, player._map_ui == null]])
+
+	# 7. Copy Teacher accepts X/Y/B/A buttons while suppressing player jump/dash.
+	var sch := get_node_or_null("CatSchool") as Node3D
+	var arena := SchoolArena.enter(player, sch, "copy_teacher")
+	await _wait(0.25)
+	var ok_copy := false
+	if arena and arena.hud:
+		var got_moves: Array[String] = []
+		var cb := func(mid: String) -> void: got_moves.append(mid)
+		arena.hud.copy_move_picked.connect(cb)
+		for btn in [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_B, JOY_BUTTON_A]:
+			tap_pad.call(btn)
+			await get_tree().process_frame
+		arena.hud.copy_move_picked.disconnect(cb)
+		ok_copy = SchoolArena.is_copy_game_active() and got_moves == ["sit", "wave", "dance", "roll"]
+		arena.return_to_school()
+		await _wait(0.25)
+	results.append(["copy_pad", ok_copy, "ok=%s" % ok_copy])
+
+	# 8. HUD contextual gamepad prompt shows in gamepad mode and clears in touch mode.
+	Game.set_gamepad_mode(true, 0)
+	player.place_at($HubLanding.global_position + Vector3.UP * 0.2)
+	await _wait(0.2)
+	var prompt_pad := hud._pad_prompt_text
+	Game.set_gamepad_mode(false)
+	await _wait(0.1)
+	var prompt_touch := hud._pad_prompt_text
+	var ok_hud := prompt_pad != "" and prompt_touch == ""
+	results.append(["hud_prompt", ok_hud, "pad='%s' touch='%s'" % [prompt_pad, prompt_touch]])
+
+	var all_ok := true
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("CTRL %-16s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	print("CONTROLLERTEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)

@@ -11,6 +11,14 @@ extends Node3D
 
 static var active: SchoolArena = null
 
+
+static func is_copy_game_active() -> bool:
+	return active != null and is_instance_valid(active) and active.game_id == "copy_teacher" and not active._victory
+
+
+static func is_victory_open() -> bool:
+	return active != null and is_instance_valid(active) and active._victory
+
 const ARENA_ORIGIN := Vector3(0.0, 180.0, 0.0)
 const ARENA_W := 22.0
 const ARENA_L := 36.0
