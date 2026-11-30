@@ -11,7 +11,7 @@ extends Control
 ## With a mouse (desktop testing) the same layout works by clicking, holding
 ## the right button orbits the camera anywhere, and the scroll wheel zooms.
 
-enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, WARDROBE }
+enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, WARDROBE, EMOTE }
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 92.0
@@ -19,6 +19,7 @@ const MEOW_RADIUS := 54.0
 const ACTION_RADIUS := 72.0
 const MUTE_RADIUS := 36.0
 const WARDROBE_RADIUS := 40.0
+const EMOTE_RADIUS := 40.0
 const DOUBLE_TAP := 0.35
 const I := Interactable.Icon
 
@@ -39,6 +40,7 @@ var _action_flash := 0.0
 var _stick_center := Vector2.ZERO
 var _use_mouse := true
 var _wardrobe := false
+var _emote := false
 var _recenter := false
 var _rmb := false
 var _last_cam_tap := -10.0
@@ -84,10 +86,20 @@ func wardrobe_center() -> Vector2:
 	return mute_center() + Vector2(-MUTE_RADIUS - WARDROBE_RADIUS - 30.0, 0.0)
 
 
+func emote_center() -> Vector2:
+	return wardrobe_center() + Vector2(-WARDROBE_RADIUS - EMOTE_RADIUS - 26.0, 0.0)
+
+
 func consume_wardrobe() -> bool:
 	var w := _wardrobe
 	_wardrobe = false
 	return w
+
+
+func consume_emote() -> bool:
+	var e := _emote
+	_emote = false
+	return e
 
 
 func consume_recenter() -> bool:
@@ -117,6 +129,8 @@ func _role_at(p: Vector2) -> Role:
 		return Role.MUTE
 	if p.distance_to(wardrobe_center()) < WARDROBE_RADIUS * 1.3:
 		return Role.WARDROBE
+	if p.distance_to(emote_center()) < EMOTE_RADIUS * 1.3:
+		return Role.EMOTE
 	if p.distance_to(jump_center()) < JUMP_RADIUS * 1.25:
 		return Role.JUMP
 	if p.distance_to(meow_center()) < MEOW_RADIUS * 1.3:
@@ -170,6 +184,8 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 				Sfx.toggle_mute()
 			Role.WARDROBE:
 				_wardrobe = true
+			Role.EMOTE:
+				_emote = true
 	else:
 		if _touches.has(index):
 			var role: Role = _touches[index].role
@@ -286,6 +302,11 @@ func _draw() -> void:
 	draw_circle(wc, WARDROBE_RADIUS, Color(1.0, 0.62, 0.78, 0.5))
 	draw_arc(wc, WARDROBE_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.7), 2.5, true)
 	draw_icon(I.HANGER, wc + Vector2(0, 4), 0.62)
+
+	var ec := emote_center()
+	draw_circle(ec, EMOTE_RADIUS, Color(0.68, 0.56, 1.0, 0.52))
+	draw_arc(ec, EMOTE_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.7), 2.5, true)
+	_star(ec, 20.0, Color(1, 1, 1, 0.95))
 
 
 func _draw_paw(c: Vector2, s: float) -> void:

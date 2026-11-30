@@ -24,6 +24,11 @@ extends Node3D
 ##   --towertest             (with --island=wizards_tower) zap hazards, conjuring, re-roll
 ##                           and the portal home (PASS/FAIL; --tower-seed=11111 has every obstacle)
 ##   --wardrobetest          open and close the wardrobe out in the meadow (PASS/FAIL)
+##   --creator               open the start-of-game Cat Creator (with --welcome: returning view)
+##   --creatortest           open the Cat Creator, customise a kitten, save and play (PASS/FAIL)
+##   --wave1test             verify XP, emotes, rescues, morph pads, 6 rides, size treats (PASS/FAIL)
+##   --emotewheel            open the Emote Wheel on startup (for screenshots)
+##   --skip-creator          jump straight into Home Meadow without the startup Cat Creator
 ##   --ride=turtle           start riding that sea friend off the dock (dolphin/turtle/whale)
 ##   --wardrobe              start with the wardrobe open where she stands (screenshots)
 
@@ -46,6 +51,7 @@ var day_night: DayNight
 var streamer: IslandStreamer
 ## The climb `--bot` / `--at` use (the oak, or an island's with --island).
 var bot_climb: ClimbPath
+var _wave1_root: Node3D
 var _frames := 0
 var _shot_cam: Camera3D
 
@@ -85,6 +91,7 @@ func _ready() -> void:
 		chest.opened.connect(_on_chest_opened)
 	# Sea friends come from the start: a fin by the dock shows the way.
 	_show_dolphin_hint()
+	_setup_wave1_props()
 	if args.has("report"):
 		if climb.report.is_empty():
 			print("(climb is baked: regenerate in the editor or run tools/bake_world.gd for the hop report)")
@@ -145,13 +152,40 @@ func _apply_args() -> void:
 		_tower_test()
 	if args.has("wardrobetest"):
 		_wardrobe_test()
+	if args.has("creatortest"):
+		_creator_test()
+	if args.has("wave1test"):
+		_wave1_test()
 	if args.has("ride"):
 		_start_ride(str(args.ride))
 	if args.has("wardrobe"):
 		await get_tree().create_timer(0.4).timeout
 		player.open_wardrobe()
+	if args.has("emotewheel"):
+		await get_tree().create_timer(0.4).timeout
+		player.toggle_emote_wheel()
+	if args.has("ridepicker"):
+		await get_tree().create_timer(0.4).timeout
+		var rp := get_node_or_null("Wave1Props/RidePicker") as RidePicker
+		if rp:
+			player.start_activity(rp, true)
+	if args.has("creator"):
+		if args.has("welcome"):
+			Game.set_flag("created_cat", true)
+		player.open_cat_creator.call_deferred(true)
+	elif not _should_skip_startup_creator():
+		player.open_cat_creator.call_deferred(true)
 	if args.has("bot"):
 		_start_bot()
+
+
+func _should_skip_startup_creator() -> bool:
+	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
+		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "towertest",
+		"emotewheel", "ridepicker", "ride", "wardrobe", "skip-creator", "noui"]:
+		if args.has(k):
+			return true
+	return false
 
 
 func _start_bot() -> void:
@@ -692,10 +726,50 @@ func _wardrobe_test() -> void:
 	get_tree().quit(0 if all_ok else 1)
 
 
+## Start-of-game Cat Creator: pick a breed, edit sliders/colors/accessory, play,
+## and verify JSON save/load round-trip.
+func _creator_test() -> void:
+	await _wait(0.3)
+	var opened := player.open_cat_creator(true)
+	await _wait(0.3)
+	var spot := player.activity as CatCreatorSpot
+	var ok_open := opened and spot != null and spot.ui != null and not hud.visible and not controls.visible and follow.showcase
+	print("CREATOR open: opened=%s hud_hidden=%s ctrl_hidden=%s showcase=%s -> %s" % [
+		opened, not hud.visible, not controls.visible, follow.showcase, "PASS" if ok_open else "FAIL"])
+	var ok_edit := false
+	var ok_play := false
+	var ok_roundtrip := false
+	if spot and spot.ui:
+		spot.ui.select_breed_by_id("scottish_fold")
+		spot.ui.set_prop("base_color", Color(0.78, 0.68, 0.96))
+		spot.ui.set_prop("chubby", 0.85)
+		spot.ui.set_prop("ear_fold", 0.9)
+		spot.ui.set_prop("display_name", "Luna")
+		spot.ui.select_starter_accessory("bow_bubblegum")
+		await _wait(0.2)
+		ok_edit = spot.ui.working_breed.display_name == "Luna" and absf(spot.ui.working_breed.chubby - 0.85) < 0.01
+		spot.ui.finish_and_play()
+		await _wait(0.3)
+		ok_play = player.activity == null and hud.visible and controls.visible and Game.has_flag("created_cat") \
+			and not Game.custom_breed.is_empty() and player.breed.display_name == "Luna" \
+			and absf(player.breed.chubby - 0.85) < 0.01 and str(Game.equipped.get("hat", "")) == "bow_bubblegum"
+		var parsed: Variant = JSON.parse_string(JSON.stringify(Game.custom_breed))
+		if parsed is Dictionary:
+			var restored := KittenBreed.from_dict(parsed)
+			ok_roundtrip = restored.display_name == "Luna" \
+				and absf(restored.chubby - 0.85) < 0.01 \
+				and restored.base_color.to_html() == Color(0.78, 0.68, 0.96).to_html() \
+				and restored.pattern == player.breed.pattern \
+				and restored.coat_seed == player.breed.coat_seed
+	print("CREATOR edit=%s play=%s roundtrip=%s" % [ok_edit, ok_play, ok_roundtrip])
+	var all_ok := ok_open and ok_edit and ok_play and ok_roundtrip
+	print("CREATORTEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
 ## Start out at sea on a chosen sea friend (for screenshots).
 func _start_ride(kind: String) -> void:
-	var i := Dolphin.KINDS.find(kind)
-	Dolphin._next_kind = maxi(i, 0)
+	Dolphin._forced_kind = kind
 	var end := dock.global_transform * Vector3(0, 0, -dock.length - 6.0)
 	player.place_at(Vector3(end.x, -1.2, end.z))
 	await get_tree().physics_frame
@@ -943,4 +1017,274 @@ func _tower_test() -> void:
 	if results.size() != 12:
 		print("TOWER only %d of 12 checks ran" % results.size())
 	print("TOWERTEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+# ---------------------------------------------------------------------------
+# Wave 1 Home Meadow props (Rescue Kitten, Morph Pads, Size Treats, Ride Picker)
+# ---------------------------------------------------------------------------
+
+func _setup_wave1_props() -> void:
+	_wave1_root = Node3D.new()
+	_wave1_root.name = "Wave1Props"
+	add_child(_wave1_root)
+	var root := _wave1_root
+
+	# Hidden rescuable kitten Pebble behind the cottage.
+	var rk := RescueKitten.make_for_island("home_meadow")
+	if rk:
+		rk.position = _on_meadow(-18.5, 3.5)
+		root.add_child(rk)
+
+	# Dedicated Morph Plaza tucked off the main dock walkway (west meadow),
+	# including a golden "My Cat" pad so she can always restore her custom cat.
+	var pads := [
+		["__my_cat__", Color(1.0, 0.84, 0.32), Vector2(-16.2, 19.2)],
+		["calico", Color(1.0, 0.72, 0.50), Vector2(-15.5, 22.0)],
+		["scottish_fold", Color(0.68, 0.80, 0.96), Vector2(-13.2, 24.2)],
+		["super_fluffy", Color(1.0, 0.78, 0.86), Vector2(-10.5, 25.6)],
+		["galaxy_kitty", Color(0.56, 0.45, 0.96), Vector2(-7.6, 26.2)],
+	]
+	for entry in pads:
+		var mp := MorphPad.new()
+		var slug: String = str(entry[0])
+		mp.name = "MorphPad_my_cat" if slug == "__my_cat__" else "MorphPad_" + slug
+		mp.breed_slug = slug
+		mp.pad_color = entry[1] as Color
+		var pt: Vector2 = entry[2]
+		mp.position = _on_meadow(pt.x, pt.y)
+		root.add_child(mp)
+
+	# Magic Milk (Giant Kitty) by cottage yard & Tiny Berries (Mini Kitty) by Paw Park.
+	var milk := SizeTreat.new()
+	milk.name = "MagicMilk"
+	milk.kind = SizeTreat.Kind.MILK
+	milk.position = _on_meadow(-15.8, 12.8)
+	root.add_child(milk)
+
+	var berries := SizeTreat.new()
+	berries.name = "TinyBerries"
+	berries.kind = SizeTreat.Kind.TINY_BERRY
+	berries.position = _on_meadow(6.2, 12.6)
+	root.add_child(berries)
+
+	# Dock Ride & Gemstone Skin Picker beside the dock entrance.
+	var picker := RidePicker.new()
+	picker.name = "RidePicker"
+	picker.position = _on_meadow(-0.8, 28.2)
+	picker.rotation.y = 0.25
+	root.add_child(picker)
+
+	# Spawn already-rescued kittens living happily on Home Meadow, and listen for new rescues.
+	for island_id in RescueKitten.CATALOG:
+		var info: Dictionary = RescueKitten.CATALOG[island_id]
+		if Game.rescued.has(info.id):
+			_spawn_rescued_resident(root, info)
+	if not Game.badge_unlocked.is_connected(_on_badge_unlocked):
+		Game.badge_unlocked.connect(_on_badge_unlocked)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(Game) and Game.badge_unlocked.is_connected(_on_badge_unlocked):
+		Game.badge_unlocked.disconnect(_on_badge_unlocked)
+
+
+func _on_badge_unlocked(badge_id: String, _t: String, _s: String) -> void:
+	if _wave1_root == null or not is_instance_valid(_wave1_root):
+		return
+	for island_id in RescueKitten.CATALOG:
+		var info: Dictionary = RescueKitten.CATALOG[island_id]
+		if info.badge == badge_id:
+			_spawn_rescued_resident(_wave1_root, info)
+
+
+func _on_meadow(x: float, z: float) -> Vector3:
+	return Vector3(x, terrain.height_at(x, z), z)
+
+
+func _spawn_rescued_resident(parent: Node3D, info: Dictionary) -> void:
+	var nname := "Rescued_" + str(info.name)
+	if parent.has_node(nname):
+		return
+	var k := NpcKitten.new()
+	k.name = nname
+	k.display_name = str(info.name)
+	k.mode = NpcKitten.Mode.ROAM
+	var crowds := find_children("*", "KittenCrowd", true, false)
+	if not crowds.is_empty():
+		var hub_crowd := crowds[0] as KittenCrowd
+		k.crowd = hub_crowd
+		hub_crowd.kittens.append(k)
+	var br := load("res://kittens/breeds/%s.tres" % str(info.breed)) as KittenBreed
+	k.breed = br if br else KittenBreed.random()
+	k.outfit = PackedStringArray(["bow_golden"])
+	var idx := RescueKitten.BADGE_ORDER.find(str(info.badge))
+	var ang := TAU * float(maxi(idx, 0)) / 9.0
+	k.position = _on_meadow(-8.0 + cos(ang) * 5.0, 14.5 + sin(ang) * 4.0)
+	parent.add_child(k)
+
+
+## Comprehensive headless verification of all Wave 1 systems.
+func _wave1_test() -> void:
+	var results: Array = []
+	await _wait(0.4)
+
+	# 1. XP & Level-Up milestones.
+	Game.add_xp(500)
+	var ok_xp := Game.level >= 6 and Game.has_flag("emote_trumpet") \
+		and Game.unlocked_rides.has("duck") and Game.unlocked_ride_skins.has("sapphire")
+	results.append(["xp_levels", ok_xp, "lv=%d trumpet=%s duck=%s sapphire=%s" % [
+		Game.level, Game.has_flag("emote_trumpet"), Game.unlocked_rides.has("duck"), Game.unlocked_ride_skins.has("sapphire")]])
+
+	# 2. Emote Wheel + Toy Trumpet prop + auto-cancel.
+	player.toggle_emote_wheel()
+	await _wait(0.15)
+	var wheel_open := player._emote_wheel != null and is_instance_valid(player._emote_wheel)
+	player.close_emote_wheel()
+	player.play_emote("trumpet")
+	await _wait(0.2)
+	var has_prop := false
+	for c in player.kitten.skeleton.get_children():
+		if c.has_meta("_emote_prop"):
+			has_prop = true
+	var ok_emote := wheel_open and player.kitten.anim == Kitten.Anim.TRUMPET and has_prop
+	player.clear_emote()
+	await _wait(0.1)
+	var prop_cleared := true
+	for c in player.kitten.skeleton.get_children():
+		if c.has_meta("_emote_prop"):
+			prop_cleared = false
+	results.append(["emotes_trumpet", ok_emote and prop_cleared, "wheel=%s prop=%s cleared=%s" % [wheel_open, has_prop, prop_cleared]])
+
+	# 3. AI Kitten emote copy (including Mode.WANDER Biscuit prop cleanup!).
+	var npc := get_node_or_null("Biscuit") as NpcKitten
+	if npc == null:
+		for n in find_children("*", "NpcKitten", true, false):
+			if (n as NpcKitten).mode == NpcKitten.Mode.WANDER:
+				npc = n as NpcKitten
+				break
+	var ok_npc_emote := false
+	if npc:
+		player.place_at(npc.global_position + Vector3(2.0, 0.2, 0.0))
+		await _wait(0.2)
+		player.play_emote("trumpet")
+		await _wait(0.2)
+		var copied := npc.act == NpcKitten.Act.EMOTE
+		npc._act_t = 0.05
+		await _wait(0.2)
+		var prop_gone := true
+		for c in npc.kitten.skeleton.get_children():
+			if c.has_meta("_emote_prop"):
+				prop_gone = false
+		ok_npc_emote = copied and npc.act != NpcKitten.Act.EMOTE and prop_gone
+		player.clear_emote()
+	results.append(["ai_emote_copy", ok_npc_emote, "npc=%s" % (npc.display_name if npc else "none")])
+
+	# 4. Rescuable Kitten + Badge + BadgeWall + Rescued Resident Crowd.
+	var rk := get_node_or_null("Wave1Props/Rescue_Pebble") as RescueKitten
+	var ok_rescue := false
+	if rk:
+		player.place_at(rk.global_position + Vector3(0.0, 0.2, 1.0))
+		await _wait(0.3)
+		player.ai_active = true
+		player.ai_action = true
+		await _wait(0.4)
+		var bw := get_node_or_null("Cottage/BadgeWall") as BadgeWall
+		var res := get_node_or_null("Wave1Props/Rescued_Pebble") as NpcKitten
+		ok_rescue = Game.rescued.has("home_pebble") and Game.badges.has("curiosity") \
+			and bw != null and bw.has_node("EarnedBadges") and res != null and res.crowd != null
+		player.ai_active = false
+	results.append(["rescue_badge", ok_rescue, "rescued=%s badge=%s" % [Game.rescued.has("home_pebble"), Game.badges.has("curiosity")]])
+
+	# 5. Morph Pad morphs without erasing saved_my_cat, and My Cat pad restores it.
+	var mine := player.breed.duplicate() as KittenBreed
+	mine.display_name = "MySpecialCat"
+	player.set_custom_breed(mine, true)
+	var pad := get_node_or_null("Wave1Props/MorphPad_scottish_fold") as MorphPad
+	var my_pad := get_node_or_null("Wave1Props/MorphPad_my_cat") as MorphPad
+	var ok_pad := false
+	if pad and my_pad:
+		player.place_at(pad.global_position + Vector3(0.0, 0.25, 0.0))
+		await _wait(0.4)
+		var morphed := player.breed.display_name == "Scottish Fold" and str(Game.saved_my_cat.get("display_name", "")) == "MySpecialCat"
+		player.place_at(my_pad.global_position + Vector3(0.0, 0.25, 0.0))
+		await _wait(0.4)
+		ok_pad = morphed and player.breed.display_name == "MySpecialCat"
+	results.append(["morph_pad", ok_pad, "breed=%s" % player.breed.display_name])
+
+	# 6. RidePicker UI opens centered & non-zero on CanvasLayer.
+	var rp := get_node_or_null("Wave1Props/RidePicker") as RidePicker
+	var ok_picker := false
+	if rp:
+		player.place_at(rp.global_position + Vector3(0.0, 0.2, 1.0))
+		await _wait(0.2)
+		player.start_activity(rp, true)
+		await _wait(0.2)
+		ok_picker = rp.root_ctrl != null and rp.root_ctrl.size.x > 400.0 and rp._panel != null and rp._panel.get_global_rect().position.x > 20.0
+		player.end_activity()
+		await _wait(0.15)
+	results.append(["ride_picker_ui", ok_picker, "ok=%s" % ok_picker])
+
+	# 7. Island RescueKitten safe ground spawn on Beach Bay & Sky Castle.
+	var ok_isl_rescue := true
+	for iid in ["beach_bay", "sky_castle"]:
+		var isl := streamer.ensure_loaded(iid)
+		var irk := isl.find_children("Rescue_*", "RescueKitten", true, false) if isl else []
+		var good_r := not irk.is_empty() and (irk[0] as Node3D).position.y >= isl.ground_y + 0.3
+		ok_isl_rescue = ok_isl_rescue and good_r
+	results.append(["island_rescues", ok_isl_rescue, "ok=%s" % ok_isl_rescue])
+
+	# 6. All 6 Sea Rides + Gemstone Sapphire skin + Seahorse double leap.
+	var ok_rides := true
+	var seahorse_double := false
+	for kind: String in Dolphin.ALL_KINDS:
+		Game.unlock_ride(kind, false)
+		Game.select_ride(kind, "sapphire")
+		var end := dock.global_transform * Vector3(0, 0, -dock.length - 6.0)
+		player.place_at(Vector3(end.x, -1.2, end.z))
+		await get_tree().physics_frame
+		var summoned := Dolphin.summon(player)
+		await _wait(0.15)
+		var ride := player.activity as Dolphin
+		var good: bool = summoned and ride != null and ride.kind == kind and ride.skin == "sapphire"
+		if kind == "seahorse" and ride != null:
+			ride._air = false
+			ride._leaps = 0
+			ride.on_jump(player)
+			ride.on_jump(player)
+			seahorse_double = ride._leaps == 2
+		if ride:
+			player.end_activity()
+		await _wait(0.1)
+		ok_rides = ok_rides and good
+	results.append(["six_rides", ok_rides and seahorse_double, "all6=%s seahorse_x2=%s" % [ok_rides, seahorse_double]])
+
+	# 7. Magic Milk (Giant) & Tiny Berry (Mini).
+	player.place_at($HubLanding.global_position + Vector3.UP * 0.2)
+	player.set_size_effect(1.7, 45.0)
+	await _wait(0.55)
+	var giant_ok := absf(player._scale - 1.7) < 0.08
+	player.set_size_effect(0.55, 45.0)
+	await _wait(0.55)
+	var tiny_ok := absf(player._scale - 0.55) < 0.08
+	player.set_size_effect(1.0, 0.0)
+	await _wait(0.55)
+	results.append(["size_treats", giant_ok and tiny_ok, "giant=%s tiny=%s" % [giant_ok, tiny_ok]])
+
+	# 8. Save/load JSON round-trip for Wave 1 fields.
+	var raw := JSON.stringify({
+		"xp": Game.xp, "level": Game.level, "badges": Game.badges, "rescued": Game.rescued,
+		"unlocked_rides": Game.unlocked_rides, "unlocked_ride_skins": Game.unlocked_ride_skins,
+		"selected_ride": Game.selected_ride, "selected_ride_skin": Game.selected_ride_skin,
+	})
+	var parsed: Variant = JSON.parse_string(raw)
+	var ok_save := parsed is Dictionary and int(parsed.xp) == Game.xp and int(parsed.level) == Game.level \
+		and (parsed.badges as Dictionary).has("curiosity") and (parsed.unlocked_rides as Dictionary).has("duck")
+	results.append(["wave1_save", ok_save, "xp=%d lv=%d" % [Game.xp, Game.level]])
+
+	var all_ok := true
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("WAVE1 %-16s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	print("WAVE1TEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)

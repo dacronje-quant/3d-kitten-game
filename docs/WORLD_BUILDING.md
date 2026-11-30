@@ -146,6 +146,13 @@ so she stands about 1 m tall and the physics works in sensible units.
   | Wardrobe, any time | hanger button (top right) | Tab or B |
   | Help card | | H (shown at start on computers) |
 
+- **Cat Creator at startup.** On a first launch the game opens directly into the
+  **Cat Creator** (`world/outfits/cat_creator_ui.gd`) right on Home Meadow: pick
+  any of the 17 breeds, tweak coat patterns, fur & eye colors, body/ear/fluff
+  sliders, and a free starter accessory, then tap **Let's Play!** to save her
+  custom kitten and start playing. Returning launches show a quick **Welcome**
+  screen (**Let's Play!** or **Edit My Cat**), and she can also reopen the Cat
+  Creator anytime via **Edit Cat** in the Wardrobe.
 - **Wardrobe anywhere.** The hanger button opens the wardrobe where she
   stands (not in the air or on a ride). Out of doors the camera swings round
   to her face; jump, the X or the hanger again closes it. The cottage
@@ -297,6 +304,12 @@ godot --headless --path . --fixed-fps 60 -- --fresh --falltest
 
 # Open and close the wardrobe out in the meadow
 godot --headless --path . --fixed-fps 60 -- --fresh --wardrobetest
+
+# Start-of-game Cat Creator (breed, sliders, colors, starter accessory, save round-trip)
+godot --headless --path . --fixed-fps 60 -- --fresh --creatortest
+
+# Wave 1 Roblox extras (XP/levels, Emote Wheel & Trumpet, AI copy, Rescue + Badge Wall, Morph Pads, 6 Rides, Size Treats)
+godot --headless --path . --fixed-fps 60 -- --fresh --wave1test
 
 # Screenshot a sea friend: --ride=dolphin|turtle|whale
 

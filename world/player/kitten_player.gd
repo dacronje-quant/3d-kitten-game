@@ -13,6 +13,7 @@ extends CharacterBody3D
 
 signal respawned
 signal meowed
+signal emoted(emote_id: String)
 ## She walked into deep water (the world can offer a ride instead of a respawn).
 signal deep_water
 
@@ -83,6 +84,12 @@ var _air_frames := 0
 ## Seconds a launch (swing, slide, cannon) keeps its speed in the air.
 var _momentum := 0.0
 var _scale := 1.0
+var _size_timer := 0.0
+var _size_tween: Tween
+var active_emote := ""
+var _emote_layer: CanvasLayer
+var _emote_wheel: EmoteWheel
+var _emote_hearts: CPUParticles3D
 
 
 func _ready() -> void:
@@ -107,7 +114,7 @@ func _ready() -> void:
 	kitten = Kitten.new()
 	kitten.name = "Kitten"
 	if breed == null:
-		breed = load(Game.player_breed) as KittenBreed
+		breed = Game.load_player_breed()
 	kitten.breed = breed
 	kitten.fur_quality = 1 if OS.has_feature("mobile") else 2
 	kitten.scale = Vector3.ONE * MoveMetrics.KITTEN_SCALE
@@ -124,6 +131,8 @@ func _ready() -> void:
 	_build_shadow()
 	_build_sparkle()
 	_build_prompt()
+	_emote_hearts = Seat.make_hearts()
+	add_child(_emote_hearts)
 	last_safe = global_transform
 
 
@@ -144,6 +153,7 @@ static func setup_input_actions() -> void:
 		"meow": [KEY_M, {"pad": JOY_BUTTON_Y}],
 		"interact": [KEY_F, KEY_ENTER, {"pad": JOY_BUTTON_X}],
 		"wardrobe": [KEY_TAB, KEY_B, {"pad": JOY_BUTTON_BACK}],
+		"emote": [KEY_G],
 		"help": [KEY_H, KEY_F1],
 		"walk": [KEY_SHIFT],
 	}
@@ -200,13 +210,22 @@ func _physics_process(delta: float) -> void:
 	var action := _action_input()
 	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
 	if _wardrobe_input():
+		close_emote_wheel()
 		if activity is WardrobeSpot:
 			end_activity()
 		else:
 			open_wardrobe()
+	if _emote_input() and activity == null:
+		toggle_emote_wheel()
+	if _size_timer > 0.0:
+		_size_timer -= delta
+		if _size_timer <= 0.0 and absf(_scale - 1.0) > 0.02:
+			set_size_effect(1.0, 0.0)
 	if activity:
 		_drive_activity(delta, pressed, action)
 		return
+	if active_emote != "" and (wish.length() > 0.15 or pressed or action):
+		clear_emote()
 	if action:
 		var it := best_interactable()
 		if it and start_activity(it):
@@ -497,9 +516,29 @@ func set_breed(path: String) -> void:
 	var b := load(path) as KittenBreed
 	if b == null:
 		return
-	breed = b
+	breed = b.duplicate() as KittenBreed
 	Game.set_breed(path)
 	_apply_coat()
+
+
+## Applies a customised KittenBreed from the Cat Creator and saves it.
+func set_custom_breed(b: KittenBreed, save_as_my_cat := true) -> void:
+	if b == null:
+		return
+	breed = b.duplicate() as KittenBreed
+	Game.set_custom_breed(breed, save_as_my_cat)
+	if not _apply_coat():
+		kitten.breed = breed
+
+
+## Temporary breed morph (Morph Pads): never overwrites her saved custom cat.
+func set_morph_breed(b: KittenBreed) -> void:
+	if b == null:
+		return
+	breed = b.duplicate() as KittenBreed
+	Game.set_morph_breed(breed)
+	if not _apply_coat():
+		kitten.breed = breed
 
 
 ## Her breed, with a special coat (galaxy, rainbow...) if she's wearing one.
@@ -565,11 +604,13 @@ func _animate(delta: float, wish: Vector3) -> void:
 		_idle = 0.0
 	else:
 		_idle += delta
-		if _celebrate > 0.0 or _idle > 6.0:
+		if active_emote != "":
+			kitten.anim = _anim_for_emote(active_emote)
+		elif _celebrate > 0.0 or _idle > 6.0:
 			kitten.anim = Kitten.Anim.SIT
 		else:
 			kitten.anim = Kitten.Anim.IDLE
-		if _idle > 25.0:
+		if active_emote == "" and _idle > 25.0:
 			kitten.anim = Kitten.Anim.LOAF
 
 	# A quick squash on landing.
@@ -577,6 +618,8 @@ func _animate(delta: float, wish: Vector3) -> void:
 		_land_squash = maxf(0.0, _land_squash - delta * 5.0)
 		var s := sin(_land_squash * PI) * 0.16 * _land_squash
 		kitten.scale = Vector3(1.0 + s, 1.0 - s, 1.0 + s) * MoveMetrics.KITTEN_SCALE * _scale
+	elif _size_tween == null or not _size_tween.is_running():
+		kitten.scale = Vector3.ONE * MoveMetrics.KITTEN_SCALE * _scale
 
 
 func _build_shadow() -> void:
@@ -691,6 +734,21 @@ func open_wardrobe() -> bool:
 	return true
 
 
+## Opens the full Cat Creator (at game startup or whenever she taps Edit Cat).
+func open_cat_creator(startup := false) -> bool:
+	if activity or (not startup and not is_on_floor()):
+		return false
+	var spot := CatCreatorSpot.new()
+	spot.name = "CatCreator"
+	spot.startup = startup
+	get_tree().current_scene.add_child(spot)
+	spot.global_position = global_position
+	if not start_activity(spot, true):
+		spot.queue_free()
+		return false
+	return true
+
+
 func _action_input() -> bool:
 	if ai_active:
 		var a := ai_action
@@ -721,9 +779,124 @@ func _drive_activity(delta: float, pressed: bool, action: bool) -> void:
 ## Hands control to an activity. Returns false if it's busy.
 ## `force` skips the short cooldown after the last one (the dolphin catching
 ## her when she drops back into the sea right after hopping off).
+func _emote_input() -> bool:
+	if ai_active:
+		return false
+	var pressed := Input.is_action_just_pressed("emote")
+	if controls and controls.consume_emote():
+		pressed = true
+	return pressed
+
+
+func toggle_emote_wheel() -> void:
+	if _emote_layer and is_instance_valid(_emote_layer):
+		close_emote_wheel()
+		return
+	if activity != null:
+		return
+	_emote_layer = CanvasLayer.new()
+	_emote_layer.layer = 5
+	get_tree().current_scene.add_child(_emote_layer)
+	_emote_wheel = EmoteWheel.new()
+	_emote_layer.add_child(_emote_wheel)
+	_emote_wheel.closed.connect(close_emote_wheel)
+	_emote_wheel.emote_chosen.connect(func(id: String) -> void:
+		close_emote_wheel()
+		play_emote(id))
+	if controls:
+		controls.block_rect = Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	Sfx.play("click")
+
+
+func close_emote_wheel() -> void:
+	if _emote_layer and is_instance_valid(_emote_layer):
+		_emote_layer.queue_free()
+	_emote_layer = null
+	_emote_wheel = null
+	if controls and activity == null:
+		controls.block_rect = Rect2()
+
+
+func play_emote(id: String) -> void:
+	if activity != null:
+		return
+	active_emote = id
+	kitten.anim = _anim_for_emote(id)
+	kitten.set_emote_prop("trumpet" if id == "trumpet" else ("wand" if id == "magic" else ""))
+	match id:
+		"purr":
+			Sfx.play("purr", global_position)
+			kitten.slow_blink()
+			_burst_hearts()
+		"follow":
+			Sfx.play("meow", global_position + Vector3.UP, 1.3)
+			kitten.meow()
+			_burst_hearts()
+		"trumpet":
+			Sfx.play("trumpet", global_position + Vector3.UP)
+		"magic":
+			Sfx.play("sparkle", global_position + Vector3.UP)
+			_sparkle.global_position = global_position + Vector3.UP * 0.7
+			_sparkle.restart()
+		"dance", "wave", "roll":
+			Sfx.play("meow", global_position + Vector3.UP, 1.2)
+			kitten.meow()
+		_:
+			Sfx.play("click", global_position, 1.1)
+	emoted.emit(id)
+
+
+func clear_emote() -> void:
+	if active_emote == "":
+		return
+	active_emote = ""
+	if kitten:
+		kitten.set_emote_prop("")
+
+
+static func _anim_for_emote(id: String) -> Kitten.Anim:
+	match id:
+		"sit": return Kitten.Anim.SIT
+		"loaf", "purr": return Kitten.Anim.LOAF
+		"stretch": return Kitten.Anim.STRETCH
+		"wave", "follow": return Kitten.Anim.WAVE
+		"roll": return Kitten.Anim.ROLL
+		"groom": return Kitten.Anim.GROOM
+		"dance": return Kitten.Anim.DANCE
+		"trumpet": return Kitten.Anim.TRUMPET
+		"magic": return Kitten.Anim.ROYAL_BOW if Game.has_flag("outfit_crown") else Kitten.Anim.MAGIC_SPELL
+		_: return Kitten.Anim.SIT
+
+
+func _burst_hearts() -> void:
+	if _emote_hearts:
+		_emote_hearts.global_position = global_position + Vector3.UP * 1.2 * _scale
+		_emote_hearts.one_shot = true
+		_emote_hearts.restart()
+		_emote_hearts.emitting = true
+
+
+## Magic Milk (mult > 1) or Tiny Berry (mult < 1) temporary size effect.
+func set_size_effect(mult: float, duration := 45.0) -> void:
+	var target := 1.0 if (absf(_scale - mult) < 0.08 and absf(mult - 1.0) > 0.05) else mult
+	_size_timer = duration if absf(target - 1.0) > 0.05 else 0.0
+	if _size_tween and _size_tween.is_valid():
+		_size_tween.kill()
+	_size_tween = create_tween()
+	_size_tween.tween_method(func(v: float) -> void:
+		_scale = v
+		if kitten:
+			kitten.scale = Vector3.ONE * MoveMetrics.KITTEN_SCALE * _scale,
+		_scale, target, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_sparkle.global_position = global_position + Vector3.UP * 0.6
+	_sparkle.restart()
+
+
 func start_activity(a: Interactable, force := false) -> bool:
 	if activity or a == null or not a.can_use(self) or (_activity_cooldown > 0.0 and not force):
 		return false
+	close_emote_wheel()
+	clear_emote()
 	activity = a
 	a.rider = self
 	return_offer = 0.0
@@ -819,7 +992,8 @@ func jump_is_held() -> bool:
 
 func meow() -> void:
 	kitten.meow()
-	Sfx.play("meow", global_position + Vector3.UP, randf_range(0.95, 1.12))
+	var pitch := randf_range(0.95, 1.12) / sqrt(maxf(_scale, 0.35))
+	Sfx.play("meow", global_position + Vector3.UP, pitch)
 	meowed.emit()
 
 

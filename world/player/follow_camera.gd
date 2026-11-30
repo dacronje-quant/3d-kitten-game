@@ -33,6 +33,8 @@ var showcase := false:
 	set(v):
 		showcase = v
 		_showcase_free = false
+var showcase_distance := 3.8
+var showcase_h_offset := -0.75
 var _showcase_free := false
 var _recenter_t := 0.0
 
@@ -111,7 +113,7 @@ func _process(delta: float) -> void:
 	_vista_timer = maxf(0.0, _vista_timer - delta)
 	_recenter_t = maxf(0.0, _recenter_t - delta)
 	var hv := Vector3(target.velocity.x, 0.0, target.velocity.z)
-	camera.h_offset = lerpf(camera.h_offset, -0.75 if showcase else 0.0, 1.0 - exp(-delta * 4.0))
+	camera.h_offset = lerpf(camera.h_offset, showcase_h_offset if showcase else 0.0, 1.0 - exp(-delta * 4.0))
 	if showcase:
 		if not _showcase_free and target.kitten:
 			# Look at her face (the camera sits on her facing side).
@@ -149,7 +151,7 @@ func _apply() -> void:
 	if _vista_timer <= 0.0:
 		var want := minf(distance, 3.4) if indoor > 0 else distance + ride_distance
 		if showcase:
-			want = 3.8
+			want = showcase_distance
 		var dt := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
 		# Frame-rate independent (same feel at 60 and 120 Hz).
 		_arm.spring_length = lerpf(_arm.spring_length, want, 1.0 - exp(-dt * 9.75))
@@ -222,3 +224,19 @@ func _handle_input(delta: float) -> void:
 		_showcase_free = showcase
 	if zoom != 1.0:
 		distance = clampf(distance * zoom, min_distance, max_distance)
+
+
+## Manual orbit and zoom used by full-screen overlays (e.g. Cat Creator) when
+## TouchControls input is paused.
+func orbit_manual(delta_px: Vector2, zoom_mult := 1.0) -> void:
+	if delta_px != Vector2.ZERO:
+		yaw -= delta_px.x * 0.0055
+		pitch = clampf(pitch - delta_px.y * 0.004, -1.15, 0.3)
+		_manual_timer = 2.0
+		_recenter_t = 0.0
+		_showcase_free = showcase
+	if zoom_mult != 1.0:
+		if showcase:
+			showcase_distance = clampf(showcase_distance * zoom_mult, 2.0, 5.5)
+		else:
+			distance = clampf(distance * zoom_mult, min_distance, max_distance)

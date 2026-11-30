@@ -35,6 +35,11 @@ func begin(p: KittenPlayer) -> void:
 	_ui.closed.connect(func() -> void:
 		if rider:
 			rider.end_activity())
+	_ui.edit_cat_requested.connect(func() -> void:
+		if rider:
+			var pl := rider
+			pl.end_activity()
+			pl.open_cat_creator.call_deferred(false))
 	if p.controls:
 		p.controls.block_rect = _ui.panel_rect()
 	if portable and p.camera and p.camera.indoor <= 0:

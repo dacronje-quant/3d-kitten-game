@@ -50,6 +50,51 @@ func _ready() -> void:
 		_bind_climb(climb as ClimbPath)
 		# Re-rolling climbs (Wizard's Tower) build a fresh chest after this.
 		(climb as ClimbPath).generated.connect(_bind_climb.bind(climb))
+	_spawn_rescue_kitten(terrain)
+
+
+func _spawn_rescue_kitten(terrain: IslandTerrain) -> void:
+	if terrain == null or not RescueKitten.CATALOG.has(island_id):
+		return
+	var r := RescueKitten.make_for_island(island_id)
+	if r == null:
+		return
+	var info: Dictionary = RescueKitten.CATALOG[island_id]
+	var base_ang := float(info.angle)
+	var base_frac := float(info.frac)
+	var land := landing()
+	var best_pos := Vector3.ZERO
+	var best_slope := INF
+	var found := false
+	for df: float in [0.0, -0.08, 0.06, -0.14]:
+		for da: float in [0.0, 18.0, -18.0, 36.0, -36.0, 54.0, -54.0]:
+			var dist := clampf(radius * (base_frac + df), 11.5, radius * 0.78)
+			var ang := deg_to_rad(base_ang + da)
+			var px := cos(ang) * dist
+			var pz := sin(ang) * dist
+			if land and Vector2(px - land.position.x, pz - land.position.z).length() < 8.0:
+				continue
+			var py := _ground(terrain, Vector3(px, 0.0, pz))
+			if py < ground_y + 0.35:
+				continue
+			var sx := absf(_ground(terrain, Vector3(px + 1.0, 0.0, pz)) - _ground(terrain, Vector3(px - 1.0, 0.0, pz))) * 0.5
+			var sz := absf(_ground(terrain, Vector3(px, 0.0, pz + 1.0)) - _ground(terrain, Vector3(px, 0.0, pz - 1.0))) * 0.5
+			var slope := maxf(sx, sz)
+			if slope < best_slope:
+				best_slope = slope
+				best_pos = Vector3(px, py, pz)
+				found = true
+			if slope <= 0.45:
+				r.position = Vector3(px, py, pz)
+				add_child(r)
+				return
+	if found:
+		r.position = best_pos
+	else:
+		var ang0 := deg_to_rad(base_ang)
+		var d0 := maxf(11.5, radius * base_frac)
+		r.position = Vector3(cos(ang0) * d0, maxf(_ground(terrain, Vector3(cos(ang0) * d0, 0.0, sin(ang0) * d0)), ground_y + 0.35), sin(ang0) * d0)
+	add_child(r)
 
 
 func _bind_climb(climb: ClimbPath) -> void:

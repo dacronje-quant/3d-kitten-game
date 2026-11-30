@@ -139,8 +139,11 @@ static func from_dict(d: Dictionary) -> KittenBreed:
 	for prop in k.editable_props():
 		if not d.has(prop):
 			continue
-		if k.get(prop) is Color:
+		var cur: Variant = k.get(prop)
+		if cur is Color:
 			k.set(prop, Color.html(str(d[prop])))
+		elif cur is int:
+			k.set(prop, int(d[prop]))
 		else:
 			k.set(prop, d[prop])
 	return k

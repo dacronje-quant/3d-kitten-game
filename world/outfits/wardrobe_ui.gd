@@ -6,6 +6,7 @@ extends Control
 ## that slot off, tap the big X (or jump) to close. Icons only, no reading.
 
 signal closed
+signal edit_cat_requested
 
 const TAB_R := 40.0
 const CHIP := 112.0
@@ -54,7 +55,12 @@ func _grid_origin() -> Vector2:
 
 
 func _grid_bottom() -> float:
-	return panel_rect().end.y - FOOTER_H
+	return panel_rect().end.y - FOOTER_H - 12.0
+
+
+func _edit_cat_rect() -> Rect2:
+	var r := panel_rect()
+	return Rect2(Vector2(r.end.x - 196.0, r.end.y - 48.0), Vector2(174.0, 40.0))
 
 
 func _columns() -> int:
@@ -132,6 +138,10 @@ func _tap(p: Vector2) -> void:
 		Sfx.play("click")
 		closed.emit()
 		return
+	if _edit_cat_rect().has_point(p):
+		Sfx.play("click", null, 1.15)
+		edit_cat_requested.emit()
+		return
 	for i in 5:
 		if p.distance_to(_tab_center(i)) < TAB_R * 1.15:
 			slot = i
@@ -193,10 +203,14 @@ func _draw() -> void:
 			draw_rect(cr.grow(3), Color(1.0, 0.8, 0.3), false, 6.0)
 			draw_circle(cr.end - Vector2(14, 14), 13.0, Color(0.4, 0.8, 0.45))
 			draw_polyline(PackedVector2Array([cr.end - Vector2(20, 14), cr.end - Vector2(14, 8), cr.end - Vector2(7, 20)]), Color(1, 1, 1), 3.5, true)
-	# How many she has found, as two big numbers.
+	# How many she has found, as two big numbers, plus an "Edit Cat" pill.
 	var font := get_theme_default_font()
 	var txt := "%d / %d" % [Game.owned.size(), OutfitCatalog.count()]
 	draw_string(font, Vector2(r.position.x + 28, r.end.y - 16), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(0.6, 0.4, 0.55))
+	var er := _edit_cat_rect()
+	draw_rect(er, Color(0.96, 0.50, 0.48))
+	draw_rect(er, Color(1, 1, 1, 0.85), false, 3.0)
+	draw_string(font, Vector2(er.position.x, er.position.y + 28), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 22, Color.WHITE)
 
 
 ## Simple, readable silhouettes per slot (and per hat family), in the item's colours.

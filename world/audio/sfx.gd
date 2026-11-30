@@ -171,6 +171,29 @@ func _build_all() -> void:
 		var f := 900.0 - 1500.0 * t
 		var buzz := signf(_osc(f, 0)) * 0.25 + _osc(f * 1.5, 1) * 0.3
 		return (buzz + _soft_noise(rng, 0.15)) * exp(-t * 9.0) * 0.55)
+	# Toy Trumpet: cheerful 3-note brassy toot fanfare.
+	_streams.trumpet = _synth(0.75, func(t: float, d: float) -> float:
+		var f := 523.3 if t < 0.18 else (659.3 if t < 0.36 else 784.0)
+		var local := t if t < 0.18 else (t - 0.18 if t < 0.36 else t - 0.36)
+		var len_n := 0.16 if t < 0.36 else 0.36
+		var env := smoothstep(0.0, 0.015, local) * (1.0 - smoothstep(len_n * 0.65, len_n, local))
+		var v := _osc(f, 0) * 0.45 + _osc(f * 2.0, 1) * 0.32 + _osc(f * 3.0, 2) * 0.18 + _osc(f * 4.0, 3) * 0.08
+		return v * env * 0.75)
+	# Rubber Duck quack: playful cartoon squeak-quack.
+	_streams.quack = _synth(0.28, func(t: float, d: float) -> float:
+		var k := t / 0.28
+		var f := 640.0 - 240.0 * pow(k, 0.7) + 40.0 * sin(t * 95.0)
+		var v := _osc(f, 0) * 0.45 + _osc(f * 2.0, 1) * 0.35 + _osc(f * 3.0, 2) * 0.2
+		return v * smoothstep(0.0, 0.02, t) * (1.0 - smoothstep(0.16, 0.28, t)) * 0.7)
+	# Badge / Level-Up fanfare: rising 5-note sparkle bell.
+	_streams.badge = _synth(1.2, func(t: float, d: float) -> float:
+		var v := 0.0
+		var notes := [523.3, 659.3, 784.0, 1046.5, 1318.5]
+		for k in notes.size():
+			var t0 := k * 0.095
+			if t > t0:
+				v += _bell(notes[k], t - t0) * 0.32
+		return v)
 	# One marimba note, pitched up for the others (halves startup synthesis).
 	var base_note := _synth(0.9, func(t: float, d: float) -> float: return _marimba(SCALE[0], t))
 	for f in SCALE:
