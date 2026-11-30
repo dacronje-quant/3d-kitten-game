@@ -336,19 +336,134 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 			if shape == "eye_patch":
 				canvas.draw_line(c + Vector2(-30, -14) * k, c + Vector2(30, 6) * k, a.lightened(0.2), 4.0 * k, true)
 				canvas.draw_circle(c + Vector2(12, 4) * k, 14.0 * k, a)
+				canvas.draw_circle(c + Vector2(18, -3) * k, 2.5 * k, Color(1.0, 0.85, 0.35))
+			elif shape == "heart_glasses":
+				for sx: float in [-1.0, 1.0]:
+					var hc := c + Vector2(sx * 16, 0) * k
+					var pts := PackedVector2Array()
+					for i in 20:
+						var t := TAU * float(i) / 20.0
+						var hx := pow(sin(t), 3.0) * 16.0
+						var hy := -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
+						pts.append(hc + Vector2(hx, hy) * (0.78 * k))
+					canvas.draw_colored_polygon(pts, Color(a.r, a.g, a.b, 0.25))
+					pts.append(pts[0])
+					canvas.draw_polyline(pts, a, 4.0 * k, true)
+				canvas.draw_line(c + Vector2(-4, -2) * k, c + Vector2(4, -2) * k, a, 4.0 * k, true)
+			elif shape == "star_glasses":
+				for sx: float in [-1.0, 1.0]:
+					var sc := c + Vector2(sx * 16, 0) * k
+					var pts := PackedVector2Array()
+					for i in 10:
+						var ang := TAU * float(i) / 10.0 - PI * 0.5
+						var rr := (15.0 if i % 2 == 0 else 7.0) * k
+						pts.append(sc + Vector2(cos(ang), sin(ang)) * rr)
+					canvas.draw_colored_polygon(pts, Color(b.r, b.g, b.b, 0.35))
+					pts.append(pts[0])
+					canvas.draw_polyline(pts, a, 3.5 * k, true)
+				canvas.draw_line(c + Vector2(-4, -2) * k, c + Vector2(4, -2) * k, a, 3.5 * k, true)
+			elif shape == "monocle":
+				canvas.draw_circle(c + Vector2(4, -4) * k, 15.0 * k, Color(0.75, 0.9, 1.0, 0.45))
+				canvas.draw_arc(c + Vector2(4, -4) * k, 15.0 * k, 0.0, TAU, 24, a, 4.0 * k, true)
+				canvas.draw_line(c + Vector2(18, 2) * k, c + Vector2(22, 26) * k, b, 2.5 * k, true)
+			elif shape == "mask":
+				var pts := PackedVector2Array([
+					c + Vector2(-32, -8) * k, c + Vector2(-16, -16) * k, c + Vector2(0, -8) * k,
+					c + Vector2(16, -16) * k, c + Vector2(32, -8) * k, c + Vector2(26, 10) * k,
+					c + Vector2(0, 6) * k, c + Vector2(-26, 10) * k,
+				])
+				canvas.draw_colored_polygon(pts, a)
+				for sx: float in [-1.0, 1.0]:
+					canvas.draw_circle(c + Vector2(sx * 14, -2) * k, 6.5 * k, Color(0.98, 0.96, 1.0))
+			elif shape == "goggles":
+				canvas.draw_line(c + Vector2(-32, 0) * k, c + Vector2(32, 0) * k, b, 7.0 * k, true)
+				for sx: float in [-1.0, 1.0]:
+					canvas.draw_circle(c + Vector2(sx * 15, 0) * k, 14.0 * k, a)
+					canvas.draw_circle(c + Vector2(sx * 15, 0) * k, 9.5 * k, Color(0.72, 0.90, 1.0))
 			else:
 				for sx: float in [-1.0, 1.0]:
 					canvas.draw_circle(c + Vector2(sx * 16, 0) * k, 13.0 * k, a)
-					canvas.draw_circle(c + Vector2(sx * 16, 0) * k, 8.0 * k, Color(0.75, 0.9, 1.0) if shape != "sunglasses" else Color(0.15, 0.15, 0.2))
+					canvas.draw_circle(c + Vector2(sx * 16, 0) * k, 8.5 * k, Color(0.75, 0.9, 1.0) if shape != "sunglasses" else Color(0.15, 0.15, 0.2))
 				canvas.draw_line(c + Vector2(-4, -2) * k, c + Vector2(4, -2) * k, a, 4.0 * k)
 		2:
-			canvas.draw_arc(c + Vector2(0, -6) * k, 24.0 * k, 0.2, PI - 0.2, 14, a, 12.0 * k, true)
-			canvas.draw_rect(Rect2(c + Vector2(6, 8) * k, Vector2(12, 22) * k), b)
+			if shape == "bow_tie":
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-28, -16) * k, c + Vector2(-4, 0) * k, c + Vector2(-28, 16) * k]), a)
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(28, -16) * k, c + Vector2(4, 0) * k, c + Vector2(28, 16) * k]), a)
+				canvas.draw_circle(c, 8.0 * k, b)
+			elif shape == "bell_collar":
+				canvas.draw_arc(c + Vector2(0, -6) * k, 22.0 * k, 0.15, PI - 0.15, 16, a, 8.0 * k, true)
+				canvas.draw_circle(c + Vector2(0, 16) * k, 10.0 * k, Color(1.0, 0.82, 0.28))
+				canvas.draw_line(c + Vector2(-6, 17) * k, c + Vector2(6, 17) * k, Color(0.55, 0.36, 0.08), 2.5 * k, true)
+			elif shape == "bandana":
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-28, -12) * k, c + Vector2(28, -12) * k, c + Vector2(0, 24) * k]), a)
+				for px: float in [-10.0, 0.0, 10.0]:
+					canvas.draw_circle(c + Vector2(px, -2) * k, 3.0 * k, b)
+			elif shape == "pearls":
+				for i in 9:
+					var ang := lerpf(0.2, PI - 0.2, float(i) / 8.0)
+					canvas.draw_circle(c + Vector2(cos(ang) * 24.0, sin(ang) * 20.0 - 6.0) * k, 5.5 * k, a.lightened(0.12))
+			elif shape == "lei":
+				for i in 7:
+					var ang := lerpf(0.15, PI - 0.15, float(i) / 6.0)
+					var fc := a if i % 2 == 0 else b
+					canvas.draw_circle(c + Vector2(cos(ang) * 23.0, sin(ang) * 19.0 - 6.0) * k, 8.0 * k, fc)
+					canvas.draw_circle(c + Vector2(cos(ang) * 23.0, sin(ang) * 19.0 - 6.0) * k, 2.8 * k, Color(1.0, 0.88, 0.3))
+			elif shape == "ruff":
+				for i in 9:
+					var ang := lerpf(0.0, PI, float(i) / 8.0)
+					canvas.draw_circle(c + Vector2(cos(ang) * 24.0, sin(ang) * 16.0 - 4.0) * k, 9.0 * k, a if i % 2 == 0 else b)
+			else:
+				canvas.draw_arc(c + Vector2(0, -6) * k, 24.0 * k, 0.2, PI - 0.2, 14, a, 12.0 * k, true)
+				canvas.draw_rect(Rect2(c + Vector2(6, 8) * k, Vector2(12, 22) * k), b)
 		3:
-			for sx: float in [-1.0, 1.0]:
-				var pts := PackedVector2Array([c + Vector2(sx * 4, 4) * k, c + Vector2(sx * 34, -22) * k, c + Vector2(sx * 30, 14) * k])
+			if shape == "sweater":
+				canvas.draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-18, -22) * k, c + Vector2(18, -22) * k,
+					c + Vector2(32, -4) * k, c + Vector2(24, 6) * k, c + Vector2(18, 0) * k,
+					c + Vector2(18, 24) * k, c + Vector2(-18, 24) * k,
+					c + Vector2(-18, 0) * k, c + Vector2(-24, 6) * k, c + Vector2(-32, -4) * k,
+				]), a)
+				canvas.draw_rect(Rect2(c + Vector2(-18, -2) * k, Vector2(36, 9) * k), b)
+				canvas.draw_rect(Rect2(c + Vector2(-11, -24) * k, Vector2(22, 6) * k), b)
+			elif shape == "cape":
+				canvas.draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-14, -22) * k, c + Vector2(14, -22) * k,
+					c + Vector2(28, 24) * k, c + Vector2(-28, 24) * k,
+				]), a)
+				canvas.draw_circle(c + Vector2(0, -18) * k, 5.5 * k, Color(1.0, 0.84, 0.32))
+			elif shape == "backpack":
+				canvas.draw_rect(Rect2(c + Vector2(-19, -20) * k, Vector2(38, 42) * k), a)
+				canvas.draw_rect(Rect2(c + Vector2(-13, 2) * k, Vector2(26, 14) * k), b)
+				canvas.draw_arc(c + Vector2(0, -20) * k, 9.0 * k, PI, TAU, 12, a.darkened(0.15), 4.0 * k, true)
+			elif shape == "tutu":
+				canvas.draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-16, -12) * k, c + Vector2(16, -12) * k,
+					c + Vector2(32, 18) * k, c + Vector2(14, 14) * k, c + Vector2(0, 20) * k,
+					c + Vector2(-14, 14) * k, c + Vector2(-32, 18) * k,
+				]), a)
+				canvas.draw_rect(Rect2(c + Vector2(-17, -14) * k, Vector2(34, 7) * k), b)
+			elif shape == "jetpack":
+				for sx: float in [-1.0, 1.0]:
+					canvas.draw_rect(Rect2(c + Vector2(sx * 11 - 7, -18) * k, Vector2(14, 32) * k), a)
+					canvas.draw_colored_polygon(PackedVector2Array([
+						c + Vector2(sx * 11 - 7, -18) * k, c + Vector2(sx * 11 + 7, -18) * k, c + Vector2(sx * 11, -28) * k,
+					]), b)
+					canvas.draw_colored_polygon(PackedVector2Array([
+						c + Vector2(sx * 11 - 5, 16) * k, c + Vector2(sx * 11 + 5, 16) * k, c + Vector2(sx * 11, 28) * k,
+					]), Color(1.0, 0.65, 0.2))
+			elif shape == "shell":
+				var pts := PackedVector2Array()
+				for i in 13:
+					var ang := PI + PI * float(i) / 12.0
+					pts.append(c + Vector2(cos(ang) * 28.0, sin(ang) * 24.0 + 12.0) * k)
 				canvas.draw_colored_polygon(pts, a)
-				canvas.draw_circle(c + Vector2(sx * 22, -2) * k, 6.0 * k, b)
+				canvas.draw_circle(c + Vector2(0, 2) * k, 10.0 * k, b)
+				canvas.draw_rect(Rect2(c + Vector2(-30, 10) * k, Vector2(60, 7) * k), b)
+			else:
+				for sx: float in [-1.0, 1.0]:
+					var pts := PackedVector2Array([c + Vector2(sx * 4, 4) * k, c + Vector2(sx * 34, -22) * k, c + Vector2(sx * 30, 14) * k])
+					canvas.draw_colored_polygon(pts, a)
+					canvas.draw_circle(c + Vector2(sx * 22, -2) * k, 6.0 * k, b)
 		4:
 			draw_coat_icon(canvas, c, k, colors, shape)
 

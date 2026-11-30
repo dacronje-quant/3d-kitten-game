@@ -652,28 +652,40 @@ func set_emote_prop(prop_name: String) -> void:
 	att.bone_name = bone
 	att.set_meta("_emote_prop", true)
 	skeleton.add_child(att)
-	var mk := MeshKit.new()
-	mk.jitter = 0.0
-	var gold := Color(1.0, 0.82, 0.26)
+	var om := OutfitMesh.new()
+	var gold := Color(1.0, 0.82, 0.28)
 	var mi := MeshInstance3D.new()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if prop_name == "trumpet":
-		# Mini golden trumpet pointing forward (+Z) from the muzzle.
+		# Mini polished brass trumpet pointing forward (+Z) from the muzzle.
 		var bz := Basis(Vector3.RIGHT, PI * 0.5)
-		mk.cylinder(Transform3D(bz, Vector3(0, 0, 0.2)), 0.09, 0.11, 1.0, 10, gold)
-		mk.cylinder(Transform3D(bz, Vector3(0, 0, 1.2)), 0.11, 0.42, 0.65, 14, gold.lightened(0.08))
+		om.set_style(OutfitMesh.Mat.METAL, OutfitMesh.Pat.NONE, 6.0, gold.lightened(0.2), 0.08)
+		om.lathe(Transform3D(bz, Vector3(0, 0, 0.08)), [
+			Vector2(0.11, 0.0), Vector2(0.055, 0.10), Vector2(0.085, 0.20),
+			Vector2(0.10, 1.05), Vector2(0.16, 1.38), Vector2(0.32, 1.62), Vector2(0.44, 1.75),
+		], 18, gold, {"cap_bottom": true, "top_col": gold.lightened(0.14)})
+		# Brass tuning slide loop & 3 pearl-topped valve pistons.
+		om.torus(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0, -0.14, 0.72)), 0.14, 0.032, 16, 6, gold)
 		for k in 3:
-			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.12, 0.5 + k * 0.18)), 0.045, 0.045, 0.16, 6, Color(1, 0.96, 0.8))
-		mi.mesh = mk.commit()
+			var vz := 0.48 + float(k) * 0.16
+			om.lathe(Transform3D(Basis.IDENTITY, Vector3(0, 0.08, vz)), [Vector2(0.042, 0.0), Vector2(0.042, 0.18)], 8, gold)
+			om.set_style(OutfitMesh.Mat.GEM_PEARL, OutfitMesh.Pat.NONE, 6.0, Color.WHITE, 0.18)
+			om.ellipsoid(Transform3D(Basis.IDENTITY, Vector3(0, 0.27, vz)), Vector3(0.05, 0.025, 0.05), Color(1, 0.97, 0.90), 5, 8)
+			om.set_style(OutfitMesh.Mat.METAL, OutfitMesh.Pat.NONE, 6.0, gold.lightened(0.2), 0.08)
+		mi.mesh = om.commit()
 		var rest := skeleton.get_bone_global_rest(idx).origin
-		mi.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rh), hc + Vector3(0, -rh * 0.22, rh * 0.92) - rest)
+		mi.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rh), hc + Vector3(0, -rh * 0.22, rh * 0.96) - rest)
 	else:
-		# Magic star wand held by front paw.
-		var stick := Color(0.56, 0.35, 0.85)
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0, 0)), 0.06, 0.045, 1.6, 8, stick)
-		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 1.65, 0)), 0.28, gold, 5, 10)
-		mi.mesh = mk.commit()
-		mi.transform = Transform3D(Basis(Vector3.RIGHT, 0.9).scaled(Vector3.ONE * rh), Vector3(0, 0, rh * 0.2))
+		# Satin-wrapped magic star wand held by front paw with gleaming faceted 3D star!
+		var stick := Color(0.58, 0.34, 0.88)
+		om.set_style(OutfitMesh.Mat.SATIN_SILK, OutfitMesh.Pat.STRIPES, 7.0, gold)
+		om.lathe(Transform3D.IDENTITY, [Vector2(0.065, 0.0), Vector2(0.052, 0.8), Vector2(0.045, 1.55)], 12, stick, {"cap_bottom": true})
+		om.set_style(OutfitMesh.Mat.METAL, OutfitMesh.Pat.NONE, 6.0, gold, 0.45)
+		om.star3d(Transform3D(Basis.IDENTITY, Vector3(0, 1.72, 0)), 0.38, 0.17, 0.14, 5, gold)
+		om.set_style(OutfitMesh.Mat.GEM_PEARL, OutfitMesh.Pat.NONE, 6.0, Color(1.0, 0.72, 0.92), 0.55)
+		om.gem(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.72, 0.08)), 0.12, 0.06, 6, Color(1.0, 0.52, 0.84))
+		mi.mesh = om.commit()
+		mi.transform = Transform3D(Basis(Vector3.RIGHT, 0.9).scaled(Vector3.ONE * rh), Vector3(0, 0, rh * 0.22))
 	att.add_child(mi)
 
 

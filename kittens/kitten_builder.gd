@@ -208,6 +208,21 @@ func build() -> Result:
 	res.bone_parents = BONE_PARENTS
 	res.bone_rest = bone_pos
 	var front_shoulder: Vector3 = bone_pos[Bone.FL_UPPER]
+	var ear_l := _ear_frame(1.0)
+	var ear_r := _ear_frame(-1.0)
+	var ear_h := 0.07 * b.ear_size * b.head_size
+	var ear_w := 0.064 * b.ear_size * b.head_size * b.ear_width
+	var ear_top_y := (ear_l.base as Vector3).y + (ear_l.up as Vector3).y * ear_h * lerpf(1.0, 0.35, b.ear_fold)
+	var head_top := head_surface(Vector3.UP)
+	var head_side := head_surface(Vector3.RIGHT)
+	var head_front := head_surface(Vector3.BACK)
+	var head_back := head_surface(Vector3.FORWARD)
+	var cheek_pt := head_surface(cheek_dirs[0])
+	var brow_pt := head_surface(Vector3(0.0, 0.42, 0.91).normalized())
+	var neck_a := Vector3(0.0, yb + ry * 0.35, L * 0.38)
+	var neck_c := hc + Vector3(0.0, -Rh * 0.45, -Rh * 0.25)
+	var neck_r_mid := 0.048 * (1.0 + 0.3 * b.chubby) + 0.016 * b.ruff
+	var neck_r_base := 0.052 * (1.0 + 0.3 * b.chubby)
 	res.info = {
 		"body_y": yb, "body_ry": ry, "body_rx": rx, "body_length": L, "leg_height": leg_h,
 		"head_radius": Rh, "head_center": hc, "eye_radius": re,
@@ -217,6 +232,39 @@ func build() -> Result:
 		"belly_bottom": yb - ry * 0.98,
 		"tail_pitch": tail_pitch.duplicate(),
 		"tail_length": 0.24 * b.tail_length,
+		# Extended anatomical fit metrics for outfits.
+		"head_rx": head_side.x,
+		"head_ry": head_top.y,
+		"head_rz_front": head_front.z,
+		"head_rz_back": -head_back.z,
+		"head_width": b.head_width,
+		"face_flat": b.face_flat,
+		"cheeks": b.cheeks,
+		"muzzle": b.muzzle,
+		"cheek_x": cheek_pt.x,
+		"brow_pt": brow_pt,
+		"nose_pos": nose_pos,
+		"nose_r": nose_r,
+		"eye_l": eye_centers[0],
+		"eye_r": eye_centers[1],
+		"eye_front_z": eye_centers[0].z + re * 1.07,
+		"ear_base_l": ear_l.base,
+		"ear_base_r": ear_r.base,
+		"ear_up_l": ear_l.up,
+		"ear_up_r": ear_r.up,
+		"ear_height": ear_h,
+		"ear_width": ear_w,
+		"ear_fold": b.ear_fold,
+		"ear_top_y": ear_top_y,
+		"ear_gap_x": maxf(0.014, (ear_l.base as Vector3).x - ear_w * 0.38),
+		"neck_base": neck_a,
+		"neck_top": neck_c,
+		"neck_r_mid": neck_r_mid,
+		"neck_r_base": neck_r_base,
+		"chubby": b.chubby,
+		"ruff": b.ruff,
+		"spine_top_y": yb + 0.005 - 0.008 * b.chubby + ry * (1.0 + 0.08 * b.chubby),
+		"chest_front_z": L * 0.5 + ry * 0.78,
 	}
 	return res
 
@@ -323,22 +371,58 @@ func _leg_layout(leg: int) -> Dictionary:
 ## Surface point of the head relative to its centre, for a unit direction.
 ## This one function shapes the cheeks, muzzle, chin, eye sockets and flat faces.
 func head_surface(d: Vector3) -> Vector3:
-	var e := Vector3(d.x * 1.08 * b.head_width, d.y * 0.92, d.z * 0.96) * Rh
+	return head_point(b, d)
+
+
+## Static version of head_surface() so OutfitBuilder can conform straps and
+## masks to the exact skull surface of any breed.
+static func head_point(br: KittenBreed, d: Vector3) -> Vector3:
+	var rh := 0.082 * br.head_size
+	var fl := br.face_flat
+	var eye_up := 0.06 + 0.04 * fl
+	var ed0 := Vector3(0.4, eye_up, 0.915).normalized()
+	var ed1 := Vector3(-0.4, eye_up, 0.915).normalized()
+	var m_dir := Vector3(0.0, -0.42 + 0.12 * fl, 0.91).normalized()
+	var c_dir := Vector3(0.0, -0.78, 0.62).normalized()
+	var ck0 := Vector3(0.72, -0.34, 0.6).normalized()
+	var ck1 := Vector3(-0.72, -0.34, 0.6).normalized()
+	var e := Vector3(d.x * 1.08 * br.head_width, d.y * 0.92, d.z * 0.96) * rh
 	var add := 0.0
-	var ch := 0.1 * (0.35 + b.cheeks)
-	add += ch * (_g(d, cheek_dirs[0], 0.36) + _g(d, cheek_dirs[1], 0.36))
-	var mz := (0.06 + 0.16 * b.muzzle) * (1.0 - 0.75 * flat)
-	add += mz * _g(d, muzzle_dir, 0.26)
-	var pad := (0.05 + 0.05 * b.muzzle) * (1.0 - 0.5 * flat)
-	add += pad * (_g(d, Vector3(0.21, -0.4 + 0.1 * flat, 0.89).normalized(), 0.17)
-		+ _g(d, Vector3(-0.21, -0.4 + 0.1 * flat, 0.89).normalized(), 0.17))
-	add += 0.05 * _g(d, chin_dir, 0.22)
-	add -= 0.075 * (_g(d, eye_dirs[0], 0.2) + _g(d, eye_dirs[1], 0.2))
+	var ch := 0.1 * (0.35 + br.cheeks)
+	add += ch * (_g(d, ck0, 0.36) + _g(d, ck1, 0.36))
+	var mz := (0.06 + 0.16 * br.muzzle) * (1.0 - 0.75 * fl)
+	add += mz * _g(d, m_dir, 0.26)
+	var pad := (0.05 + 0.05 * br.muzzle) * (1.0 - 0.5 * fl)
+	add += pad * (_g(d, Vector3(0.21, -0.4 + 0.1 * fl, 0.89).normalized(), 0.17)
+		+ _g(d, Vector3(-0.21, -0.4 + 0.1 * fl, 0.89).normalized(), 0.17))
+	add += 0.05 * _g(d, c_dir, 0.22)
+	add -= 0.075 * (_g(d, ed0, 0.2) + _g(d, ed1, 0.2))
 	add += 0.03 * _g(d, Vector3(0.0, 0.45, 0.89).normalized(), 0.3)
-	var p := e + d * add * Rh
+	var p := e + d * add * rh
 	if p.z > 0.0:
-		p.z *= 1.0 - 0.28 * flat
+		p.z *= 1.0 - 0.28 * fl
 	return p
+
+
+## Exact torso cross-section at parameter u in [0..1] (0 = rump, 1 = chest),
+## matching _build_body() so fitted clothes and harnesses conform cleanly.
+static func body_section(info: Dictionary, u: float) -> Dictionary:
+	var uc := clampf(u, 0.0, 1.0)
+	var ch: float = float(info.get("chubby", 0.35))
+	var yb_v: float = float(info.get("body_y", 0.16))
+	var rx_v: float = float(info.get("body_rx", 0.06))
+	var ry_v: float = float(info.get("body_ry", 0.07))
+	var len_v: float = float(info.get("body_length", 0.25))
+	var knots := [Vector2(0.0, 0.84), Vector2(0.2, 0.97), Vector2(0.48, 0.88 + 0.1 * ch),
+		Vector2(0.78, 1.0), Vector2(1.0, 0.9)]
+	var g := _profile(uc, knots)
+	var sag := sin(PI * uc)
+	var center := Vector3(0.0, yb_v + 0.005 * sag - 0.008 * ch * sag + 0.01 * uc * uc, -len_v * 0.5 + uc * len_v)
+	return {
+		"center": center,
+		"rx": rx_v * g,
+		"ry": ry_v * g * (1.0 + 0.08 * ch * sag + 0.05 * smoothstep(0.5, 0.95, uc)),
+	}
 
 
 ## Angular gaussian bump centred on direction [param c] with width [param w] in radians.

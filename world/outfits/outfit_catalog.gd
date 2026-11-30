@@ -78,6 +78,7 @@ const SHAPES := [
 	["cape", "Cape", Slot.BACK, Rarity.RARE, ["Cherry", "Midnight", "Lavender", "Golden"]],
 	["backpack", "Backpack", Slot.BACK, Rarity.COMMON, ["Cherry", "Sky", "Mint", "Sunny"]],
 	["tutu", "Tutu", Slot.BACK, Rarity.RARE, ["Bubblegum", "Lavender", "Sky"]],
+	["sweater", "Cozy Sweater", Slot.BACK, Rarity.COMMON, ["Cherry", "Sky", "Mint", "Sunny", "Lavender"]],
 	["jetpack", "Toy Jetpack", Slot.BACK, Rarity.EPIC, ["Silver", "Cherry"]],
 	["shell", "Turtle Shell", Slot.BACK, Rarity.RARE, ["Leafy", "Ocean"]],
 ]

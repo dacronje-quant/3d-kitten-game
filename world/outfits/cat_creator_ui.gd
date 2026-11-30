@@ -740,6 +740,11 @@ func set_prop(prop: String, value: Variant) -> void:
 		if player and player.kitten:
 			player.kitten.breed.set(prop, value)
 			player.kitten.refresh_materials()
+			if prop == "fur_length":
+				if _starter_item != "":
+					select_starter_accessory(_starter_item)
+				else:
+					OutfitBuilder.dress(player.kitten, Game.equipped)
 	else:
 		_rebuild_pending = true
 	breed_edited.emit()
