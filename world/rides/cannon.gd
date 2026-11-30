@@ -39,8 +39,18 @@ func _init() -> void:
 	prompt_height = 2.6
 
 
+## The cannon is painted to match its island.
+const ISLAND_COLORS := {
+	"beach_bay": Color(0.95, 0.42, 0.45), "mushroom_forest": Color(0.62, 0.45, 0.88), "candy_clouds": Color(1.0, 0.55, 0.75),
+	"snowy_peaks": Color(0.45, 0.68, 0.95), "wizards_tower": Color(0.42, 0.3, 0.72), "fairy_ballet": Color(0.98, 0.7, 0.8),
+	"jungle_forest": Color(0.4, 0.62, 0.3), "sky_castle": Color(1.0, 0.8, 0.35),
+}
+
+
 func _ready() -> void:
 	super()
+	if not Engine.is_editor_hint():
+		color = ISLAND_COLORS.get(here(), color)
 	var mk := MeshKit.new()
 	var wood := Color(0.62, 0.44, 0.3)
 	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.45, 0)), Vector3(1.3, 0.5, 1.8), wood, wood.lightened(0.1))

@@ -54,6 +54,9 @@ func _ready() -> void:
 	Music.play_island(music_track, day_night.is_night(), 0.6)
 	day_night.night_changed.connect(func(n: bool) -> void: Music.play_island(_music_for(Game.current_island), n, 3.0))
 	Game.island_changed.connect(func(id: String) -> void: Music.play_island(_music_for(id), day_night.is_night(), 2.5))
+	var clouds := SkyClouds.new()
+	clouds.name = "SkyClouds"
+	add_child(clouds)
 	streamer = IslandStreamer.new()
 	streamer.name = "IslandStreamer"
 	add_child(streamer)

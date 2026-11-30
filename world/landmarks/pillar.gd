@@ -38,6 +38,7 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 			for k in 10:
 				var y0 := h * k / 10.0
 				solid.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, y0 - 0.5, 0)), r * (1.0 - k * 0.02), r * (0.96 - k * 0.02), h / 10.0 + 0.5, 10, Color(0.62, 0.48, 0.32).lerp(Color(0.7, 0.55, 0.38), float(k % 2)), false)
+			deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, h - 0.1, 0)), r * 0.62, r * 0.5, 2.5, 10, Color(0.66, 0.52, 0.35), false)
 			for k in 7:
 				var a := TAU * k / 7.0
 				var dir := Vector3(cos(a), -0.25, sin(a)).normalized()
@@ -57,12 +58,14 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 			var stem := Color(0.95, 0.93, 0.85) if kind == Kind.TOADSTOOL else Color(0.5, 0.75, 0.4)
 			solid.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.5, 0)), r * 1.2, r * 0.8, h + 0.5, 10, stem, false, 4)
 			var cap := Color(0.55, 0.45, 0.95) if kind == Kind.TOADSTOOL else Color(1.0, 0.7, 0.85)
+			deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, h - 0.1, 0)), r * 0.55, r * 0.5, 2.2, 10, stem, false)
 			deco.dome(Transform3D(Basis.IDENTITY, Vector3(0, h + 2.0, 0)), 2.4, 1.2, cap, 6, 16, cap.darkened(0.2))
 			for k in 6:
 				var a := TAU * k / 6.0
 				glow.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 1.3, h + 2.8, sin(a) * 1.3)), 0.3, Color(1, 1, 0.95), 3, 6, 0.0, 0.0, 0.4)
 		Kind.CRYSTAL:
 			solid.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.5, 0)), r * 1.1, r * 0.7, h + 0.5, 6, Color(0.6, 0.5, 0.9), false, 3)
+			deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, h - 0.1, 0)), r * 0.55, 0.85, 1.65, 6, Color(0.6, 0.5, 0.9), false)
 			glow.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, h + 1.5, 0)), 0.9, 0.0, 2.2, 6, Color(0.7, 0.6, 1.0))
 			for k in 5:
 				var a := TAU * k / 5.0
@@ -72,7 +75,8 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 			solid.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.5, 0)), r, r, h + 0.5, 10, Color(1, 1, 1), false)
 			for k in 8:
 				deco.cylinder(Transform3D(Basis(Vector3.RIGHT, 0.4), Vector3(0, h * k / 8.0, 0)), r + 0.02, r + 0.02, 0.2, 10, Color(1.0, 0.45, 0.55), false)
-			var top := Vector3(0, h + 2.6, 0)
+			var top := Vector3(0, h + 3.4, 0)
+			deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, h - 0.1, 0)), r * 0.45, r * 0.45, 1.4, 10, Color(1, 1, 1), false)
 			deco.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), top + Vector3(0, 0, -0.4)), 2.2, 2.2, 0.8, 20, Color(1.0, 0.6, 0.8))
 			for k in 4:
 				deco.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), top + Vector3(0, 0, 0.41)), 2.0 - k * 0.5, 2.0 - k * 0.5, 0.02, 20, [Color(1, 1, 1), Color(0.6, 0.85, 1.0), Color(1, 1, 0.6), Color(1, 1, 1)][k], false)
@@ -81,9 +85,15 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 			glow.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, h + 0.2, 0)), 0.5, 0.0, 1.6, 6, Color(0.8, 0.95, 1.0))
 		Kind.PINE:
 			solid.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.5, 0)), r, r * 0.8, h + 0.5, 8, Color(0.45, 0.33, 0.26), false)
-			for k in 4:
-				var y := h * 0.3 + k * (h * 0.22)
-				deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), 3.0 - k * 0.55, 0.1, 2.6, 9, Color(0.25, 0.5, 0.38), true, 1, Color(0.95, 0.97, 1.0))
+			deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, h - 0.1, 0)), r * 0.5, r * 0.4, 1.4, 8, Color(0.45, 0.33, 0.26), false)
+			for k in 3:
+				var y := h + 1.2 + k * 0.9
+				deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), 2.0 - k * 0.5, 0.1, 1.7, 9, Color(0.25, 0.5, 0.38), true, 1, Color(0.95, 0.97, 1.0))
+			# A few low boughs on the trunk (small enough to climb past).
+			for k in 6:
+				var a := rng.randf() * TAU
+				var y := rng.randf_range(1.5, h - 1.0)
+				deco.cylinder(Transform3D(BuiltLandmark.basis_y(Vector3(cos(a), 0.5, sin(a))), Vector3(0, y, 0)), 0.08, 0.0, 1.0, 4, Color(0.25, 0.5, 0.38))
 		Kind.BOOKS:
 			var y := -0.4
 			var k := 0

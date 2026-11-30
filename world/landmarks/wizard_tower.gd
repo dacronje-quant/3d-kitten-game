@@ -57,16 +57,16 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 			deco.box(Transform3D(b, p), Vector3(0.9, 1.4, 0.1), STONE_2.darkened(0.3))
 			glow.box(Transform3D(b, p + Vector3(cos(a), 0, sin(a)) * 0.04), Vector3(0.7, 1.2, 0.04), floor_cols[i])
 	# Front door.
-	deco.box(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(0, 1.2, 3.42)), Vector3(1.4, 2.4, 0.12), Color(0.45, 0.3, 0.2))
-	# Roof with a golden star.
+	deco.box(Transform3D(Basis.IDENTITY, Vector3(0, 1.2, 3.42)), Vector3(1.4, 2.4, 0.12), Color(0.45, 0.3, 0.2))
+	# Roof with a golden star (sitting on the battlements).
 	solid.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, top, 0)), 3.3, 3.3, 0.4, 20, STONE)
 	BuiltLandmark.crenels(solid, top + 0.4, 3.1, 12, Vector3(0.6, 0.6, 0.4), STONE.lightened(0.05))
-	deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, top + 2.6, 0)), 3.0, 0.0, 6.5, 16, ROOF, true, 4, ROOF.lightened(0.15), 0.0, 0.6)
+	deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, top + 0.5, 0)), 3.0, 0.0, 6.5, 16, ROOF, true, 4, ROOF.lightened(0.15), 0.0, 0.6)
 	for k in 6:
 		var a := TAU * k / 6.0
-		var p := Vector3(cos(a) * 2.0, top + 4.0 + (k % 2) * 1.2, sin(a) * 2.0)
+		var p := Vector3(cos(a) * 2.0, top + 1.9 + (k % 2) * 1.2, sin(a) * 2.0) * Vector3(1.0 - (k % 2) * 0.25, 1.0, 1.0 - (k % 2) * 0.25)
 		glow.sphere(Transform3D(Basis.IDENTITY, p), 0.14, Color(1.0, 0.9, 0.5), 3, 6)
-	var star := Vector3(0.6, top + 9.3, 0)
+	var star := Vector3(0.0, top + 7.4, 0)
 	for k in 5:
 		var a := TAU * k / 5.0 - PI * 0.5
 		glow.tri(star, star + Vector3(cos(a), sin(a), 0) * 0.9, star + Vector3(cos(a + 0.6), sin(a + 0.6), 0) * 0.35, Color(1.0, 0.85, 0.3), Vector3.BACK)

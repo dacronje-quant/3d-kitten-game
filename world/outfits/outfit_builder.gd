@@ -67,6 +67,20 @@ static func _bone_pos(kitten: Kitten, bone: String) -> Vector3:
 	return kitten.skeleton.get_bone_global_rest(i).origin if i >= 0 else Vector3.ZERO
 
 
+## A closed loop of thin bars (glasses rims).
+static func _rim(mk: MeshKit, pts: PackedVector3Array, thick: float, col: Color) -> void:
+	for i in pts.size():
+		var p0 := pts[i]
+		var p1 := pts[(i + 1) % pts.size()]
+		var d := p1 - p0
+		if d.length() < 0.0001:
+			continue
+		var x := d.normalized()
+		var z := Vector3.BACK
+		var y := z.cross(x).normalized()
+		mk.box(Transform3D(Basis(x, y, z), (p0 + p1) * 0.5), Vector3(d.length() + thick * 0.6, thick, thick), col)
+
+
 static func make_mesh(item: Dictionary, params := {}) -> ArrayMesh:
 	var key := "%s|%s" % [item.get("id", ""), str(params)]
 	if _cache.has(key):
@@ -128,11 +142,29 @@ static func make_mesh(item: Dictionary, params := {}) -> ArrayMesh:
 			mk.sphere(X.translated(Vector3(0.6, -0.05, 0.35)), 0.18, b, 4, 8)
 		"pirate_hat":
 			mk.dome(X.translated(Vector3(0, -0.3, 0)), 0.78, 0.6, a, 5, 16)
-			for sx: float in [-1.0, 1.0]:
-				mk.tri(Vector3(sx * 1.2, 0.05, 0.1), Vector3(0, 0.55, 0.15), Vector3(0, -0.3, 0.2), a.lightened(0.05), Vector3(0, 0, 1))
-				mk.tri(Vector3(sx * 1.2, 0.05, 0.1), Vector3(0, -0.3, 0.2), Vector3(0, 0.55, 0.15), a.darkened(0.1), Vector3(0, 0, -1))
-			mk.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.15, 0.2)), 0.2, 0.2, 0.04, 10, Color(1, 1, 1))
-			mk.sphere(X.translated(Vector3(0, 0.15, 0.24)), 0.09, b, 3, 6)
+			# A bicorne: front and back brims that curve round the crown and
+			# turn up into points at the sides, with a gold trim.
+			var gold := Color(1.0, 0.82, 0.35)
+			for side: float in [1.0, -1.0]:
+				var n := 12
+				for i in n:
+					var corners: Array[Vector3] = []
+					for j in [i, i + 1]:
+						var u: float = lerpf(-1.0, 1.0, float(j) / n)
+						var x := u * 1.25
+						var y0 := -0.3 + 0.38 * u * u
+						var y1 := y0 + 0.8 * (1.0 - u * u) + 0.04
+						var z := side * (0.3 - 0.32 * u * u)
+						corners.append_array([Vector3(x, y0, z), Vector3(x, y1, z)])
+					var col := a.lightened(0.05) if side > 0.0 else a.darkened(0.05)
+					var out := Vector3(0, 0, side)
+					mk.tri(corners[0], corners[1], corners[2], col, out)
+					mk.tri(corners[2], corners[1], corners[3], col, out)
+					mk.tri(corners[0], corners[2], corners[1], col, -out)
+					mk.tri(corners[2], corners[3], corners[1], col, -out)
+					_rim(mk, PackedVector3Array([corners[1] + Vector3(0, 0, side * 0.01), corners[3] + Vector3(0, 0, side * 0.01)]), 0.05, gold)
+			mk.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.12, 0.31)), 0.17, 0.17, 0.04, 10, Color(1, 1, 1))
+			mk.sphere(X.translated(Vector3(0, 0.12, 0.34)), 0.08, b, 3, 6)
 		"wizard_hat", "witch_hat":
 			var brim := 1.0 if shape == "wizard_hat" else 1.25
 			mk.cylinder(X.translated(Vector3(0, -0.22, 0)), brim, brim * 0.92, 0.07, 18, a)
@@ -206,22 +238,24 @@ static func make_mesh(item: Dictionary, params := {}) -> ArrayMesh:
 			for sx in sides:
 				var c := Vector3(sx * dx, 0, 0.02)
 				var bx := Basis(Vector3.RIGHT, PI * 0.5)
-				if shape == "heart_glasses" or shape == "star_glasses":
-					var pts := 10 if shape == "star_glasses" else 0
-					if pts > 0:
-						for k in pts:
-							var a0 := TAU * k / pts - PI * 0.5
-							var a1 := TAU * (k + 1) / pts - PI * 0.5
-							var r0 := er * (1.3 if k % 2 == 0 else 0.6)
-							var r1 := er * (1.3 if (k + 1) % 2 == 0 else 0.6)
-							mk.tri(c, c + Vector3(cos(a0) * r0, -sin(a0) * r0, 0), c + Vector3(cos(a1) * r1, -sin(a1) * r1, 0), a, Vector3.BACK)
+				# Open wire rims so her sparkly eyes show through (only
+				# sunglasses keep a dark lens).
+				var outline := PackedVector3Array()
+				var pts := 40
+				for k in pts:
+					var t := TAU * k / pts
+					var o: Vector2
+					if shape == "heart_glasses":
+						o = Vector2(pow(sin(t), 3.0) * 16.0, 13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)) / 15.0 * er * 1.05
+					elif shape == "star_glasses":
+						var rr := er * lerpf(0.7, 1.35, pow(0.5 + 0.5 * cos(t * 5.0), 2.0))
+						o = Vector2(cos(t + PI * 0.5), sin(t + PI * 0.5)) * rr
 					else:
-						for hx: float in [-1.0, 1.0]:
-							mk.cylinder(Transform3D(bx, c + Vector3(hx * er * 0.45, er * 0.25, -0.02)), er * 0.6, er * 0.6, 0.05, 10, a)
-						mk.tri(c + Vector3(-er * 1.05, er * 0.2, 0.02), c + Vector3(er * 1.05, er * 0.2, 0.02), c + Vector3(0, -er * 1.0, 0.02), a, Vector3.BACK)
-				else:
-					mk.cylinder(Transform3D(bx, c + Vector3(0, 0, -0.03)), er, er, 0.06, 14, a)
-					mk.cylinder(Transform3D(bx, c + Vector3(0, 0, -0.025)), er * 0.78, er * 0.78, 0.07, 14, lens)
+						o = Vector2(cos(t), sin(t)) * er
+					outline.append(c + Vector3(o.x, o.y, -0.03))
+				_rim(mk, outline, 0.055, a)
+				if shape == "sunglasses":
+					mk.cylinder(Transform3D(bx, c + Vector3(0, 0, -0.025)), er * 0.95, er * 0.95, 0.04, 14, lens)
 				if shape == "monocle":
 					mk.cylinder(Transform3D(Basis.IDENTITY, c + Vector3(er * 0.7, -er * 2.2, 0)), 0.015, 0.015, er * 1.6, 3, b)
 			if shape != "monocle":
@@ -234,8 +268,10 @@ static func make_mesh(item: Dictionary, params := {}) -> ArrayMesh:
 			var dx: float = params.get("eye_dx", 0.42)
 			var er: float = params.get("eye_r", 0.3)
 			mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 1.0, 0.3)), Vector3(dx, 0, 0.03)), er * 1.35, a, 5, 10)
-			mk.cylinder(Transform3D(Basis(Vector3.BACK, 0.45) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.25, -0.45)), 1.02, 1.02, 0.08, 20, a.lightened(0.1), false)
-			mk.sphere(X.translated(Vector3(dx, er * 0.3, 0.1)), er * 0.3, b, 3, 6)
+			# Strap: a band round the head (axis up, tipped toward the patch side).
+			mk.cylinder(Transform3D(Basis(Vector3.BACK, 0.35), Vector3(0, 0.12, -0.55)), 1.0, 1.0, 0.08, 20, a.lightened(0.1), false)
+			# A tiny gold stud (not a glowing red dot).
+			mk.sphere(X.translated(Vector3(dx + er * 0.35, er * 0.45, 0.08)), er * 0.12, Color(1.0, 0.82, 0.35), 3, 6)
 		"mask":
 			var dx: float = params.get("eye_dx", 0.42)
 			var er: float = params.get("eye_r", 0.3)
