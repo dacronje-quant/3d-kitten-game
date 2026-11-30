@@ -16,6 +16,10 @@ extends Node3D
 @export var deck_radius := 5.0
 ## The camera's "look from outside" helper is active within this radius.
 @export var camera_radius := 14.0
+## A hollow landmark climbed on the inside (the Wizard's Tower): the climb
+## hugs the inner wall (`wall_radius`), the top deck is a balcony ring round
+## the wall, and the camera looks out from the middle.
+@export var interior := false
 
 
 func _enter_tree() -> void:
@@ -25,6 +29,26 @@ func _enter_tree() -> void:
 ## Solid radius of the landmark at local height `h` (override per landmark).
 func climb_radius(_h: float) -> float:
 	return 1.5
+
+
+## Interior landmarks: how far out platforms may reach at local height `h`
+## (the inner wall, less anything hung on it).
+func wall_radius(_h: float) -> float:
+	return 8.0
+
+
+## Interior landmarks: the open middle that platforms and jumps keep out of.
+func open_radius() -> float:
+	return 3.0
+
+
+## True if `world_pos` is inside an interior landmark's walls.
+func is_inside(world_pos: Vector3) -> bool:
+	if not interior:
+		return false
+	var h := local_height(world_pos)
+	var o := Vector2(world_pos.x - global_position.x, world_pos.z - global_position.z)
+	return h > -1.0 and h < climb_top + 6.0 and o.length() < wall_radius(maxf(h, 0.0)) + 0.4
 
 
 ## The wall's radius right at deck height (the deck ring's inner edge):

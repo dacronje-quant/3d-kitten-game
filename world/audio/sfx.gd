@@ -166,6 +166,11 @@ func _build_all() -> void:
 		var f := 520.0 + 380.0 * sin(PI * minf(k * 1.3, 1.0)) - 120.0 * k
 		var v := _osc(f, 0) * 0.5 + _osc(f * 2.0, 1) * 0.25 + _osc(f * 3.0, 2) * 0.12
 		return v * smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.3, 0.45, t)) * 0.7)
+	# Zap: a soft buzzy fizz falling in pitch (Wizard's Tower lasers and spikes).
+	_streams.zap = _synth(0.35, func(t: float, d: float) -> float:
+		var f := 900.0 - 1500.0 * t
+		var buzz := signf(_osc(f, 0)) * 0.25 + _osc(f * 1.5, 1) * 0.3
+		return (buzz + _soft_noise(rng, 0.15)) * exp(-t * 9.0) * 0.55)
 	# One marimba note, pitched up for the others (halves startup synthesis).
 	var base_note := _synth(0.9, func(t: float, d: float) -> float: return _marimba(SCALE[0], t))
 	for f in SCALE:

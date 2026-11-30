@@ -60,36 +60,51 @@ Falling off the Sky Castle sparkles her back onto the island, not into the sea.
 
 ## Wizard's Tower: the obby
 
-The tower is a fresh climb **every visit** (`ClimbPath.regenerate_on_load`):
+The tower is **climbed on the inside**. It's a wide, hollow stone tower (26 m across, 35 m to the top balcony). She walks in through the front door. The climb works its way up round the inner wall, but it isn't just a spiral: it crosses the tower wall to wall on glass bridges, climbs ladders to high ledges, and can turn back the other way after a crossing.
 
-- **Five floors**, each with its own look:
-  1. Library (spell books)
-  2. Potion Lab (corks and potions)
-  3. Crystal Cave (crystal shards)
-  4. Star Room (gold stars)
-  5. Clock Room (brass gears)
-- **Each floor draws its own random mix** from ten platform types. Pads are always in the mix, plus three others:
+- **Merlin the Wizard** (`TowerWizard`) floats in the open middle on a glowing rune disc, a little ahead of her and facing her.
+  - The tower starts empty. When she walks in, he waves his staff and the first floor's platforms pop into being, one after another.
+  - When she reaches a floor's lantern balcony, he conjures the next floor.
+  - Tap the rune circle on the ground floor (the spell-book button) and he rolls a **brand-new tower**.
+  - He also rolls a new one by himself once she has opened the chests and come back down.
+- **A fresh tower every visit, too.** It also re-rolls each time the island loads (`ClimbPath.regenerate_on_load`). There's no timer: it never changes under her mid-climb.
+- **Five floors**, each with its own look on the inner wall:
+  1. Library (bookshelves, spell-book pads)
+  2. Potion Lab (shelves of glowing bottles, cork pads)
+  3. Crystal Cave (crystal clusters, crystal pads)
+  4. Star Room (night-blue wall with stars and a moon, star pads)
+  5. Clock Room (brass gears and a clock face, gear pads)
+- **Each floor draws its own random mix** of platform types: plain pads plus four others (one of them always an obstacle: spikes, a laser sweeper or a laser gate). Most floors also get a glass bridge and/or ladders.
 
   | Type | What it does |
   |---|---|
   | Pad | Steady ledge |
-  | Branch | Beam |
+  | Branch | Beam out from the wall |
   | Bouncer | Launches her high |
-  | Leaf | Carries her across a gap |
-  | **Spinner** | Turns slowly, carrying her round |
-  | **Crumble** | Shakes, falls, comes back |
-  | **Blink** | Vanishes for a moment |
-  | **Lift** | Rises and sinks |
-  | **Pendulum** | Swings |
-  | **Orbit** | Circles a point |
+  | Leaf | A flying carpet that carries her across a gap |
+  | Spinner | Turns slowly, carrying her round |
+  | Crumble | Shakes, falls, comes back |
+  | Blink | Vanishes for a moment |
+  | Lift | Rises and sinks |
+  | Pendulum | Swings |
+  | Orbit | Circles a point |
+  | **Block** | Small floating block (books, crates, crystal, star or brass): hop block to block |
+  | **Spikes** | Spikes pop up on a beat. They wiggle and click first, so she knows to move |
+  | **Laser sweeper** | A wide disc with a laser arm sweeping round: hop over the beam, or stand on the hub in the middle |
+  | **Treadmill** | A magic carpet belt that carries her back to a soft bumper: keep running to cross |
+  | **Laser gate** | A laser fence across a jump. It switches off, flickers, switches on: jump through while it's off |
+  | **Glass bridge** | A long see-through walkway across the tower, wall to wall, rising gently. Glowing red hurdle bars stand across it: hop over them |
+  | **Ladder** | A lattice truss up to a ledge 3 to 4 m higher. Walk into the foot and she climbs by herself; jump lets go |
 
+- **Obstacles are gentle.** Touching spikes or a laser makes a fizzy zap and sparkles her back to the platform she jumped from (a hurdle sends her back to the start of its bridge). She never loses more than a hop or one bridge. Obstacles always come after steady footing (so she can wait and watch), and steady footing follows them.
 - **A lantern balcony starts every floor**, so a fall only ever drops one floor.
-- **Every layout is fair.** Jumps are measured against the kitten's real reach. Moving platforms get shorter gaps and extra headroom. Nothing steady can follow something moving or bouncy.
-- **At the top: pick one of three chests.**
+- **Every layout is fair.** Jumps are measured against the kitten's real reach. Moving platforms get shorter gaps and extra headroom. The test bot climbs random towers with real physics (100 seeds in a row), waiting for gates, timing spikes, hopping sweeper arms and hurdles, and climbing ladders.
+- **How many towers?** Each floor picks one of 671 mixes of platform types, with or without a bridge and ladders (2,684 in all). Five floors give over 10^17 combinations. On top of that the spacing, heights and drift from the wall are random. In practice there are 100,000 different towers (one per seed).
+- **At the top: pick one of three chests** on the balcony under a starry ceiling.
   - The one she walks into bursts open with an outfit item.
   - The other two pop open to show what she missed.
   - The first pick also gives the tower's Golden Yarn.
-  - Climb it again for another pick.
+  - A magic portal further round the balcony takes her back down to the front door. Climb again for another pick, on a new tower.
 - Coins on the tower don't save, so they're there to collect again on every new layout.
 
 ## Outfits (147 items)

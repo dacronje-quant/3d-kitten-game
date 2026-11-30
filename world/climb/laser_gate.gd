@@ -1,0 +1,150 @@
+@tool
+class_name LaserGate
+extends Node3D
+## A laser fence across one jump in the Wizard's Tower. It switches off for a
+## couple of seconds, flickers as a warning, then switches back on. Jump
+## through while it's off: touching it while it's on sparkles her back to the
+## platform she jumped from (no harm done, just try again).
+##
+## The node sits at the middle of the jump. Its local X runs across the jump
+## and local -Z along it; the fence spans `bottom`..`top` (local Y).
+
+## One cycle: off, a harmless flicker, then on.
+const PERIOD := 4.4
+const OFF_UNTIL := 2.2
+const WARN_UNTIL := 2.7
+
+@export var width := 2.6:
+	set(v):
+		width = v
+		_queue_build()
+@export var bottom := -1.0:
+	set(v):
+		bottom = v
+		_queue_build()
+@export var top := 3.0:
+	set(v):
+		top = v
+		_queue_build()
+@export var color_seed := 0
+## Where a zap sends her (parent-local).
+@export var respawn_at := Vector3.ZERO
+
+var _time := 0.0
+var _beams: Node3D
+var _area: Area3D
+var _state := -1
+var _pending := false
+
+
+func _ready() -> void:
+	_build()
+
+
+func _queue_build() -> void:
+	if not is_inside_tree() or _pending:
+		return
+	_pending = true
+	(func() -> void:
+		_pending = false
+		_build()).call_deferred()
+
+
+func phase(dt := 0.0) -> float:
+	return fmod(_time + dt + float(color_seed % 9) * 0.49, PERIOD)
+
+
+## True if the beams are dangerous `dt` seconds from now.
+func is_on(dt := 0.0) -> bool:
+	return phase(dt) >= WARN_UNTIL
+
+
+## True if it stays off from `dt0` seconds from now for `span` seconds.
+func off_for(dt0: float, span: float) -> bool:
+	var t := dt0
+	while t <= dt0 + span:
+		if is_on(t):
+			return false
+		t += 0.05
+	return true
+
+
+func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
+	_time += delta
+	var ph := phase()
+	var state := 0 if ph < OFF_UNTIL else (1 if ph < WARN_UNTIL else 2)
+	if _beams:
+		_beams.visible = state == 2 or (state == 1 and fmod(ph * 14.0, 2.0) < 1.0)
+	if state != _state:
+		_state = state
+		var p := get_tree().get_first_node_in_group("player") as Node3D
+		if state == 2 and p and p.global_position.distance_to(global_position) < 10.0:
+			Sfx.play("zap", global_position, 1.6, -10.0)
+	if state == 2 and _area:
+		for b in _area.get_overlapping_bodies():
+			if b is KittenPlayer:
+				zap_player(b, (get_parent() as Node3D).global_transform * respawn_at if respawn_at != Vector3.ZERO else Vector3.INF, global_position)
+
+
+## Shared by every tower hazard: a fizzy zap, then she pops back at `where`
+## (or her last safe spot). A short grace period stops double zaps.
+static func zap_player(p: KittenPlayer, where: Vector3, from: Vector3) -> void:
+	if p == null or p.activity:
+		return
+	var f := Engine.get_physics_frames()
+	if f - int(p.get_meta("zap_frame", -1000)) < 45:
+		return
+	p.set_meta("zap_frame", f)
+	Sfx.play("zap", from)
+	var dest := p.last_safe.origin if where == Vector3.INF else where + Vector3.UP * 0.3
+	p.respawn(Transform3D(Basis.IDENTITY, dest))
+
+
+func _build() -> void:
+	for c in get_children(true):
+		if c.has_meta("_gate_built"):
+			remove_child(c)
+			c.queue_free()
+	var beam := Color(1.0, 0.3, 0.45)
+	# Two floating crystal emitters, one at each end.
+	var posts := MeshKit.new()
+	for s: float in [-1.0, 1.0]:
+		var x := s * width * 0.5
+		posts.cylinder(Transform3D(Basis.IDENTITY, Vector3(x, bottom, 0)), 0.07, 0.07, top - bottom, 6, Color(0.4, 0.36, 0.5), false)
+		posts.cylinder(Transform3D(Basis.IDENTITY, Vector3(x, top, 0)), 0.18, 0.0, 0.45, 6, Color(0.8, 0.6, 1.0))
+		posts.cylinder(Transform3D(Basis(Vector3.RIGHT, PI), Vector3(x, bottom, 0)), 0.18, 0.0, 0.45, 6, Color(0.8, 0.6, 1.0))
+	var pm := MeshInstance3D.new()
+	pm.mesh = posts.commit()
+	pm.set_meta("_gate_built", true)
+	add_child(pm, false, Node.INTERNAL_MODE_BACK)
+	# The beams: close enough together that a kitten can't slip between them.
+	var mk := MeshKit.new()
+	mk.jitter = 0.0
+	var n := maxi(2, int(ceil((top - bottom) / 0.6)) + 1)
+	for k in n:
+		var y := lerpf(bottom + 0.1, top - 0.1, float(k) / (n - 1))
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), Vector3(width, 0.07, 0.07), beam)
+	_beams = Node3D.new()
+	_beams.set_meta("_gate_built", true)
+	var bm := MeshInstance3D.new()
+	bm.mesh = mk.commit()
+	bm.material_override = ClimbPlatform.glow_material(beam, 2.2)
+	bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beams.add_child(bm)
+	add_child(_beams, false, Node.INTERNAL_MODE_BACK)
+	if Engine.is_editor_hint():
+		return
+	_area = Area3D.new()
+	_area.set_meta("_gate_built", true)
+	_area.collision_layer = 0
+	_area.collision_mask = Layers.PLAYER
+	_area.monitorable = false
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(width, top - bottom, 0.25)
+	cs.shape = box
+	cs.position = Vector3(0, (top + bottom) * 0.5, 0)
+	_area.add_child(cs)
+	add_child(_area, false, Node.INTERNAL_MODE_BACK)

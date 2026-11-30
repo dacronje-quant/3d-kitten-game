@@ -51,10 +51,20 @@ var _need_all_yarn := true
 @export var floor_looks: PackedInt32Array = PackedInt32Array()
 ## Re-roll the whole climb with a new random seed every time the island loads.
 @export var regenerate_on_load := false
+## How many platform types each floor mixes in besides plain pads. One of
+## them is always an obstacle (spikes, a laser sweeper or a laser gate).
+@export var floor_mix := 3
 
 ## Every platform type a tower floor can draw its mix from.
-const FLOOR_POOL := [P.PAD, P.BRANCH, P.MUSHROOM, P.LEAF, P.SPINNER, P.CRUMBLE, P.BLINK, P.LIFT, P.PENDULUM, P.ORBIT]
+const FLOOR_POOL := [P.PAD, P.BRANCH, P.MUSHROOM, P.LEAF, P.SPINNER, P.CRUMBLE, P.BLINK, P.LIFT, P.PENDULUM, P.ORBIT,
+	P.BLOCK, P.SPIKES, P.SWEEPER, P.CONVEYOR, P.LASER]
 const MOVING := [P.LEAF, P.LIFT, P.PENDULUM, P.ORBIT]
+## Obstacles that zap her back a platform: she needs firm footing to time them.
+const HAZARDS := [P.SPIKES, P.SWEEPER, P.LASER]
+## Platforms she can stand and wait on.
+const STEADY := [P.PAD, P.BRANCH, P.BLOCK, P.CHECKPOINT, P.STUMP, P.HANGING, P.LASER, P.BRIDGE]
+## How fast a conveyor carries her back (m/s; she runs at 6.5).
+const BELT_SPEED := 1.8
 
 ## Filled by generate(): one entry per hop, for tests and the climb bot.
 var report: Array[Dictionary] = []
@@ -70,6 +80,14 @@ var _side_count := 0
 var _landmark: Landmark
 var _owner: Node
 var _count := 0
+## Spell group being filled: a floor's worth of platforms (from just after one
+## lantern balcony up to the next) that a TowerWizard conjures in one go.
+var _group := 0
+var _gates := 0
+var _inside := false
+## Whether a bridge / ladder may go next (set each hop by the generator).
+var _bridge_ok := false
+var _ladder_ok := false
 
 
 func _m() -> MoveMetrics:
@@ -164,6 +182,9 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 	_rng.seed = rng_seed
 	_plats.clear()
 	_count = 0
+	_group = 0
+	_gates = 0
+	_inside = _landmark.interior
 	var m := _m()
 	var top := _landmark.climb_top
 	var deck_r := _landmark.deck_radius
@@ -175,10 +196,22 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 		var pool: Array = FLOOR_POOL.duplicate()
 		var mix: Array = [P.PAD]
 		pool.erase(P.PAD)
-		for k in 3:
+		if _inside:
+			# Every tower floor has at least one obstacle to time.
+			var hz: int = HAZARDS[_rng.randi() % HAZARDS.size()]
+			pool.erase(hz)
+			mix.append(hz)
+		while mix.size() < floor_mix + 1 and not pool.is_empty():
 			var pick: int = pool[_rng.randi() % pool.size()]
 			pool.erase(pick)
 			mix.append(pick)
+		if _inside:
+			# Not just round and round: most floors cross the tower wall to
+			# wall on a glass bridge, and many climb a ladder to a high ledge.
+			if _rng.randf() < 0.65:
+				mix.append(P.BRIDGE)
+			if _rng.randf() < 0.85:
+				mix.append(P.LADDER)
 		floor_styles.append(mix)
 	var last_floor := 0
 	# The deck goes in first so every platform below keeps clear of it.
@@ -188,10 +221,14 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 	var dir := float(direction)
 	# Two tree stumps on the ground teach the jump.
 	var r0 := _landmark.climb_radius(0.0) + 2.4
+	var r1 := _landmark.climb_radius(1.6) + 1.7
+	if _inside:
+		r0 = _landmark.wall_radius(0.0) - 2.2
+		r1 = _landmark.wall_radius(1.6) - 1.5
 	var prev := _place(P.STUMP, _polar(ang, r0, 0.75), 1.15, {"length": 0.75 + 0.6})
 	var y: float = prev.c.y
-	ang += dir * 0.42
-	var second := _place(P.STUMP, _polar(ang, _landmark.climb_radius(1.6) + 1.7, 1.6), 1.05, {"length": 2.2})
+	ang += dir * (0.42 if not _inside else 0.34)
+	var second := _place(P.STUMP, _polar(ang, r1, 1.6), 1.05, {"length": 2.2})
 	_record_hop(prev, second, m.jump_height, comfort_start)
 	_arc_coins(prev, second, m.jump_height)
 	prev = second
@@ -202,7 +239,11 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 	var next_yarn_t := 0.33
 	var last_style: int = P.STUMP
 	var hop := 0
+	var bridged := {}
+	var ladders := {}
 	var approach_r := deck_r + 1.6
+	if _inside:
+		approach_r = _landmark.deck_inner_radius() - 1.5
 	while true:
 		var t := clampf(y / top, 0.0, 1.0)
 		var comfort := lerpf(comfort_start, comfort_end, t)
@@ -212,7 +253,10 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 			comfort = minf(comfort, 0.62)
 		var remaining: float = top - y
 		# Final hop onto the deck.
-		if remaining <= m.jump_height * comfort_end and _dist_xz(prev.get("c_end", prev.c)) >= deck_r + 0.3:
+		var at_deck := _dist_xz(prev.get("c_end", prev.c)) >= deck_r + 0.3
+		if _inside:
+			at_deck = _dist_xz(prev.get("c_end", prev.c)) + prev.r <= _landmark.deck_inner_radius() - 0.3
+		if remaining <= m.jump_height * comfort_end and at_deck:
 			if yarn_left > 0 and _need_all_yarn:
 				if verbose:
 					print("ClimbPath: only placed %d of %d side yarn, retrying" % [side_yarn - yarn_left, side_yarn])
@@ -222,6 +266,8 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 		var floor_i := _floor_of(y)
 		if floors > 0:
 			_cur_look = floor_looks[floor_i] if floor_i < floor_looks.size() else look
+		_bridge_ok = _inside and not bridged.has(floor_i) and remaining > 12.0 and since_cp >= 1
+		_ladder_ok = _inside and int(ladders.get(floor_i, 0)) < 2 and remaining > 7.5 and since_cp >= 1
 		var style := _pick_style(t, last_style, since_cp)
 		if floors > 0 and floor_i > last_floor:
 			# A lantern balcony starts each new floor (a fall only drops one floor).
@@ -230,6 +276,9 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 		var approach := remaining < m.jump_height + 1.6 + m.jump_height * comfort
 		if approach:
 			style = P.HANGING if style != P.CHECKPOINT else P.CHECKPOINT
+			if _inside and style == P.HANGING and last_style in STEADY and _rng.randf() < 0.5:
+				# The last few hops float out over the middle: sometimes blocks.
+				style = P.BLOCK
 		var placed: Dictionary = {}
 		for attempt in 16:
 			var cand := _candidate(prev, ang, dir, style, comfort, max_rise, peak, approach, approach_r, attempt)
@@ -253,8 +302,29 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 		style = placed.style
 		var node := _place(style, placed.c, placed.r, placed)
 		_record_hop(prev, node, peak, comfort)
+		var prev_node := prev.get("node") as ClimbPlatform
+		if prev_node and prev_node.style == P.CONVEYOR:
+			# The belt runs back, away from this jump, so standing still is safe.
+			var away: Vector3 = prev.c - node.c
+			prev_node.push = Vector3(away.x, 0.0, away.z).normalized() * BELT_SPEED
+		if style in HAZARDS:
+			(node.node as ClimbPlatform).respawn_at = prev.get("c_end", prev.c)
+		if style == P.LASER:
+			_add_gate(prev, node)
+		if style == P.BRIDGE:
+			bridged[floor_i] = true
+			(node.node as ClimbPlatform).respawn_at = node.c
+			_bridge_coins(node)
+			# From the far side the climb may carry on either way round.
+			if _rng.randf() < 0.4:
+				dir = -dir
+		if style == P.LADDER:
+			ladders[floor_i] = int(ladders.get(floor_i, 0)) + 1
+			_add_ladder(placed, node)
 		if style in [P.LEAF, P.LIFT]:
 			_leaf_coins(node)
+		elif style == P.LADDER:
+			pass
 		elif coin_every > 0 and hop % coin_every == 0 and last_style != P.MUSHROOM:
 			_arc_coins(prev, node, peak)
 		if style == P.MUSHROOM:
@@ -268,6 +338,9 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 			if _side_branch(node, dir):
 				yarn_left -= 1
 				next_yarn_t += 0.33
+		if style == P.CHECKPOINT and floors > 0:
+			# Everything after this lantern belongs to the next floor's spell.
+			_group += 1
 		prev = node
 		ang = placed.ang
 		y = prev.get("c_end", prev.c).y
@@ -292,12 +365,34 @@ func _pick_style(t: float, last: int, since_cp: int) -> int:
 			# Something steady after anything that moves or bounces.
 			if (last in MOVING or last == P.MUSHROOM or last == P.SPINNER) and (st in MOVING or st == P.MUSHROOM or st == P.BLINK or st == P.SPINNER):
 				continue
-			if st == last and st != P.PAD:
+			if st == last and st != P.PAD and st != P.BLOCK:
+				continue
+			if (st == P.BRIDGE and not _bridge_ok) or (st == P.LADDER and not _ladder_ok):
+				continue
+			if (st == P.BRIDGE or st == P.LADDER) and not (last in STEADY):
 				continue
 			# No waiting on a crumbling slab: whatever follows must be steady.
 			if last == P.CRUMBLE and (st in MOVING or st == P.BLINK or st == P.SPINNER or st == P.CRUMBLE):
 				continue
+			# Obstacles are timed from firm footing, and followed by firm footing.
+			if st in HAZARDS and not (last in STEADY):
+				continue
+			if (last == P.SPIKES or last == P.SWEEPER) and not (st in STEADY):
+				continue
+			if st == P.CONVEYOR and (last in MOVING or last == P.MUSHROOM):
+				continue
+			# Off a treadmill she can't stand and wait: the next one holds still.
+			if last == P.CONVEYOR and not (st in STEADY or st == P.MUSHROOM) or (last == P.CONVEYOR and st in HAZARDS):
+				continue
 			choices.append(st)
+			if st in HAZARDS or st == P.BLOCK:
+				# Lean on the new obstacles: they're what the tower is for.
+				choices.append(st)
+			if st == P.BRIDGE:
+				# Cross early in the floor, while there's height to spare.
+				choices.append_array([st, st, st])
+			if st == P.LADDER:
+				choices.append(st)
 		if choices.is_empty():
 			return P.PAD
 		return choices[_rng.randi() % choices.size()]
@@ -345,11 +440,27 @@ func _style_radius(style: int, t: float) -> float:
 			return 1.05
 		P.PENDULUM, P.ORBIT:
 			return 1.0
+		P.BLOCK:
+			return 0.62
+		P.SPIKES:
+			return 1.15
+		P.SWEEPER:
+			return 1.75
+		P.CONVEYOR:
+			return 1.1
+		P.LASER:
+			return 1.1
+		P.BRIDGE:
+			return 0.8
+		P.LADDER:
+			return 1.0
 	return 1.0
 
 
 ## Distance from the axis to the landing centre for a platform hugging the trunk.
 func _hug_radius(style: int, h: float, r: float) -> float:
+	if _inside:
+		return _wall_hug(style, h, r)
 	var core := _landmark.climb_radius(h)
 	match style:
 		P.PAD:
@@ -371,8 +482,39 @@ func _hug_radius(style: int, h: float, r: float) -> float:
 	return core + r + 1.2
 
 
+## Inside a hollow tower: how far in from the wall a platform floats. Some
+## drift further in (a random step) so the path isn't one even ledge.
+func _wall_hug(style: int, h: float, r: float) -> float:
+	var wall := _landmark.wall_radius(h)
+	var drift := _rng.randf_range(0.0, 0.9)
+	match style:
+		P.PAD, P.LASER:
+			return wall - r - 0.1 - drift
+		P.BRANCH:
+			return wall - 1.5 - drift * 0.5
+		P.CHECKPOINT:
+			return wall - r - 0.05
+		P.MUSHROOM:
+			return wall - r - 0.4 - drift
+		P.LEAF:
+			return wall - r - 0.9
+		P.CRUMBLE, P.BLINK, P.BLOCK:
+			return wall - r - 0.3 - drift
+		P.SPINNER, P.LIFT, P.SPIKES, P.CONVEYOR:
+			return wall - r - 0.4 - drift
+		P.SWEEPER:
+			return wall - r - 0.3
+		P.PENDULUM, P.ORBIT:
+			return wall - r - 1.1
+	return wall - r - 0.8 - drift
+
+
 func _candidate(prev: Dictionary, ang: float, dir: float, style: int, comfort: float,
 		max_rise: float, peak: float, approach: bool, approach_r: float, attempt: int) -> Dictionary:
+	if style == P.BRIDGE:
+		return _bridge_candidate(prev, ang, dir, comfort, max_rise, peak)
+	if style == P.LADDER:
+		return _ladder_candidate(prev, ang, dir)
 	var m := _m()
 	var t := clampf(prev.get("c_end", prev.c).y / _landmark.climb_top, 0.0, 1.0)
 	var r := _style_radius(style, t)
@@ -394,16 +536,30 @@ func _candidate(prev: Dictionary, ang: float, dir: float, style: int, comfort: f
 		gap = minf(gap, reach * 0.85)
 	elif style == P.BLINK:
 		gap = minf(gap, reach * 0.85)
+	elif style == P.SPIKES or style == P.BLOCK:
+		gap = minf(gap, reach * 0.85)
+	elif style == P.SWEEPER:
+		rise = minf(rise, max_rise * 0.8)
+		gap = minf(gap, m.reach(rise, peak) * comfort * 0.85)
+	elif style == P.LASER:
+		# Room in the gap for the laser fence.
+		gap = clampf(gap, minf(1.1, reach * 0.9), reach * 0.9)
 	var start: Vector3 = prev.get("c_end", prev.c)
 	var y: float = start.y + rise
 	var rp := _dist_xz(start)
 	var d: float = gap + prev.r + r
 	var rn := approach_r + r if approach else _hug_radius(style, y, r)
-	if not approach:
+	if _inside:
+		rn = approach_r - r if approach else _hug_radius(style, y, r)
+		if approach_r < 0.0:
+			# Fallback: step in toward the middle.
+			rn = rp + approach_r
+		rn = clampf(rn, _landmark.open_radius() + r + 0.2, _landmark.wall_radius(y) - r - 0.05)
+	elif not approach:
 		# Far enough out that the straight jump clears the trunk.
 		var core := _landmark.climb_radius((start.y + y) * 0.5) + 0.55
 		rn = maxf(rn, sqrt(core * core + d * d * 0.25) * 1.04)
-	if approach_r < 0.0:
+	if approach_r < 0.0 and not _inside:
 		rn = rp - approach_r
 	var cosd := (rp * rp + rn * rn - d * d) / (2.0 * rp * rn)
 	if cosd < -1.0 or cosd > 1.0:
@@ -447,6 +603,68 @@ func _candidate(prev: Dictionary, ang: float, dir: float, style: int, comfort: f
 	return out
 
 
+## A glass bridge: its near end is a short hop off the wall, its far end is
+## across the tower (wall to wall, passing near the middle), a little higher.
+func _bridge_candidate(prev: Dictionary, ang: float, dir: float, comfort: float, max_rise: float, peak: float) -> Dictionary:
+	var m := _m()
+	var start: Vector3 = prev.get("c_end", prev.c)
+	var r := 0.8
+	var rise := max_rise * _rng.randf_range(0.25, 0.6)
+	var reach := m.reach(rise, peak) * comfort
+	var gap := clampf(reach * _rng.randf_range(0.35, 0.6), 0.7, reach * 0.8)
+	var y := start.y + rise
+	var rp := _dist_xz(start)
+	var rn := _landmark.wall_radius(y) - r - 0.3
+	var d := gap + float(prev.r) + r
+	var cosd := clampf((rp * rp + rn * rn - d * d) / (2.0 * rp * rn), -1.0, 1.0)
+	var a0 := ang + dir * maxf(acos(cosd), 0.12)
+	var c := _polar(a0, rn, y)
+	if _dist_xz2(c, start) - float(prev.r) - r > maxf(reach, 0.9) * 1.05:
+		return {}
+	var a1 := a0 + dir * _rng.randf_range(2.0, 2.6)
+	var y1 := y + _rng.randf_range(1.2, 2.6)
+	var far := _polar(a1, _landmark.wall_radius(y1) - r - 0.3, y1)
+	var span := far - c
+	var length := span.length()
+	var samples: Array = []
+	var k := 1.6
+	while k < length - 0.4:
+		samples.append(c + span * (k / length))
+		k += 1.6
+	# Hurdles 6.5 m apart: a kitten's hop clears one and lands before the next.
+	var hs := PackedFloat32Array()
+	var at := 5.0
+	while at < length - 3.0 and hs.size() < 3:
+		hs.append(at / length)
+		at += 6.5
+	return {"style": P.BRIDGE, "c": c, "r": r, "ang": a1, "gap": gap, "rise": rise, "head": _head(P.BRIDGE),
+		"far": far, "span": span, "samples": samples, "hurdles": hs}
+
+
+## A ledge high above the last platform with a ladder down to it: she climbs
+## instead of jumping. The ladder stands in the small gap between them.
+func _ladder_candidate(prev: Dictionary, ang: float, dir: float) -> Dictionary:
+	var start: Vector3 = prev.get("c_end", prev.c)
+	var r := 1.0
+	var rise := _rng.randf_range(3.0, 4.2)
+	var y := start.y + rise
+	var rp := _dist_xz(start)
+	var rn := _landmark.wall_radius(y) - r - 0.1 - _rng.randf_range(0.0, 0.5)
+	var d := 0.4 + float(prev.r) + r
+	var cosd := clampf((rp * rp + rn * rn - d * d) / (2.0 * rp * rn), -1.0, 1.0)
+	var a := ang + dir * maxf(acos(cosd), 0.12)
+	var c := _polar(a, rn, y)
+	var flat := Vector3(c.x - start.x, 0.0, c.z - start.z)
+	var gap := flat.length() - float(prev.r) - r
+	if gap < 0.15 or gap > 0.9:
+		return {}
+	var along := flat.normalized()
+	var foot := start + along * (float(prev.r) + gap * 0.5)
+	foot.y = start.y
+	return {"style": P.LADDER, "c": c, "r": r, "ang": a, "gap": gap, "rise": rise, "head": _head(P.LADDER),
+		"foot": foot, "along": along}
+
+
 func _head(style: int) -> float:
 	var m := _m()
 	if style == P.MUSHROOM:
@@ -457,6 +675,8 @@ func _head(style: int) -> float:
 ## True if `cand` keeps clear of the trunk and of every platform above or below it.
 func _clear(cand: Dictionary, prev: Dictionary) -> bool:
 	var discs: Array[Dictionary] = [cand]
+	for s in cand.get("samples", []):
+		discs.append({"c": s, "r": 1.0, "head": cand.head})
 	if cand.has("far"):
 		discs.append({"c": (cand.c + cand.far) * 0.5, "r": cand.r, "head": cand.head})
 		discs.append({"c": cand.far, "r": cand.r, "head": cand.head})
@@ -464,11 +684,22 @@ func _clear(cand: Dictionary, prev: Dictionary) -> bool:
 		discs[0] = cand
 	# The jump itself must not cut through the trunk.
 	var mid: Vector3 = (prev.get("c_end", prev.c) + cand.c) * 0.5
-	if _dist_xz(mid) < _landmark.climb_radius(mid.y) + 0.45 and cand.style != P.LEAF:
+	if _inside:
+		# Inside: keep out of the wizard's open middle, and inside the wall.
+		if _dist_xz(mid) < _landmark.open_radius() - 0.4:
+			return false
+	elif _dist_xz(mid) < _landmark.climb_radius(mid.y) + 0.45 and cand.style != P.LEAF:
 		if verbose: print("  reject trunk mid=%s r=%.2f core=%.2f" % [mid, _dist_xz(mid), _landmark.climb_radius(mid.y)])
 		return false
 	for di in discs.size():
 		var d: Dictionary = discs[di]
+		if _inside:
+			var dr := _dist_xz(d.c)
+			var rr := float(d.get("rc", d.r))
+			var over_middle: bool = cand.style == P.BRIDGE and di > 0
+			if dr + rr > _landmark.wall_radius(d.c.y) + 0.05 or (dr - rr < _landmark.open_radius() and not over_middle):
+				if verbose: print("  reject wall/middle r=%.2f" % dr)
+				return false
 		for q in _plats:
 			if di == 0 and q.get("id", -1) == prev.get("id", -2):
 				continue
@@ -476,6 +707,8 @@ func _clear(cand: Dictionary, prev: Dictionary) -> bool:
 			var overlap: bool = hd < float(d.get("rc", d.r)) + float(q.get("rc", q.r)) + 0.5
 			if q.style == P.DECK:
 				overlap = _dist_xz(d.c) - d.r < q.r + 0.5
+				if _inside:
+					overlap = _dist_xz(d.c) + float(d.get("rc", d.r)) > _landmark.deck_inner_radius() - 0.5
 			if not overlap:
 				continue
 			var dy: float = d.c.y - q.c.y
@@ -494,11 +727,15 @@ func _place(style: int, c: Vector3, r: float, extra: Dictionary = {}) -> Diction
 	node.style = style
 	node.radius = r
 	node.position = c
-	if style in [P.PAD, P.BRANCH, P.MUSHROOM, P.CHECKPOINT]:
+	if style in [P.PAD, P.BRANCH, P.MUSHROOM, P.CHECKPOINT, P.LASER]:
 		node.attach = _dist_xz(c) - _landmark.climb_radius(c.y) + 0.15
 	node.color_seed = seed * 100 + _count
 	node.look = _cur_look
 	var to_axis := Vector3(-c.x, 0.0, -c.z).normalized()
+	if _inside:
+		# Inside a tower the "trunk" a platform grows from is the wall behind it.
+		to_axis = -to_axis
+		node.attach = (_landmark.wall_radius(c.y) + 0.3) - _dist_xz(c) + 0.15 if style in [P.PAD, P.BRANCH, P.MUSHROOM, P.CHECKPOINT, P.LASER] else 0.0
 	node.to_axis = to_axis
 	if extra.has("length"):
 		node.length = extra.length
@@ -507,6 +744,11 @@ func _place(style: int, c: Vector3, r: float, extra: Dictionary = {}) -> Diction
 	if extra.has("travel"):
 		node.travel = extra.travel
 		node.period = extra.period
+	if style == P.BRIDGE:
+		node.span = extra.span
+		node.hurdles = extra.hurdles
+	if style == P.LADDER:
+		node.ladder_foot = extra.foot - c
 	if style == P.MUSHROOM:
 		node.bounce_height = _m().bounce_height
 	node.set_meta("route_index", _count)
@@ -519,6 +761,8 @@ func _place(style: int, c: Vector3, r: float, extra: Dictionary = {}) -> Diction
 		entry.c_end = extra.far
 		_plats.append({"style": style, "c": (c + extra.far) * 0.5, "r": r, "head": entry.head, "id": _count})
 		_plats.append({"style": style, "c": extra.far, "r": r, "head": entry.head, "id": _count})
+	for s in extra.get("samples", []):
+		_plats.append({"style": style, "c": s, "r": 1.0, "head": entry.head, "id": _count})
 	_plats.append(entry)
 	_count += 1
 	return entry
@@ -526,9 +770,70 @@ func _place(style: int, c: Vector3, r: float, extra: Dictionary = {}) -> Diction
 
 func _add(node: Node) -> void:
 	node.set_meta(GEN_META, true)
+	if floors > 0:
+		node.set_meta("spell_group", _group)
 	add_child(node)
 	if _owner:
 		node.owner = _owner
+
+
+## A laser fence across the jump from `prev` onto `to` (a LASER platform).
+func _add_gate(prev: Dictionary, to: Dictionary) -> void:
+	var a: Vector3 = prev.get("c_end", prev.c)
+	var b: Vector3 = to.c
+	var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
+	var along := flat.normalized()
+	var ea := a + along * float(prev.r)
+	var eb := b - along * float(to.r)
+	var mid := (ea + eb) * 0.5
+	var low := minf(a.y, b.y)
+	mid.y = low
+	var gate := LaserGate.new()
+	gate.name = "Gate_%02d" % to.id
+	gate.basis = Basis.looking_at(along, Vector3.UP)
+	gate.position = mid
+	gate.bottom = -1.2
+	gate.top = maxf(a.y, b.y) - low + 2.7
+	gate.width = 2.6
+	gate.color_seed = seed + _gates * 3
+	gate.respawn_at = a
+	_gates += 1
+	_add(gate)
+	var plat := to.node as ClimbPlatform
+	plat.gate_path = NodePath("../" + gate.name)
+
+
+## The lowest spell group still hidden is revealed when she reaches its entry.
+## Returns how many spell groups this climb has.
+func spell_groups() -> int:
+	var n := 0
+	for c in get_children():
+		if c.has_meta("spell_group"):
+			n = maxi(n, int(c.get_meta("spell_group")) + 1)
+	return n
+
+
+## Every generated node in spell group `g`, in the order they were built
+## (which is climbing order).
+func group_nodes(g: int) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for c in get_children():
+		if c is Node3D and int(c.get_meta("spell_group", -1)) == g:
+			out.append(c)
+	return out
+
+
+## Local position she has to reach to open spell group `g`: the lantern
+## balcony that ends the floor below (group 0 opens at the first stump).
+func group_entry(g: int) -> Vector3:
+	var r := route()
+	if g <= 0 or r.is_empty():
+		return r[0].position if not r.is_empty() else Vector3.ZERO
+	var best := Vector3.INF
+	for plat in r:
+		if plat.style == P.CHECKPOINT and int(plat.get_meta("spell_group", -1)) == g - 1:
+			best = plat.position
+	return best
 
 
 func _finish(prev: Dictionary, ang: float, remaining: float) -> void:
@@ -539,6 +844,9 @@ func _finish(prev: Dictionary, ang: float, remaining: float) -> void:
 	deck.style = P.DECK
 	deck.radius = _landmark.deck_radius
 	deck.inner_radius = _landmark.deck_inner_radius()
+	if _inside:
+		deck.radius = _landmark.deck_radius + 0.15
+		deck.rail_inside = true
 	var arrive := atan2(from.z, from.x)
 	deck.gaps = PackedFloat32Array([arrive])
 	deck.position = Vector3(0, top, 0)
@@ -546,7 +854,10 @@ func _finish(prev: Dictionary, ang: float, remaining: float) -> void:
 	deck.set_meta("route_index", _count)
 	_add(deck)
 	var land := _polar(arrive, (_landmark.deck_radius + deck.inner_radius) * 0.5, top)
-	report.append({"from": prev.id, "to": _count, "rise": remaining, "gap": _dist_xz(from) - prev.r - _landmark.deck_radius,
+	var last_gap: float = _dist_xz(from) - prev.r - _landmark.deck_radius
+	if _inside:
+		last_gap = deck.inner_radius - _dist_xz(from) - prev.r
+	report.append({"from": prev.id, "to": _count, "rise": remaining, "gap": last_gap,
 		"limit_rise": _m().jump_height, "limit_gap": _m().reach(remaining)})
 	_arc_coins(prev, {"c": land, "r": 0.5}, _m().jump_height)
 	_count += 1
@@ -561,6 +872,22 @@ func _finish(prev: Dictionary, ang: float, remaining: float) -> void:
 		# Face out from the tower and curve the row round the balcony.
 		trio_node.rotation.y = atan2(cos(ca), sin(ca))
 		trio_node.arc_radius = cr
+		if _inside:
+			# Inside: face the middle, where she arrives from (a fanned row
+			# whose ends sit back toward the wall, following the balcony).
+			ca = arrive + float(direction) * 0.85
+			trio_node.position = _polar(ca, cr - 0.3, top)
+			trio_node.rotation.y = atan2(-cos(ca), -sin(ca))
+			trio_node.arc_radius = 0.0
+			_add(trio_node)
+			# A magic portal further round takes her back down to the door.
+			var portal := MagicPortal.new()
+			portal.name = "TopPortal"
+			var pa := arrive + float(direction) * 2.1
+			portal.position = _polar(pa, cr, top)
+			portal.rotation.y = atan2(-cos(pa), -sin(pa))
+			_add(portal)
+			return
 		_add(trio_node)
 		return
 	if reward == 1:
@@ -584,8 +911,14 @@ func _record_hop(from: Dictionary, to: Dictionary, peak: float, comfort: float) 
 	var hd := _dist_xz2(start, to.c)
 	var gap: float = hd - from.r - to.r
 	var rise: float = to.c.y - start.y
+	var limit_rise := peak
+	var limit_gap := _m().reach(rise, peak)
+	if to.style == P.LADDER:
+		# Not a jump: she climbs the ladder.
+		limit_rise = rise
+		limit_gap = 1.0
 	report.append({"from": from.id, "to": to.id, "style": to.style, "rise": rise, "gap": gap,
-		"limit_rise": peak, "limit_gap": _m().reach(rise, peak), "comfort": comfort})
+		"limit_rise": limit_rise, "limit_gap": limit_gap, "comfort": comfort})
 
 
 # ---------------------------------------------------------------------------
@@ -628,6 +961,31 @@ func _column_coins(mush: Dictionary) -> void:
 		_coin(mush.c + Vector3.UP * (1.6 + k * 1.1))
 
 
+## Coins along a bridge, at hop height over the hurdles.
+func _bridge_coins(bridge: Dictionary) -> void:
+	var span: Vector3 = bridge.far - bridge.c
+	var length := span.length()
+	var k := 1.5
+	while k < length - 1.0:
+		_coin(bridge.c + span * (k / length) + Vector3.UP * 0.9)
+		k += 2.2
+
+
+## The climb at the foot of a ladder, and coins up it.
+func _add_ladder(placed: Dictionary, ledge: Dictionary) -> void:
+	var climb := LadderClimb.new()
+	climb.name = "Ladder_%02d" % ledge.id
+	climb.position = placed.foot
+	climb.height = float(placed.rise)
+	climb.face = placed.along
+	_add(climb)
+	(ledge.node as ClimbPlatform).ladder_path = NodePath("../" + climb.name)
+	var up := 1.0
+	while up < float(placed.rise) - 0.3:
+		_coin(placed.foot - placed.along * 0.36 + Vector3.UP * (up + 0.5))
+		up += 1.1
+
+
 func _add_checkpoint(plat: Dictionary) -> void:
 	var cp := Checkpoint.new()
 	cp.name = "Checkpoint_%02d" % plat.id
@@ -641,6 +999,9 @@ func _add_checkpoint(plat: Dictionary) -> void:
 func _side_branch(from: Dictionary, dir: float) -> bool:
 	var m := _m()
 	var out := Vector3(from.c.x, 0.0, from.c.z).normalized()
+	if _inside:
+		# Inside, "out into the open air" means in over the middle.
+		out = -out
 	var side := out.rotated(Vector3.UP, -dir * 0.6)
 	var comfort := minf(comfort_end + 0.08, 0.85)
 	var pts: Array[Dictionary] = []

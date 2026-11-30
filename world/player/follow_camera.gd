@@ -42,6 +42,8 @@ var _floor_y := 0.0
 var _manual_timer := 0.0
 var _vista_timer := 0.0
 var _vista_yaw := 0.0
+## Inside a hollow tower: which way round she's been heading (+1 / -1).
+var _spin := 0.0
 
 
 func _ready() -> void:
@@ -174,6 +176,26 @@ func _landmark_yaw(p: Vector3, hv: Vector3) -> float:
 		var out := off.normalized()
 		var tangent := Vector3.UP.cross(out)
 		var lead := clampf(hv.dot(tangent) / 4.0, -1.0, 1.0)
+		if best.interior:
+			# Climbing inside a hollow tower: follow from behind her along the
+			# wall and a little in from it, so the view looks ahead up the
+			# spiral (the next platforms) with the open middle off to one side.
+			if not best.is_inside(p):
+				return NAN
+			var around := Vector3(-out.z, 0.0, out.x)
+			if _spin == 0.0:
+				var climb := best.get_node_or_null("ClimbPath") as ClimbPath
+				_spin = float(climb.direction) if climb else 1.0
+			# Out over the middle (a bridge, the last hops), or running across
+			# rather than round: just follow behind her like anywhere else.
+			if off.length() < best.wall_radius(0.0) * 0.55 or absf(hv.dot(out)) > absf(hv.dot(around)) + 1.0:
+				return NAN
+			# The path can turn back the other way round after a bridge.
+			if absf(hv.dot(around)) > 2.0:
+				_spin = signf(hv.dot(around))
+			var fwd := around * _spin
+			var chase := (-fwd * 0.77 - out * 0.64).normalized()
+			return atan2(chase.x, chase.z)
 		var dir := (out - tangent * lead * 0.45).normalized()
 		return atan2(dir.x, dir.z)
 	return NAN

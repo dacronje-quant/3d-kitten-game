@@ -9,7 +9,7 @@ extends AnimatableBody3D
 
 ## (New styles go at the end: baked scenes store the number.)
 enum Style { PAD, STUMP, BRANCH, MUSHROOM, LEAF, HANGING, CHECKPOINT, DECK, ROCK, CRATE, BARREL,
-	SPINNER, CRUMBLE, BLINK, LIFT, PENDULUM, ORBIT }
+	SPINNER, CRUMBLE, BLINK, LIFT, PENDULUM, ORBIT, BLOCK, SPIKES, SWEEPER, CONVEYOR, LASER, BRIDGE, LADDER }
 ## Which island it is dressed for (same shapes, island colours and props).
 enum Look { OAK, BEACH, MUSHROOM, CANDY, SNOW, WIZARD, SKY, FAIRY, JUNGLE, POTION, CRYSTAL, STARRY, CLOCKWORK }
 
@@ -63,6 +63,47 @@ enum Look { OAK, BEACH, MUSHROOM, CANDY, SNOW, WIZARD, SKY, FAIRY, JUNGLE, POTIO
 	set(v):
 		color_seed = v
 		_queue_build()
+## DECK: railing on the inner edge (a balcony round the inside of a hollow tower).
+@export var rail_inside := false:
+	set(v):
+		rail_inside = v
+		_queue_build()
+## CONVEYOR: which way the belt carries her (local, m/s). The belt lies along it.
+@export var push := Vector3.ZERO:
+	set(v):
+		push = v
+		_queue_build()
+## SPIKES / SWEEPER / LASER: where a zap sends her (parent-local; zero = her last safe spot).
+@export var respawn_at := Vector3.ZERO
+## LASER: the laser gate across the jump onto this platform.
+@export var gate_path: NodePath
+## BRIDGE: from this end (the origin) to the far end, in local space.
+@export var span := Vector3.ZERO:
+	set(v):
+		span = v
+		_queue_build()
+## BRIDGE: where the hurdle bars sit, as fractions of the way across.
+@export var hurdles: PackedFloat32Array = PackedFloat32Array():
+	set(v):
+		hurdles = v
+		_queue_build()
+## LADDER: the foot of the ladder (local), and the climb that runs it.
+@export var ladder_foot := Vector3.ZERO:
+	set(v):
+		ladder_foot = v
+		_queue_build()
+@export var ladder_path: NodePath
+
+## SPIKES: one cycle (down, a warning wiggle, then up).
+const SPIKE_PERIOD := 4.2
+const SPIKE_WARN := 2.4
+const SPIKE_UP := 3.0
+## SWEEPER: seconds per turn of the laser arm, and the hub's size.
+const SWEEP_TIME := 3.4
+const HUB_R := 0.55
+const HUB_H := 0.5
+## Beam height above the sweeper's top: she's safe once her paws are above it.
+const BEAM_Y := 0.32
 
 var _origin := Vector3.ZERO
 var _time := 0.0
@@ -72,6 +113,10 @@ var _shapes: Array[CollisionShape3D] = []
 var _squash := 0.0
 var _visual: Node3D
 var _pending := false
+## Moving parts drawn apart from the body: spikes, the sweeper arm, belt arrows.
+var _part: Node3D
+var _spike_state := 0
+var _player: KittenPlayer
 
 
 func _ready() -> void:
@@ -126,6 +171,24 @@ func _physics_process(delta: float) -> void:
 						_visual.visible = true
 						_visual.scale = Vector3.ONE * 0.2
 						create_tween().tween_property(_visual, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK)
+		Style.SPIKES:
+			_update_spikes()
+		Style.SWEEPER:
+			if _part:
+				_part.rotation.y = -arm_angle(0.0)
+			var p := _find_player()
+			if p and p.activity == null:
+				var local := to_local(p.global_position)
+				if local.y > -0.6 and local.y < BEAM_Y + 0.1 and sweep_hits(local, 0.0):
+					zap(p)
+		Style.BRIDGE:
+			var bp := _find_player()
+			if bp and bp.activity == null and not hurdles.is_empty() and hurdle_hit(bp.global_position):
+				zap(bp)
+		Style.CONVEYOR:
+			if _part and push != Vector3.ZERO:
+				var dir := Vector3(push.x, 0.0, push.z).normalized()
+				_part.position = dir * fmod(_time * push.length(), 0.7)
 	if _squash > 0.0 and _visual:
 		_squash = maxf(0.0, _squash - delta * 3.0)
 		var s := sin(_squash * PI * 2.0) * _squash * 0.25
@@ -158,11 +221,174 @@ func _blink_phase(t: float) -> float:
 	return fmod(t + float(color_seed % 7) * 0.6, 4.6)
 
 
-## The player calls this every frame she stands on it (crumbling platforms).
-func on_stood(_p: Node) -> void:
+## The player calls this every frame she stands on it (crumbling platforms,
+## spikes, conveyor belts).
+func on_stood(p: Node) -> void:
 	if style == Style.CRUMBLE and _crumble < 0.0:
 		_crumble = 0.0
 		Sfx.play("click", global_position, 0.6)
+	elif style == Style.SPIKES and spikes_up(0.0):
+		zap(p as KittenPlayer)
+	elif style == Style.CONVEYOR and push != Vector3.ZERO and p is Node3D:
+		var n := p as Node3D
+		n.global_position += global_basis * Vector3(push.x, 0.0, push.z) * get_physics_process_delta_time()
+
+
+# ---------------------------------------------------------------------------
+# Hazards (the Wizard's Tower)
+# ---------------------------------------------------------------------------
+
+## The wizard's spell: grow in from nothing with a springy pop.
+func pop_in(seconds := 0.35) -> void:
+	if _visual == null:
+		return
+	_visual.scale = Vector3.ONE * 0.05
+	var tw := create_tween()
+	tw.tween_property(_visual, "scale", Vector3.ONE, seconds).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## False while it's hidden waiting for the wizard (or still popping in).
+func is_conjured() -> bool:
+	return process_mode != Node.PROCESS_MODE_DISABLED and not has_meta("conjuring")
+
+
+## True for platforms that can zap her while she stands on them.
+func is_hazard() -> bool:
+	return style == Style.SPIKES or style == Style.SWEEPER
+
+
+## SPIKES: will the spikes be up `dt` seconds from now?
+func spikes_up(dt: float) -> bool:
+	return style == Style.SPIKES and _spike_phase(_time + dt) >= SPIKE_UP
+
+
+func _spike_phase(t: float) -> float:
+	return fmod(t + float(color_seed % 5) * 0.83, SPIKE_PERIOD)
+
+
+## SWEEPER: the laser arm's angle `dt` seconds from now (local, radians).
+func arm_angle(dt: float) -> float:
+	var spin := 1.0 if color_seed % 2 == 0 else -1.0
+	return wrapf(spin * TAU * (_time + dt) / SWEEP_TIME + float(color_seed % 7), -PI, PI)
+
+
+## SWEEPER: would the arm hit a kitten standing at `local` (platform space)?
+func sweep_hits(local: Vector3, dt: float) -> bool:
+	var rho := Vector2(local.x, local.z).length()
+	if rho < HUB_R - 0.05 or rho > radius + 0.35:
+		return false
+	var phi := atan2(local.z, local.x)
+	var half := 0.42 / maxf(rho, 0.4)
+	return absf(wrapf(arm_angle(dt) - phi, -PI, PI)) < half
+
+
+## Would a kitten standing at `world_pos` be zapped at any moment between
+## `dt0` and `dt0 + span` seconds from now? (The climb bot plans with this.)
+func danger(world_pos: Vector3, dt0: float, span: float) -> bool:
+	var t := dt0
+	var local := to_local(world_pos)
+	local.y = 0.0
+	while t <= dt0 + span:
+		if style == Style.SPIKES and spikes_up(t):
+			return true
+		if style == Style.SWEEPER and sweep_hits(local, t):
+			return true
+		t += 0.05
+	return false
+
+
+## BRIDGE: the far end of the walkway (world).
+func far_end() -> Vector3:
+	return to_global(span)
+
+
+## BRIDGE: how far along the walkway (0 at this end, 1 at the far end) and how
+## high above its deck a point is.
+func _along(world_pos: Vector3) -> Vector3:
+	var local := to_local(world_pos)
+	var length := span.length()
+	if length < 0.01:
+		return Vector3.ZERO
+	var axis := span / length
+	var t := local.dot(axis) / length
+	var side := (local - axis * local.dot(axis))
+	var above := local.y - span.y * clampf(t, 0.0, 1.0)
+	return Vector3(t, above, Vector2(side.x, side.z).length())
+
+
+## BRIDGE: is a kitten at `world_pos` touching a hurdle bar?
+func hurdle_hit(world_pos: Vector3) -> bool:
+	var a := _along(world_pos)
+	if a.y > 0.42 or a.y < -0.5 or a.z > radius + 0.25:
+		return false
+	var length := span.length()
+	for h in hurdles:
+		if absf(a.x - h) * length < 0.37:
+			return true
+	return false
+
+
+## BRIDGE: is there a hurdle within `dist` metres ahead of her (toward the far end)?
+func hurdle_ahead(world_pos: Vector3, dist: float) -> bool:
+	var a := _along(world_pos)
+	var length := span.length()
+	for h in hurdles:
+		var d := (h - a.x) * length
+		if d > 0.25 and d < dist:
+			return true
+	return false
+
+
+## LADDER: the climb at the foot of the ladder (or null).
+func ladder() -> Node3D:
+	if ladder_path.is_empty():
+		return null
+	return get_node_or_null(ladder_path) as Node3D
+
+
+## LASER: the gate across the jump onto this platform (or null).
+func gate() -> Node3D:
+	if gate_path.is_empty():
+		return null
+	return get_node_or_null(gate_path) as Node3D
+
+
+## Sparkle her back to safety (the platform before the hazard).
+func zap(p: KittenPlayer) -> void:
+	if p == null:
+		return
+	var where := Vector3.INF
+	if respawn_at != Vector3.ZERO:
+		where = (get_parent() as Node3D).global_transform * respawn_at
+	LaserGate.zap_player(p, where, global_position)
+
+
+func _find_player() -> KittenPlayer:
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as KittenPlayer
+	return _player
+
+
+func _update_spikes() -> void:
+	if _part == null:
+		return
+	var ph := _spike_phase(_time)
+	var state := 0 if ph < SPIKE_WARN else (1 if ph < SPIKE_UP else 2)
+	if state != _spike_state:
+		_spike_state = state
+		var near := _find_player() != null and _player.global_position.distance_to(global_position) < 9.0
+		if near and state == 1:
+			Sfx.play("click", global_position, 0.8, -4.0)
+		elif near and state == 2:
+			Sfx.play("pop", global_position, 0.6, -2.0)
+	match state:
+		0:
+			_part.position = Vector3(0, -0.52, 0)
+		1:
+			# Warning: the tips peek out and rattle.
+			_part.position = Vector3(sin(_time * 60.0) * 0.02, -0.36, 0)
+		2:
+			_part.position = Vector3(0, lerpf(-0.36, 0.0, clampf((ph - SPIKE_UP) / 0.08, 0.0, 1.0)), 0)
 
 
 func _set_solid(on: bool) -> void:
@@ -199,6 +425,7 @@ func _build() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = color_seed
 	var shapes: Array = []
+	_part = null
 	match style:
 		Style.PAD:
 			_pad(mk, rng, shapes)
@@ -234,6 +461,22 @@ func _build() -> void:
 			_pendulum(mk, rng, shapes)
 		Style.ORBIT:
 			_orbit(mk, rng, shapes)
+		Style.BLOCK:
+			_block(mk, rng, shapes)
+		Style.SPIKES:
+			_spike_pad(mk, rng, shapes)
+		Style.SWEEPER:
+			_sweeper(mk, rng, shapes)
+		Style.CONVEYOR:
+			_conveyor(mk, rng, shapes)
+		Style.LASER:
+			_pad(mk, rng, shapes)
+			_laser_marks(mk)
+		Style.BRIDGE:
+			_bridge(mk, rng, shapes)
+		Style.LADDER:
+			_pad(mk, rng, shapes)
+			_ladder(mk)
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	_visual.set_meta("_plat_built", true)
@@ -241,6 +484,9 @@ func _build() -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mk.commit()
 	_visual.add_child(mi)
+	if _part:
+		# Moving parts ride inside the visual so a conjure pop-in scales them too.
+		_visual.add_child(_part)
 	_shapes.clear()
 	for s in shapes:
 		var cs := CollisionShape3D.new()
@@ -519,6 +765,9 @@ func _deck(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
 	var segs := 20
 	var r0 := inner_radius - 0.3
 	var r1 := radius
+	if rail_inside:
+		_balcony(mk, shapes, wood, dark)
+		return
 	for k in segs:
 		var a0 := TAU * k / segs
 		var a1 := TAU * (k + 1) / segs
@@ -547,6 +796,39 @@ func _deck(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
 		var from := out * (r1 - 0.5) + Vector3(0, -0.35, 0)
 		var to := out * (inner_radius - 0.2) + Vector3(0, -2.6, 0)
 		_beam(mk, from, to, 0.17, dark)
+
+
+## DECK inside a hollow tower: a plank ring from `inner_radius` out to the wall
+## (`radius`), with the railing round the inner edge and brackets into the wall.
+func _balcony(mk: MeshKit, shapes: Array, wood: Color, dark: Color) -> void:
+	var segs := 36
+	var r0 := inner_radius
+	var r1 := radius
+	for k in segs:
+		var a0 := TAU * k / segs
+		var a1 := TAU * (k + 1) / segs
+		var c := wood if k % 2 == 0 else wood.darkened(0.06)
+		var p := [Vector3(cos(a0) * r0, 0, sin(a0) * r0), Vector3(cos(a0) * r1, 0, sin(a0) * r1),
+			Vector3(cos(a1) * r1, 0, sin(a1) * r1), Vector3(cos(a1) * r0, 0, sin(a1) * r0)]
+		mk.quad(p[0], p[1], p[2], p[3], c, Vector3.UP)
+		var d := Vector3(0, -0.35, 0)
+		mk.quad(p[0] + d, p[3] + d, p[3], p[0], dark, -Vector3(cos(a0), 0, sin(a0)))
+		mk.quad(p[0] + d, p[1] + d, p[2] + d, p[3] + d, dark, Vector3.DOWN)
+		var mid := (a0 + a1) * 0.5
+		var out := Vector3(cos(mid), 0, sin(mid))
+		var seg_len := 2.0 * r1 * sin(PI / segs) + 0.05
+		var floor_xf := Transform3D(Basis(Vector3.UP, -mid + PI * 0.5), out * (r0 + r1) * 0.5 + Vector3(0, -0.2, 0))
+		shapes.append(_box_shape(Vector3(seg_len, 0.4, r1 - r0), floor_xf))
+		if k % 3 == 0:
+			_beam(mk, out * (r0 + 0.4) + Vector3(0, -0.35, 0), out * (r1 + 0.1) + Vector3(0, -2.4, 0), 0.15, dark)
+		if _in_gap(mid):
+			continue
+		var post := Vector3(cos(a0), 0, sin(a0)) * (r0 + 0.15)
+		mk.cylinder(Transform3D(Basis.IDENTITY, post), 0.09, 0.09, 1.0, 6, dark)
+		var in_len := 2.0 * (r0 + 0.15) * sin(PI / segs) + 0.05
+		var rail_xf := Transform3D(Basis(Vector3.UP, -mid + PI * 0.5), out * (r0 + 0.15) * cos(PI / segs) + Vector3(0, 0.95, 0))
+		mk.box(rail_xf, Vector3(in_len, 0.12, 0.16), wood.darkened(0.1))
+		shapes.append(_box_shape(Vector3(in_len, 1.2, 0.2), Transform3D(rail_xf.basis, rail_xf.origin + Vector3(0, -0.35, 0))))
 
 
 func _rock(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
@@ -826,3 +1108,236 @@ func _orbit(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
 	mk.dome(Transform3D(Basis(Vector3.RIGHT, PI), Vector3(0, -thickness, 0)), radius * 0.95, radius * 0.7, c, 4, 14)
 	mk.cylinder(Transform3D(Basis(Vector3.BACK, 0.3), Vector3(0, -thickness - 0.3, 0)), radius * 1.35, radius * 1.35, 0.04, 20, _c("spot"), false)
 	shapes.append(_cyl_shape(radius, thickness, -thickness * 0.5))
+
+
+# ---------------------------------------------------------------------------
+# Wizard's Tower obstacles
+# ---------------------------------------------------------------------------
+
+static var _glow_mats := {}
+
+
+## A softly glowing material for beams and runes (shared per colour).
+static func glow_material(col: Color, energy := 1.6) -> StandardMaterial3D:
+	var key := "%s_%.2f" % [col.to_html(), energy]
+	if not _glow_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = energy
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_glow_mats[key] = m
+	return _glow_mats[key]
+
+
+func _part_node(mk: MeshKit, glow_col := Color(0, 0, 0, 0)) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Part"
+	var mi := MeshInstance3D.new()
+	mi.mesh = mk.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if glow_col.a > 0.0:
+		mi.material_override = glow_material(glow_col)
+	n.add_child(mi)
+	return n
+
+
+## A small floating block to hop between (`radius` is the half-width).
+func _block(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
+	var w := radius * 2.0
+	var h := 0.9
+	var top := _c("top")
+	var rim := _c("rim")
+	match look:
+		Look.WIZARD:
+			# A stack of three fat books.
+			var covers: Array[Color] = [Color(0.62, 0.3, 0.75), Color(0.3, 0.45, 0.85), Color(0.85, 0.35, 0.4), Color(0.3, 0.65, 0.5)]
+			for k in 3:
+				var c: Color = covers[(rng.randi() + k) % covers.size()]
+				var y := -h + k * h / 3.0
+				var tw := Basis(Vector3.UP, rng.randf_range(-0.12, 0.12))
+				mk.box(Transform3D(tw, Vector3(0, y + h / 6.0, 0)), Vector3(w, h / 3.0 - 0.02, w * 0.9), c, c.lightened(0.12))
+				mk.box(Transform3D(tw, Vector3(0.02, y + h / 6.0, 0)), Vector3(w - 0.08, h / 3.0 - 0.08, w * 0.9 + 0.02), Color(0.98, 0.95, 0.85))
+		Look.CRYSTAL:
+			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -h * 0.5, 0)), Vector3(w, h, w), rim, top)
+			for k in 4:
+				var a := TAU * k / 4.0 + 0.4
+				mk.cylinder(Transform3D(Basis(Vector3(cos(a), 0, sin(a)).cross(Vector3.UP), 0.6), Vector3(cos(a) * radius * 0.5, -h, sin(a) * radius * 0.5)), 0.12, 0.0, 0.5, 5, top.lightened(0.2))
+		Look.STARRY:
+			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -h * 0.5, 0)), Vector3(w, h, w), rim, top)
+			for k in 4:
+				var a := TAU * k / 4.0
+				var o := Vector3(cos(a), 0, sin(a)) * (radius + 0.01)
+				mk.box(Transform3D(Basis(Vector3.UP, -a + PI * 0.5) * Basis(Vector3.BACK, PI * 0.25), o + Vector3(0, -h * 0.5, 0)), Vector3(0.3, 0.3, 0.03), Color(1.0, 0.85, 0.35))
+		Look.CLOCKWORK:
+			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -h * 0.5, 0)), Vector3(w, h, w), rim, top)
+			for cx: float in [-1.0, 1.0]:
+				for cz: float in [-1.0, 1.0]:
+					mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cx * radius * 0.75, 0.0, cz * radius * 0.75)), 0.06, Color(0.5, 0.5, 0.55), 3, 6)
+		_:
+			# A wooden crate stamped with a potion.
+			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -h * 0.5, 0)), Vector3(w, h, w), Color(0.72, 0.52, 0.34), Color(0.82, 0.62, 0.4))
+			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -0.02, 0)), Vector3(w + 0.04, 0.08, w + 0.04), Color(0.55, 0.38, 0.25))
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 0.02, 0)), 0.16, top, 3, 8, 0.0, 0.0, 0.5)
+	shapes.append(_box_shape(Vector3(w, h, w), Transform3D(Basis.IDENTITY, Vector3(0, -h * 0.5, 0))))
+
+
+## A pad with spikes that pop up on a beat. They wiggle first (a warning).
+func _spike_pad(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
+	var top := _c("top").lerp(Color(0.75, 0.72, 0.78), 0.4)
+	var rim := Color(0.35, 0.33, 0.4)
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -thickness, 0)), radius * 0.95, radius, thickness, 18, rim, true, 1, top)
+	# Warning stripes round the rim.
+	for k in 12:
+		var a := TAU * k / 12.0
+		var c := Color(1.0, 0.75, 0.2) if k % 2 == 0 else Color(0.25, 0.22, 0.3)
+		mk.box(Transform3D(Basis(Vector3.UP, -a + PI * 0.5), Vector3(cos(a), 0, sin(a)) * (radius - 0.08)), Vector3(radius * 0.5, 0.02, 0.14), c)
+	var spikes := MeshKit.new()
+	var steel := Color(0.82, 0.84, 0.9)
+	var pts: Array[Vector3] = [Vector3.ZERO]
+	for ring in 2:
+		var n := 6 + ring * 6
+		var d := radius * (0.35 + ring * 0.33)
+		for k in n:
+			var a := TAU * (k + ring * 0.5) / n
+			pts.append(Vector3(cos(a) * d, 0, sin(a) * d))
+	for p in pts:
+		mk.cylinder(Transform3D(Basis.IDENTITY, p + Vector3(0, -0.005, 0)), 0.1, 0.1, 0.01, 6, Color(0.15, 0.12, 0.2), false, 1, Color(0.15, 0.12, 0.2))
+		spikes.cylinder(Transform3D(Basis.IDENTITY, p), 0.09, 0.0, 0.5, 6, steel, true, 1, Color(0.95, 0.5, 0.6))
+	_part = _part_node(spikes)
+	_part.position.y = -0.52
+	shapes.append(_cyl_shape(radius, thickness, -thickness * 0.5))
+
+
+## A wide disc with a laser arm sweeping round it: hop over the beam.
+func _sweeper(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
+	var top := _c("top")
+	var rim := _c("rim")
+	if look in [Look.POTION, Look.CRYSTAL, Look.STARRY, Look.CLOCKWORK]:
+		_tower_shape(mk, rng, radius, top, rim)
+	else:
+		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -thickness, 0)), radius, radius, thickness, 24, rim, true, 1, top)
+	# The hub the arm turns on (she can stand on it, above the beam).
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0, 0)), HUB_R, HUB_R * 0.85, HUB_H, 12, Color(0.35, 0.33, 0.4), true, 1, Color(1.0, 0.55, 0.6))
+	var arm := MeshKit.new()
+	arm.jitter = 0.0
+	var beam := Color(1.0, 0.35, 0.45)
+	arm.box(Transform3D(Basis.IDENTITY, Vector3((HUB_R + radius) * 0.5, BEAM_Y, 0)), Vector3(radius - HUB_R, 0.09, 0.09), beam)
+	arm.sphere(Transform3D(Basis.IDENTITY, Vector3(radius, BEAM_Y, 0)), 0.14, Color(1.0, 0.75, 0.8), 3, 8)
+	_part = _part_node(arm, beam)
+	shapes.append(_cyl_shape(radius, thickness, -thickness * 0.5))
+	shapes.append(_cyl_shape(HUB_R, HUB_H, HUB_H * 0.5))
+
+
+## A magic carpet treadmill: it carries her back toward the soft bumper, so
+## standing still is safe but she has to run to get across.
+func _conveyor(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
+	var dir := Vector3(push.x, 0.0, push.z).normalized() if Vector2(push.x, push.z).length() > 0.01 else Vector3.FORWARD
+	var b := Basis.looking_at(dir, Vector3.UP)
+	var half_len := 1.4
+	var half_w := 0.65
+	var carpet := _c("leaf")
+	var trim := _c("vein")
+	mk.box(Transform3D(b, Vector3(0, -0.18, 0)), Vector3(half_w * 2.0, 0.36, half_len * 2.0), _c("dark"), carpet)
+	for s: float in [-1.0, 1.0]:
+		mk.box(Transform3D(b, b * Vector3(s * (half_w + 0.04), -0.12, 0)), Vector3(0.1, 0.3, half_len * 2.0), trim)
+	# Rollers at both ends.
+	for e: float in [-1.0, 1.0]:
+		mk.cylinder(Transform3D(b * Basis(Vector3.BACK, PI * 0.5), b * Vector3(half_w + 0.08, -0.2, e * half_len)), 0.2, 0.2, half_w * 2.0 + 0.16, 10, Color(0.55, 0.5, 0.6))
+	# The soft bumper at the end the belt runs toward (-Z in `b` is `dir`).
+	var bump := b * Vector3(0, 0.12, -half_len + 0.1)
+	mk.box(Transform3D(b, bump), Vector3(half_w * 2.0, 0.3, 0.2), Color(1.0, 0.6, 0.7), Color(1.0, 0.75, 0.82))
+	shapes.append(_box_shape(Vector3(half_w * 2.0, 0.36, half_len * 2.0), Transform3D(b, Vector3(0, -0.18, 0))))
+	shapes.append(_box_shape(Vector3(half_w * 2.0, 0.3, 0.2), Transform3D(b, bump)))
+	# Glowing arrows that scroll along with the belt.
+	var arrows := MeshKit.new()
+	arrows.jitter = 0.0
+	var k := -half_len + 0.75
+	while k < half_len - 0.3:
+		var c := b * Vector3(0, 0.012, k)
+		var f := dir * 0.22
+		var side := dir.cross(Vector3.UP) * 0.32
+		arrows.tri(c + f, c - f * 0.4 + side, c - f * 0.4 - side, Color(1.0, 0.9, 0.5), Vector3.UP)
+		k += 0.7
+	_part = _part_node(arrows, Color(1.0, 0.9, 0.5))
+
+
+## LASER: glowing marks on the landing pad that match its gate.
+func _laser_marks(mk: MeshKit) -> void:
+	for k in 4:
+		var a := TAU * k / 4.0 + 0.4
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * radius * 0.7, 0.03, sin(a) * radius * 0.7)), 0.09, Color(1.0, 0.4, 0.5), 3, 6)
+
+
+## A long glass walkway across the tower, wall to wall, rising gently. Red
+## hurdle bars stand across it: hop over them (touching one zaps her back to
+## the start of the bridge).
+func _bridge(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
+	var length := span.length()
+	if length < 0.5:
+		return
+	var b := Basis.looking_at(span, Vector3.UP)
+	var w := radius * 2.0
+	var glass := Color(0.72, 0.93, 1.0)
+	var trim := _c("rim")
+	var mid := span * 0.5
+	# The deck runs a little past both ends: each end is a landing spot.
+	var deck := length + 1.8
+	mk.box(Transform3D(b, mid - b.y * 0.12), Vector3(w, 0.24, deck), glass.darkened(0.15), glass)
+	for s: float in [-1.0, 1.0]:
+		mk.box(Transform3D(b, mid + b.x * s * (radius - 0.04) + b.y * 0.03), Vector3(0.08, 0.06, deck), trim)
+	# Floating crystals hold it up (it's magic).
+	var n := int(length / 4.0)
+	for k in n:
+		var p := span * (float(k) + 0.5) / n - b.y * 0.45
+		mk.cylinder(Transform3D(Basis(Vector3.RIGHT, PI), p), 0.22, 0.0, 0.6, 6, _c("spot"))
+		mk.cylinder(Transform3D(Basis.IDENTITY, p), 0.22, 0.12, 0.2, 6, _c("spot").lightened(0.2))
+	shapes.append(_box_shape(Vector3(w, 0.3, deck), Transform3D(b, mid - b.y * 0.15)))
+	# Hurdles: posts at the sides and a glowing bar across.
+	if hurdles.is_empty():
+		return
+	var bars := MeshKit.new()
+	bars.jitter = 0.0
+	var red := Color(1.0, 0.3, 0.4)
+	for h in hurdles:
+		var p := span * h
+		bars.box(Transform3D(b, p + b.y * 0.32), Vector3(w, 0.1, 0.12), red)
+		for s: float in [-1.0, 1.0]:
+			mk.box(Transform3D(b, p + b.x * s * (radius - 0.06) + b.y * 0.19), Vector3(0.08, 0.38, 0.08), Color(0.35, 0.33, 0.4))
+	_part = _part_node(bars, red)
+
+
+## LADDER: a lattice truss from the ledge's edge down to `ladder_foot`.
+func _ladder(mk: MeshKit) -> void:
+	var foot := ladder_foot
+	var height := -foot.y
+	if height < 0.5:
+		return
+	var face := Vector3(-foot.x, 0.0, -foot.z).normalized()
+	if face == Vector3.ZERO:
+		face = Vector3.FORWARD
+	var side := face.cross(Vector3.UP).normalized()
+	var col := _c("rim").lerp(_c("spot"), 0.35)
+	var top := Vector3(foot.x, 0.0, foot.z)
+	# Four posts of a square truss, its front face toward the climber.
+	var corners: Array[Vector3] = []
+	for s: float in [-0.32, 0.32]:
+		for d: float in [-0.18, 0.18]:
+			corners.append(top + side * s + face * d)
+	for c in corners:
+		mk.cylinder(Transform3D(Basis.IDENTITY, c + Vector3.DOWN * height), 0.05, 0.05, height + 0.05, 5, col, false)
+	# Rungs every 0.35 m on both faces, and cross braces on the sides.
+	var y := 0.3
+	while y < height:
+		for d: float in [-0.18, 0.18]:
+			mk.box(Transform3D(Basis.looking_at(side, Vector3.UP), top + face * d + Vector3.DOWN * y), Vector3(0.05, 0.05, 0.64), col.lightened(0.1))
+		y += 0.35
+	var seg := 0.0
+	while seg + 0.7 <= height:
+		for s: float in [-0.32, 0.32]:
+			var a := top + side * s - face * 0.18 + Vector3.DOWN * seg
+			var c := top + side * s + face * 0.18 + Vector3.DOWN * (seg + 0.7)
+			_beam(mk, a, c, 0.03, col.darkened(0.15))
+		seg += 0.7

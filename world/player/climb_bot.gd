@@ -27,6 +27,12 @@ var _t0 := 0
 var _axis_node: Landmark
 var _stuck_t := 0.0
 var _stuck_p := Vector3.ZERO
+## Standing perfectly still, physics can report the floor without a contact:
+## remember the last platform under her paws until she leaves the floor.
+var _last_floor: Object
+## The bridge she's running along (kept while she hops its hurdles).
+var _bridge: ClimbPlatform
+var _hurdle_hop := false
 
 
 ## Climb a ClimbPath up to its chest.
@@ -83,6 +89,11 @@ func _physics_process(delta: float) -> void:
 		_finish(false)
 		return
 
+	if player.activity:
+		# Climbing a ladder (it carries her): hands off.
+		player.ai_move = Vector3.ZERO
+		player.ai_jump = false
+		return
 	var p := player.global_position
 	_log_timer -= delta
 	if _log_timer <= 0.0:
@@ -95,6 +106,10 @@ func _physics_process(delta: float) -> void:
 			ClimbPlatform.Style.keys()[under.style] if under else "-", tn.global_position.snappedf(0.1) if tn else Vector3.ZERO, player.falls])
 	var on_floor := player.is_on_floor()
 	var floor_col: Object = player.floor_collider() if on_floor else null
+	if not on_floor:
+		_last_floor = null
+	elif floor_col != null:
+		_last_floor = floor_col
 	if on_floor:
 		var k := _arrived_index(p, floor_col)
 		if k >= 0 and k + 1 != index:
@@ -120,21 +135,55 @@ func _physics_process(delta: float) -> void:
 	var dir := flat.normalized() if dist > 0.01 else Vector3.ZERO
 
 	if not on_floor:
+		if _hurdle_hop and is_instance_valid(_bridge) and _bridge != plat:
+			# Hopping a hurdle: keep running along the bridge, not toward the next platform.
+			var along := _bridge.far_end() - p
+			if Vector2(along.x, along.z).length() > 1.4:
+				player.ai_move = Vector3(along.x, 0.0, along.z).normalized()
+				player.ai_jump = player.velocity.y > 0.0
+				return
 		# Steer toward the landing point, easing off once above it.
 		player.ai_move = dir * clampf(dist / 1.2, 0.0, 1.0)
 		player.ai_jump = player.velocity.y > 0.0
 		return
 
 	player.ai_jump = false
+	_hurdle_hop = false
 	if not (floor_col is ClimbPlatform):
 		dir = _around_landmark(p, dest, dir)
 	var standing: ClimbPlatform = floor_col as ClimbPlatform
+	# What she's on even when standing so still that no contact is reported.
+	var under: ClimbPlatform = standing if standing else (_last_floor as ClimbPlatform if on_floor and is_instance_valid(_last_floor) else null)
+	if under and under.style == ClimbPlatform.Style.DECK and under.rail_inside:
+		dir = _along_ring(p, dest, dir, under)
+	_bridge = under if under and under.style == ClimbPlatform.Style.BRIDGE else null
+	if _bridge and plat != _bridge:
+		# Run the length of the bridge first, hopping the hurdles.
+		var far := _bridge.far_end() - p
+		if Vector2(far.x, far.z).length() > 1.4:
+			player.ai_move = Vector3(far.x, 0.0, far.z).normalized()
+			player.ai_jump = _bridge.hurdle_ahead(p, 1.0)
+			_hurdle_hop = player.ai_jump
+			return
+	if plat and plat.style == ClimbPlatform.Style.LADDER and plat.ladder() and plat.is_conjured():
+		# A ladder: walk into its foot and it climbs her up. No jumping.
+		var foot := plat.ladder().global_position - p
+		player.ai_move = Vector3(foot.x, 0.0, foot.z).normalized()
+		return
 	var edge_gap := dist - _radius_of(tgt) * 0.5
 	var rise := dest.y - p.y
 	var limit := player.metrics.reach(clampf(rise, -10.0, player.metrics.jump_height * 0.98)) * 0.85
 	if plat and plat.style == ClimbPlatform.Style.BLINK and not plat.will_be_solid(0.9):
 		# Wait for the blinking platform to come back.
 		player.ai_move = Vector3.ZERO
+		return
+	if _tower_wait(p, plat, under, dest):
+		player.ai_move = Vector3.ZERO
+		return
+	if under and under.style == ClimbPlatform.Style.SWEEPER and under.danger(p, 0.0, 0.22):
+		# The laser arm is about to reach her: hop straight up over it.
+		player.ai_move = Vector3.ZERO
+		player.ai_jump = true
 		return
 	if plat and plat.travel != Vector3.ZERO:
 		# Moving leaf: wait until it will be close when we land.
@@ -147,10 +196,10 @@ func _physics_process(delta: float) -> void:
 			# Wait for it at the edge nearest its resting spot (where the jump was measured).
 			var rest := (plat.get_parent() as Node3D).global_transform * plat.position_at(0.0) - p
 			var d0 := Vector3(rest.x, 0.0, rest.z).normalized()
-			player.ai_move = d0 * 0.45 if standing and not _at_edge(p, d0) else Vector3.ZERO
+			player.ai_move = d0 * 0.45 if under and not _at_edge(p, d0) else Vector3.ZERO
 			return
 		dir = Vector3(f.x, 0.0, f.z).normalized()
-	elif standing and standing.travel != Vector3.ZERO and (edge_gap - standing.radius > limit or rise > player.metrics.jump_height * 0.85):
+	elif standing and standing.travel != Vector3.ZERO and (_ride_gap(standing, tgt, edge_gap, dist) > limit or rise > player.metrics.jump_height * 0.85):
 		# Riding a leaf or lift: stay put until the next platform is in reach
 		# (a lift has to carry her up before the hop is low enough).
 		player.ai_move = Vector3.ZERO
@@ -199,6 +248,8 @@ func _radius_of(n: Node3D) -> float:
 
 func _landing_point(n: Node3D) -> Vector3:
 	var plat := n as ClimbPlatform
+	if plat and plat.style == ClimbPlatform.Style.BRIDGE and plat.span != Vector3.ZERO:
+		return plat.to_global(plat.span.normalized() * 0.6)
 	if plat and plat.style == ClimbPlatform.Style.DECK:
 		var arrive: float = plat.gaps[0] if plat.gaps.size() > 0 else 0.0
 		var r := (plat.radius + plat.inner_radius) * 0.5
@@ -229,9 +280,57 @@ func _finish(success: bool) -> void:
 	finished.emit(success)
 
 
+## How far she'd have to jump from the platform she's riding. A lift stops
+## at the top, so measure the real edge-to-edge gap; leaves keep moving, so
+## stay cautious (half the target's radius) for them.
+func _ride_gap(riding: ClimbPlatform, tgt: Node3D, edge_gap: float, dist: float) -> float:
+	if riding.style == ClimbPlatform.Style.LIFT:
+		return dist - _radius_of(tgt) - riding.radius
+	return edge_gap - riding.radius
+
+
+## Wizard's Tower obstacles: true while she should stand still and wait.
+func _tower_wait(p: Vector3, plat: ClimbPlatform, standing: ClimbPlatform, dest: Vector3) -> bool:
+	if plat == null:
+		return false
+	if not plat.is_conjured():
+		# The wizard hasn't finished conjuring it yet.
+		return true
+	# Only plan from firm footing (or the ground).
+	if standing and (standing.travel != Vector3.ZERO or standing.is_hazard()):
+		return false
+	var flight := 0.35 + player.metrics.air_time(clampf(dest.y - p.y, -6.0, player.metrics.jump_height * 0.95))
+	match plat.style:
+		ClimbPlatform.Style.LASER:
+			# Run and jump through while the laser fence stays off.
+			var gate := plat.gate() as LaserGate
+			return gate != null and not gate.off_for(0.0, flight + 0.15)
+		ClimbPlatform.Style.SPIKES:
+			# Land while the spikes are down and have time to cross before they rise.
+			return plat.danger(dest, flight - 0.1, 1.5)
+		ClimbPlatform.Style.SWEEPER:
+			return plat.danger(dest, flight - 0.2, 1.2)
+	return false
+
+
+## On a balcony round the inside of a tower: walk round the ring (a straight
+## line would cut across the inner railing).
+func _along_ring(p: Vector3, dest: Vector3, dir: Vector3, deck: ClimbPlatform) -> Vector3:
+	var c := deck.global_position
+	var a := Vector2(p.x - c.x, p.z - c.z)
+	var b := Vector2(dest.x - c.x, dest.z - c.z)
+	var turn := a.angle_to(b)
+	if absf(turn) * a.length() < 1.2:
+		return dir
+	var mid := (deck.radius + deck.inner_radius) * 0.5
+	var t := Vector2(-a.y, a.x).normalized() * signf(turn)
+	var steer := t + a.normalized() * clampf((mid - a.length()) * 0.8, -0.6, 0.6)
+	return Vector3(steer.x, 0.0, steer.y).normalized()
+
+
 ## On the ground, walk round the landmark instead of into it.
 func _around_landmark(p: Vector3, dest: Vector3, dir: Vector3) -> Vector3:
-	if _axis_node == null or dir == Vector3.ZERO:
+	if _axis_node == null or dir == Vector3.ZERO or _axis_node.interior:
 		return dir
 	var c := _axis_node.global_position
 	var h := p.y - c.y

@@ -21,6 +21,8 @@ extends Node3D
 ##   --travel=beach_bay      ride a dolphin from the hub dock to that island (PASS/FAIL)
 ##   --cannontest            fire the hub cannon to Beach Bay and back (PASS/FAIL)
 ##   --abilitytest           try Fairy Flutter, Pounce Dash and Leaf Glide (PASS/FAIL)
+##   --towertest             (with --island=wizards_tower) zap hazards, conjuring, re-roll
+##                           and the portal home (PASS/FAIL; --tower-seed=11111 has every obstacle)
 ##   --wardrobetest          open and close the wardrobe out in the meadow (PASS/FAIL)
 ##   --ride=turtle           start riding that sea friend off the dock (dolphin/turtle/whale)
 ##   --wardrobe              start with the wardrobe open where she stands (screenshots)
@@ -139,6 +141,8 @@ func _apply_args() -> void:
 		_cannon_test()
 	if args.has("abilitytest"):
 		_ability_test()
+	if args.has("towertest"):
+		_tower_test()
 	if args.has("wardrobetest"):
 		_wardrobe_test()
 	if args.has("ride"):
@@ -789,4 +793,154 @@ func _ability_test() -> void:
 		all_ok = all_ok and r[1]
 		print("ABILITY %-8s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
 	print("ABILITYTEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## --towertest: the Wizard's Tower with the real controller. The first floor
+## appears when she walks in (the rest stay hidden), every obstacle zaps her
+## back a platform (and is safe when it should be), the spell circle rolls a
+## new tower, and the portal by the chests takes her down to the door.
+func _tower_test() -> void:
+	player.ai_active = true
+	var climb := bot_climb
+	var lm := climb.landmark()
+	var wiz := lm.get_node_or_null("TowerWizard") as TowerWizard
+	var results: Array = []
+	await _wait(0.3)
+	# Find a tower (from the given seed on) that really has every obstacle.
+	var need := [ClimbPlatform.Style.SPIKES, ClimbPlatform.Style.LASER, ClimbPlatform.Style.SWEEPER,
+		ClimbPlatform.Style.CONVEYOR, ClimbPlatform.Style.BLOCK, ClimbPlatform.Style.BRIDGE, ClimbPlatform.Style.LADDER]
+	for attempt in 200:
+		var have := {}
+		for plat in climb.route():
+			have[plat.style] = true
+		if need.all(func(s: int) -> bool: return have.has(s)):
+			break
+		climb.seed += 1
+		climb.generate(climb.owner)
+		# One rebuild per frame, like the game (freed nodes get cleaned up between).
+		await get_tree().process_frame
+	print("tower test seed %d" % climb.seed)
+	var route := climb.route()
+	# Walk in through the door: the wizard conjures the first floor only.
+	player.place_at(lm.to_global((lm as WizardTower).door_inside_point() + Vector3.UP * 0.3))
+	await _wait(4.0)
+	results.append(["conjure", route[0].visible and route[0].is_conjured() and not route[-1].visible,
+		"first stump %s, top deck %s" % ["up" if route[0].visible else "hidden", "up" if route[-1].visible else "hidden"]])
+	# Show everything so the obstacles can be tried one by one.
+	for g in climb.spell_groups():
+		for n in climb.group_nodes(g):
+			wiz._show(n, false)
+	var find := func(style: int) -> ClimbPlatform:
+		for plat in route:
+			if plat.style == style:
+				return plat
+		return null
+	var zapped := func(f0: int, back: Vector3) -> bool:
+		return player.falls > f0 and player.global_position.distance_to(back) < 1.6
+	# Spikes up: zap. Spikes down: safe.
+	var sp: ClimbPlatform = find.call(ClimbPlatform.Style.SPIKES)
+	if sp:
+		while not sp.spikes_up(0.0):
+			await get_tree().physics_frame
+		var f0 := player.falls
+		player.place_at(sp.global_position + Vector3.UP * 0.1)
+		await _wait(0.4)
+		results.append(["spikes up", zapped.call(f0, climb.to_global(sp.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
+		while sp.spikes_up(0.0) or sp.danger(sp.global_position, 0.0, 1.2):
+			await get_tree().physics_frame
+		f0 = player.falls
+		player.place_at(sp.global_position + Vector3.UP * 0.1)
+		await _wait(1.0)
+		results.append(["spikes down", player.falls == f0 and player.is_on_floor(), "falls %d -> %d" % [f0, player.falls]])
+	# Laser gate on: zap. Off: she drops straight through.
+	var lp: ClimbPlatform = find.call(ClimbPlatform.Style.LASER)
+	var gate := lp.gate() as LaserGate if lp else null
+	if gate:
+		while not (gate.is_on(0.0) and gate.is_on(0.6)):
+			await get_tree().physics_frame
+		var f0 := player.falls
+		player.place_at(gate.global_position + Vector3.UP * 1.2)
+		await _wait(0.3)
+		results.append(["laser on", zapped.call(f0, climb.to_global(gate.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
+		while not gate.off_for(0.0, 0.8):
+			await get_tree().physics_frame
+		await _wait(0.8)
+		while not gate.off_for(0.0, 0.8):
+			await get_tree().physics_frame
+		f0 = player.falls
+		player.place_at(gate.global_position + Vector3.UP * 1.2)
+		await _wait(0.3)
+		results.append(["laser off", player.falls == f0, "falls %d -> %d" % [f0, player.falls]])
+	# Sweeper: standing in the arm's way zaps; the hub in the middle is safe.
+	var sw: ClimbPlatform = find.call(ClimbPlatform.Style.SWEEPER)
+	if sw:
+		var a := sw.arm_angle(0.3)
+		var f0 := player.falls
+		player.place_at(sw.to_global(Vector3(cos(a) * 1.2, 0.1, sin(a) * 1.2)))
+		await _wait(0.7)
+		results.append(["sweeper arm", zapped.call(f0, climb.to_global(sw.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
+		f0 = player.falls
+		player.place_at(sw.global_position + Vector3.UP * (ClimbPlatform.HUB_H + 0.1))
+		await _wait(ClimbPlatform.SWEEP_TIME + 0.5)
+		results.append(["sweeper hub", player.falls == f0, "falls %d -> %d" % [f0, player.falls]])
+	# Conveyor: carries her back toward its bumper.
+	var cv: ClimbPlatform = find.call(ClimbPlatform.Style.CONVEYOR)
+	if cv:
+		player.place_at(cv.global_position + Vector3.UP * 0.1)
+		var p0 := player.global_position
+		await _wait(0.6)
+		var moved := (player.global_position - p0).dot(cv.global_basis * cv.push.normalized())
+		results.append(["conveyor", moved > 0.5, "carried %.2f m" % moved])
+	# Ladder: walk into its foot from the platform below; it climbs her up.
+	for i in range(1, route.size()):
+		if route[i].style == ClimbPlatform.Style.LADDER and route[i].ladder():
+			var ledge := route[i]
+			player.place_at(route[i - 1].global_position + Vector3.UP * 0.2)
+			await _wait(0.4)
+			var foot := ledge.ladder().global_position
+			for f in 240:
+				var to := foot - player.global_position
+				player.ai_move = Vector3(to.x, 0.0, to.z).normalized() if player.activity == null else Vector3.ZERO
+				await get_tree().physics_frame
+				if player.activity == null and player.is_on_floor() and player.floor_collider() == ledge:
+					break
+			player.ai_move = Vector3.ZERO
+			await _wait(0.3)
+			results.append(["ladder", player.floor_collider() == ledge, "climbed %.1f m" % (player.global_position.y - route[i - 1].global_position.y)])
+			break
+	# Bridge: touching a hurdle bar zaps her back to the start of the bridge.
+	var br: ClimbPlatform = find.call(ClimbPlatform.Style.BRIDGE)
+	if br and not br.hurdles.is_empty():
+		var f0 := player.falls
+		player.place_at(br.to_global(br.span * br.hurdles[0]) + Vector3.UP * 0.05)
+		await _wait(0.4)
+		results.append(["hurdle", zapped.call(f0, climb.to_global(br.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
+	# Spell circle: tap it and the wizard rolls a brand-new tower.
+	var seed0 := climb.seed
+	player.place_at(lm.to_global(Vector3(0, 0.4, 0)))
+	await _wait(0.8)
+	player.ai_action = true
+	await _wait(4.0)
+	route = climb.route()
+	results.append(["re-roll", climb.seed != seed0 and route[0].visible and not route[-1].visible,
+		"seed %d -> %d" % [seed0, climb.seed]])
+	# The portal by the chests: back down to the door.
+	for g in climb.spell_groups():
+		for n in climb.group_nodes(g):
+			wiz._show(n, false)
+	var top := climb.get_node_or_null("TopPortal") as MagicPortal
+	if top:
+		player.place_at(top.global_position + Vector3.UP * 0.2)
+		await _wait(0.6)
+		var door := lm.get_node("DoorPortal") as Node3D
+		var d := player.global_position.distance_to(door.global_position)
+		results.append(["portal home", d < 3.0, "%.1f m from the door portal" % d])
+	var all_ok := results.size() == 12
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("TOWER %-12s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	if results.size() != 12:
+		print("TOWER only %d of 12 checks ran" % results.size())
+	print("TOWERTEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)

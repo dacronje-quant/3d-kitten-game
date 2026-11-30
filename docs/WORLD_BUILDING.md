@@ -92,7 +92,7 @@ They wear outfits and turn to look when she comes close. They meow back when she
   | Mushroom Forest | giant toadstool |
   | Candy Clouds | cloud puffs, a lollipop and a cupcake |
   | Snowy Peaks | snowy mountain, pines and a cocoa cabin |
-  | Wizard's Tower | stone tower with a purple roof |
+  | Wizard's Tower | hollow stone tower, climbed on the inside, with a purple roof |
   | Sky Castle | floating castle |
 
 ![Oak climb](images/oak_climb.png)
@@ -201,7 +201,7 @@ full design. Each island is its own scene in `world/islands/`, streamed in by
 `IslandStreamer` as she gets close.
 
 - **Getting there:** walk into deep water anywhere, any time, and a sea friend pops up to ride: a dolphin, a sea turtle or a big whale, taking turns. Or fire a cannon at an island she has already visited.
-- **The Wizard's Tower is an obby:** five themed floors, each a random mix of ten platform types including spinners, crumbling slabs, blinking pads, lifts, pendulums and orbiting planets. It re-rolls on every visit and ends with a pick-one-of-three treasure chest.
+- **The Wizard's Tower is an obby, climbed on the inside:** five themed floors climb the inner wall, each a random mix of platform types. Alongside spinners, crumbling slabs, blinking pads, lifts, pendulums and orbiting planets there are floating blocks, pop-up spikes, laser sweepers, laser gates and treadmills, plus glass bridges with hurdles that cross the tower wall to wall, and ladders up to high ledges. Merlin the Wizard floats in the open middle and conjures each floor as she reaches it. The tower re-rolls on every visit (and whenever she taps his rune circle), and ends with a pick-one-of-three treasure chest and a portal home. See `ISLANDS_PLAN.md`.
 - **Outfits:** 147 items to win (hats, glasses, pirate patches, scarves, wings, capes, special coats). They come from chests, the tower pick and the capsule machine, and she wears them from the hanger button anywhere (or the cottage wardrobe). Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
 - **Abilities:** three island chests teach a move, shown as a picture badge on the HUD:
   - Fairy Ballet Isle: **Fairy Flutter**, one extra hop in the air.
@@ -222,7 +222,11 @@ The quick way: add a row to `tools/make_islands.py`, run it, then bake. By hand:
 2. **Landmark.** A new `Landmark` subclass (for example `Sandcastle`,
    `GiantMushroom` or `WizardTower`). It only has to implement
    `climb_radius(h)` (how far the solid core reaches out at height `h`) and set
-   `climb_top` / `deck_radius`. `GiantOak` is the example.
+   `climb_top` / `deck_radius`. `GiantOak` is the example. A hollow landmark
+   climbed on the inside sets `interior` and implements `wall_radius(h)`
+   instead (`WizardTower`): the climb hugs the inner wall, the top deck becomes
+   a balcony ring with its railing on the inside, and the camera follows from
+   behind her along the wall.
 3. **Climb.** A `ClimbPath` child of the landmark, with a seed. Later islands
    can raise `comfort_end` for a harder climb (the Sky Castle finale) or add
    island-themed platform styles. New styles go at the end of
@@ -255,8 +259,10 @@ world/
   island/   island_profile.gd, island_terrain.gd, distant_island.gd
   landmarks/  landmark.gd, built_landmark.gd (bases), giant_oak.gd, sandcastle.gd,
               giant_toadstool.gd, cake_tower.gd, ice_peak.gd, wizard_tower.gd,
-              music_box_tower.gd, jungle_temple.gd, sky_keep.gd, pillar.gd (mini climbs)
-  climb/    climb_path.gd (generator), climb_platform.gd (all platform styles)
+              music_box_tower.gd, jungle_temple.gd, sky_keep.gd, pillar.gd (mini climbs),
+              tower_wizard.gd + spell_circle.gd (Merlin conjures the tower floors)
+  climb/    climb_path.gd (generator), climb_platform.gd (all platform styles),
+            laser_gate.gd (the tower's laser fences), ladder_climb.gd (ladders)
   pickups/  fish_coin.gd, golden_yarn.gd, checkpoint.gd, treasure_chest.gd
   player/   kitten_player.gd, follow_camera.gd, touch_controls.gd, hud.gd, climb_bot.gd
   props/    mesh_kit.gd (low-poly builder), cottage.gd, dock.gd, meadow_decor.gd
@@ -303,6 +309,10 @@ godot --headless --path . --fixed-fps 60 -- --fresh --island=beach_bay --bot --q
 # The Wizard's Tower with a chosen random layout
 godot --headless --path . --fixed-fps 60 -- --fresh --island=wizards_tower --tower-seed=7 --bot --quit
 
+# The tower's obstacles zap her back (and are safe when they should be), the
+# wizard conjures floors and re-rolls the tower, and the portal goes home
+godot --headless --path . --fixed-fps 60 -- --fresh --island=wizards_tower --tower-seed=11111 --towertest
+
 # Ride a sea friend from the hub dock to an island (fresh save, no unlock);
 # fire the cannons there and back
 godot --headless --path . --fixed-fps 60 -- --fresh --travel=beach_bay
@@ -321,7 +331,7 @@ Current results:
 - All 4 extra yarns, the three fall tests, the wardrobe test and all 15 activity checks pass.
 - Every island's main climb and all 16 mini climbs are beaten by the bot.
 - The dolphin reaches Beach Bay in about 20 s, and the cannons fly there and back.
-- All three abilities pass, and random Wizard's Tower layouts are beaten (8 seeds per run).
+- All three abilities pass. The bot beats 100 random Wizard's Tower layouts in a row (bridges, ladders and all), and all 12 `--towertest` checks pass.
 - Every island has all 5 Golden Yarn Balls: the chest, two side yarns and two mini climbs.
 
 Screenshots, as used on this page:
