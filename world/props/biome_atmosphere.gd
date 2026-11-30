@@ -10,6 +10,7 @@ extends Node3D
 @export var active_radius := 55.0
 
 var _particles: CPUParticles3D
+var _y_off := 0.0
 var _butterflies: MultiMeshInstance3D
 var _bf_data: Array[Dictionary] = []
 var _t := 0.0
@@ -29,6 +30,7 @@ func _ready() -> void:
 
 func _build_particles() -> void:
 	var cfg := _config_for(island_id)
+	_y_off = float(cfg.y_off)
 	var p := CPUParticles3D.new()
 	p.name = "WeatherParticles"
 	p.amount = int(cfg.amount)
@@ -65,7 +67,7 @@ func _build_particles() -> void:
 		mat.emission_energy_multiplier = float(cfg.get("em_energy", 1.8))
 	else:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	qm.material = mat
+	FxMat.sprite(qm, mat, "dot")
 	p.mesh = qm
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.position = Vector3(0.0, float(cfg.y_off), 0.0)
@@ -249,9 +251,8 @@ func _process(delta: float) -> void:
 	if _particles:
 		_particles.emitting = active
 		if active:
-			var cfg := _config_for(island_id)
 			var clamped := Vector2(rel.x, rel.z).limit_length(active_radius * 0.85)
-			_particles.position = _particles.position.lerp(Vector3(clamped.x, rel.y + float(cfg.y_off), clamped.y), 1.0 - exp(-delta * 2.5))
+			_particles.position = _particles.position.lerp(Vector3(clamped.x, rel.y + _y_off, clamped.y), 1.0 - exp(-delta * 2.5))
 	if _butterflies and _butterflies.visible and hdist < 70.0:
 		var mm := _butterflies.multimesh
 		for i in _bf_data.size():

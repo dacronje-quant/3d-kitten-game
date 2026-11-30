@@ -51,6 +51,23 @@ static func ease_out_back(t: float) -> float:
 	return 1.0 + c3 * pow(u - 1.0, 3.0) + c1 * pow(u - 1.0, 2.0)
 
 
+## Closes an overlay smoothly: it stops taking input at once, fades and
+## shrinks a touch, then its layer is freed. Callers can treat it as closed.
+static func dismiss(layer: Node, ctl: Control, secs := 0.18) -> void:
+	if ctl == null or not is_instance_valid(ctl) or not ctl.is_inside_tree():
+		if layer and is_instance_valid(layer):
+			layer.queue_free()
+		return
+	# No taps reach it (or its buttons) while it fades.
+	ctl.propagate_call("set", ["mouse_filter", Control.MOUSE_FILTER_IGNORE])
+	ctl.pivot_offset = ctl.size * 0.5
+	var tw := ctl.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(ctl, "modulate:a", 0.0, secs)
+	tw.tween_property(ctl, "scale", Vector2.ONE * 0.94, secs)
+	var target: Node = layer if layer and is_instance_valid(layer) else ctl
+	tw.chain().tween_callback(target.queue_free)
+
+
 static func make_stylebox(bg: Color, border: Color, radius := 20, border_w := 2, shadow := 10, shadow_off := Vector2(0, 4)) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg

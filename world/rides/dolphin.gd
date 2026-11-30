@@ -427,7 +427,7 @@ func _build_whale() -> void:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	sm.albedo_color = Color(0.9, 0.97, 1.0)
-	qm.material = sm
+	FxMat.sprite(qm, sm, "dot")
 	_spout.mesh = qm
 	_spout.position = Vector3(0, 0.95, 1.25)
 	_model.add_child(_spout)
@@ -449,7 +449,7 @@ func _build_spray() -> void:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	sm.albedo_color = Color(0.9, 0.97, 1.0)
-	qm.material = sm
+	FxMat.sprite(qm, sm, "dot")
 	_spray.mesh = qm
 	_spray.position = Vector3(0, 0.1, -2.6 if kind in ["whale", "orca"] else -1.6)
 	_model.add_child(_spray)
@@ -533,7 +533,7 @@ func _build_orca() -> void:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	sm.albedo_color = Color(0.92, 0.98, 1.0)
-	qm.material = sm
+	FxMat.sprite(qm, sm, "dot")
 	_spout.mesh = qm
 	_spout.position = Vector3(0, 0.88, 1.1)
 	_model.add_child(_spout)
@@ -651,7 +651,7 @@ func _build_sparkle_trail() -> void:
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	var cols := _skin_colors(Color(1.0, 0.95, 0.65), Color(0.75, 0.95, 1.0))
 	sm.albedo_color = cols[1]
-	qm.material = sm
+	FxMat.sprite(qm, sm, "sparkle")
 	sp.mesh = qm
 	sp.position = Vector3(0, 0.35, -1.4)
 	_model.add_child(sp)

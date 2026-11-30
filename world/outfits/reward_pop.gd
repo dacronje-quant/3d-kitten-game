@@ -55,7 +55,7 @@ func _ready() -> void:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	sm.albedo_color = OutfitCatalog.RARITY_COLORS[rarity]
-	qm.material = sm
+	FxMat.sprite(qm, sm, "sparkle")
 	sparks.mesh = qm
 	add_child(sparks)
 	sparks.emitting = true

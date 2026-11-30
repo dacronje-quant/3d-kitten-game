@@ -17,6 +17,10 @@ uniform float wave_height = 0.13;
 uniform float ocean_size = 1000.0;
 uniform float night_amount = 0.0;
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
+// Baked by tools/make_textures.gd: two scrolling layers give the open sea
+// small ripples, so the sun glitter and sky reflection sparkle and move.
+uniform sampler2D ripple_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float ripple_strength = 0.42;
 
 varying vec3 v_world;
 varying float v_crest;
@@ -90,17 +94,26 @@ void fragment() {
 	// Subtle wave crest foam on open swells near the camera.
 	float crest_foam = v_crest * 0.16 * (1.0 - shallow) * (1.0 - smoothstep(30.0, 140.0, cam_dist));
 
+	// Small moving ripples on top of the swells (fade out toward the horizon).
+	vec2 uv1 = v_world.xz * 0.045 + vec2(TIME * 0.021, TIME * 0.013);
+	vec2 uv2 = v_world.xz * 0.115 + vec2(-TIME * 0.029, TIME * 0.023);
+	vec2 rip = (texture(ripple_tex, uv1).rg * 2.0 - 1.0) + (texture(ripple_tex, uv2).rg * 2.0 - 1.0) * 0.6;
+	float rip_k = ripple_strength * (1.0 - smoothstep(70.0, 320.0, cam_dist)) * mix(1.0, 0.45, shallow) * (1.0 - foam * 0.8);
+	vec3 n_view = normalize(normalize(NORMAL) + (VIEW_MATRIX * vec4(rip.x * rip_k, 0.0, rip.y * rip_k, 0.0)).xyz);
+	// Ripple troughs a touch deeper, crests a touch lighter.
+	col *= 1.0 + (rip.x + rip.y) * 0.035 * (1.0 - smoothstep(40.0, 200.0, cam_dist));
+
 	// Fresnel sky reflection gives grazing water glassy depth.
-	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float ndv = clamp(dot(n_view, normalize(VIEW)), 0.0, 1.0);
 	float fresnel = pow(1.0 - ndv, 3.5);
 	col = mix(col, sky_reflect_color, fresnel * 0.42 * (1.0 - foam * 0.7));
 
-	// Shimmering sun / moon glitter path across wave normals.
+	// Shimmering sun / moon glitter path across the rippled normals.
 	vec3 sdir_view = normalize((VIEW_MATRIX * vec4(normalize(sun_dir), 0.0)).xyz);
 	vec3 hvec = normalize(sdir_view + normalize(VIEW));
-	float spec = pow(clamp(dot(normalize(NORMAL), hvec), 0.0, 1.0), 84.0);
-	float glint_fade = 1.0 - smoothstep(180.0, 480.0, cam_dist);
-	col += sun_glint_color * spec * mix(0.85, 0.55, night_amount) * glint_fade;
+	float spec = pow(clamp(dot(n_view, hvec), 0.0, 1.0), 110.0);
+	float glint_fade = 1.0 - smoothstep(180.0, 520.0, cam_dist);
+	col += sun_glint_color * spec * mix(1.1, 0.7, night_amount) * glint_fade;
 
 	// Soft nearby water twinkles.
 	vec2 cell = floor(v_world.xz * 0.55);
@@ -112,6 +125,7 @@ void fragment() {
 	col = mix(col, foam_color, clamp(foam + crest_foam + spark * 0.65, 0.0, 1.0));
 
 	ALBEDO = col;
+	NORMAL = n_view;
 	ROUGHNESS = mix(0.14, 0.45, foam);
 	SPECULAR = 0.62;
 	RIM = 0.18;

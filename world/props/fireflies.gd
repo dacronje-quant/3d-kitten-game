@@ -31,7 +31,7 @@ func _ready() -> void:
 	m.emission = Color(0.85, 1.0, 0.45)
 	m.emission_energy_multiplier = 3.0
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	qm.material = m
+	FxMat.sprite(qm, m, "dot")
 	mesh = qm
 	var curve := Curve.new()
 	curve.add_point(Vector2(0, 0))

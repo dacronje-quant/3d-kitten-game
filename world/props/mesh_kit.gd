@@ -12,33 +12,35 @@ var indices := PackedInt32Array()
 var jitter := 0.06
 
 const WORLD_SHADER := preload("res://world/props/stylized_world.gdshader")
+const WORLD_SHADER_2S := preload("res://world/props/stylized_world_2s.gdshader")
 const FOLIAGE_SHADER := preload("res://world/props/foliage_sway.gdshader")
+## Baked by tools/make_textures.gd: painterly blotches, pebbly cells and grain.
+const DETAIL_TEX := preload("res://world/props/detail_noise.png")
 
-static var _material: Material
-static var _material_cull_off: StandardMaterial3D
+static var _material: ShaderMaterial
+static var _material_cull_off: ShaderMaterial
 static var _foliage_mat: ShaderMaterial
 
 
 static func material(double_sided := false) -> Material:
 	if _material == null:
-		var sm := ShaderMaterial.new()
-		sm.shader = WORLD_SHADER
-		_material = sm
-		_material_cull_off = StandardMaterial3D.new()
-		_material_cull_off.vertex_color_use_as_albedo = true
-		_material_cull_off.vertex_color_is_srgb = true
-		_material_cull_off.roughness = 0.84
-		_material_cull_off.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-		_material_cull_off.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-		_material_cull_off.metallic_specular = 0.28
-		_material_cull_off.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_material = _world_mat(WORLD_SHADER)
+		_material_cull_off = _world_mat(WORLD_SHADER_2S)
 	return _material_cull_off if double_sided else _material
+
+
+static func _world_mat(sh: Shader) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("detail_tex", DETAIL_TEX)
+	return sm
 
 
 static func foliage_material() -> ShaderMaterial:
 	if _foliage_mat == null:
 		_foliage_mat = ShaderMaterial.new()
 		_foliage_mat.shader = FOLIAGE_SHADER
+		_foliage_mat.set_shader_parameter("detail_tex", DETAIL_TEX)
 	return _foliage_mat
 
 

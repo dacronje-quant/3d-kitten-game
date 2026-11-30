@@ -48,6 +48,12 @@ var _jump_s := 1.0
 var _meow_s := 1.0
 var _action_s := 1.0
 var _redraws_this_frame := false
+# Action button pop: 0 = hidden, 1 = fully shown (springs in, shrinks away).
+var _action_pop := 0.0
+var _shown_icon := -1
+# Top dock tap squash per button: MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE.
+var _dock_press := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
+const DOCK_ROLES := [Role.MUTE, Role.DAY_NIGHT, Role.MAP, Role.WARDROBE, Role.EMOTE]
 
 
 func _ready() -> void:
@@ -144,8 +150,11 @@ func consume_meow() -> bool:
 
 
 func _needs_redraw() -> bool:
-	if action_icon >= 0 or _action_flash > 0.005:
+	if action_icon >= 0 or _action_flash > 0.005 or _action_pop > 0.001:
 		return true
+	for f in _dock_press:
+		if f > 0.001:
+			return true
 	var j_tgt := 0.89 if jump_held else 1.0
 	var m_tgt := 0.88 if _count_role(Role.MEOW) > 0 else 1.0
 	var a_tgt := 0.88 if _count_role(Role.ACTION) > 0 else 1.0
@@ -205,6 +214,9 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 	if pressed:
 		var role := _role_at(pos)
 		_touches[index] = {"role": role, "start": pos, "pos": pos}
+		var dock_i := DOCK_ROLES.find(role)
+		if dock_i >= 0:
+			_dock_press[dock_i] = 1.0
 		match role:
 			Role.STICK:
 				_stick_center = pos
@@ -302,6 +314,13 @@ func _process(delta: float) -> void:
 	_jump_s = lerpf(_jump_s, j_tgt, k)
 	_meow_s = lerpf(_meow_s, m_tgt, k)
 	_action_s = lerpf(_action_s, a_tgt, k)
+	if action_icon >= 0:
+		_shown_icon = action_icon
+		_action_pop = minf(1.0, _action_pop + delta / 0.26)
+	else:
+		_action_pop = maxf(0.0, _action_pop - delta / 0.14)
+	for i in _dock_press.size():
+		_dock_press[i] = maxf(0.0, _dock_press[i] - delta * 5.0)
 	if dirty:
 		_redraws_this_frame = true
 		queue_redraw()
@@ -332,13 +351,16 @@ func _draw() -> void:
 	UiTheme.draw_gloss_circle(self, mc, mr, Color(0.38, 0.70, 0.98, 0.72), white, _meow_s < 0.95)
 	_draw_cat_face(mc, _meow_s)
 
-	if action_icon >= 0:
+	if _action_pop > 0.001 and _shown_icon >= 0:
 		var ac := action_center()
 		var t := Time.get_ticks_msec() * 0.001
 		var pulse := 1.0 + 0.04 * sin(t * 5.0) - 0.07 * _action_flash
-		var ar := ACTION_RADIUS * _action_s * pulse
-		UiTheme.draw_gloss_circle(self, ac, ar, Color(1.0, 0.76, 0.24, 0.88), white, _action_s < 0.95, 0.65 + 0.3 * sin(t * 5.0))
-		draw_icon(action_icon, ac, ar / 72.0)
+		# Springs in with a little overshoot, shrinks away quickly.
+		var pop := UiTheme.ease_out_back(_action_pop) if action_icon >= 0 else _action_pop * _action_pop
+		var ar := ACTION_RADIUS * _action_s * pulse * pop
+		if ar > 2.0:
+			UiTheme.draw_gloss_circle(self, ac, ar, Color(1.0, 0.76, 0.24, 0.88), white, _action_s < 0.95, (0.65 + 0.3 * sin(t * 5.0)) * _action_pop)
+			draw_icon(_shown_icon, ac, ar / 72.0)
 
 	# Top-right Quick-Action Dock (glass backing pill + 5 glossy icons).
 	var dock_l := emote_center().x - TOP_RADIUS - 14.0
@@ -348,25 +370,31 @@ func _draw() -> void:
 
 	var muted := Game.has_flag("muted")
 	var uc := mute_center()
-	UiTheme.draw_gloss_circle(self, uc, TOP_RADIUS, Color(0.42, 0.44, 0.58, 0.82), Color(1, 1, 1, 0.78))
+	UiTheme.draw_gloss_circle(self, uc, _dock_r(0), Color(0.42, 0.44, 0.58, 0.82), Color(1, 1, 1, 0.78), _dock_press[0] > 0.5)
 	_draw_speaker(uc, muted)
 
 	var is_night := Game.has_flag("night")
 	var dc := day_night_center()
-	UiTheme.draw_gloss_circle(self, dc, TOP_RADIUS, Color(0.32, 0.34, 0.72, 0.88) if is_night else Color(1.0, 0.76, 0.28, 0.88), Color(1, 1, 1, 0.82))
+	UiTheme.draw_gloss_circle(self, dc, _dock_r(1), Color(0.32, 0.34, 0.72, 0.88) if is_night else Color(1.0, 0.76, 0.28, 0.88), Color(1, 1, 1, 0.82), _dock_press[1] > 0.5)
 	_draw_day_night(dc, is_night)
 
 	var mapc := map_center()
-	UiTheme.draw_gloss_circle(self, mapc, TOP_RADIUS, Color(0.24, 0.74, 0.94, 0.86), Color(1, 1, 1, 0.82))
+	UiTheme.draw_gloss_circle(self, mapc, _dock_r(2), Color(0.24, 0.74, 0.94, 0.86), Color(1, 1, 1, 0.82), _dock_press[2] > 0.5)
 	_draw_compass(mapc)
 
 	var wc := wardrobe_center()
-	UiTheme.draw_gloss_circle(self, wc, TOP_RADIUS, Color(0.98, 0.56, 0.74, 0.86), Color(1, 1, 1, 0.82))
+	UiTheme.draw_gloss_circle(self, wc, _dock_r(3), Color(0.98, 0.56, 0.74, 0.86), Color(1, 1, 1, 0.82), _dock_press[3] > 0.5)
 	draw_icon(I.HANGER, wc + Vector2(0, 3), 0.56)
 
 	var ec := emote_center()
-	UiTheme.draw_gloss_circle(self, ec, TOP_RADIUS, Color(0.64, 0.50, 0.98, 0.86), Color(1, 1, 1, 0.82))
+	UiTheme.draw_gloss_circle(self, ec, _dock_r(4), Color(0.64, 0.50, 0.98, 0.86), Color(1, 1, 1, 0.82), _dock_press[4] > 0.5)
 	_star(ec, 19.0, Color(1, 1, 1, 0.96))
+
+
+## Dock button radius: dips on tap and springs back.
+func _dock_r(i: int) -> float:
+	var f := _dock_press[i]
+	return TOP_RADIUS * (1.0 - 0.14 * sin(f * PI) * f)
 
 
 func _draw_paw(c: Vector2, s: float) -> void:

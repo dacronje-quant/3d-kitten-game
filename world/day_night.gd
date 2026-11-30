@@ -12,9 +12,9 @@ const SKY_SHADER := preload("res://world/sky.gdshader")
 signal night_changed(is_night: bool)
 
 const DAY := {
-	"top": Color(0.36, 0.6, 0.95), "horizon": Color(0.86, 0.9, 0.98), "ground": Color(0.2, 0.42, 0.62),
-	"disc": Color(1.0, 0.95, 0.8), "light": Color(1.0, 0.95, 0.86), "energy": 1.15, "ambient": 0.6,
-	"fog": Color(0.8, 0.88, 0.98), "rot": Vector3(-50.0, -35.0, 0.0), "glow": 0.25,
+	"top": Color(0.30, 0.56, 0.96), "horizon": Color(0.76, 0.87, 0.99), "ground": Color(0.2, 0.42, 0.62),
+	"disc": Color(1.0, 0.95, 0.8), "light": Color(1.0, 0.95, 0.86), "energy": 1.2, "ambient": 0.58,
+	"fog": Color(0.74, 0.85, 0.98), "rot": Vector3(-50.0, -35.0, 0.0), "glow": 0.25,
 }
 const DUSK := {
 	"top": Color(0.32, 0.36, 0.7), "horizon": Color(1.0, 0.66, 0.5), "ground": Color(0.22, 0.25, 0.45),
@@ -47,18 +47,22 @@ func _ready() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.95
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 4.0
 	env.fog_enabled = true
-	env.fog_density = 0.0018
+	# Distance fog only: islands fade softly into the horizon, nearby stays crisp.
+	env.fog_density = 0.0013
 	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.4
+	env.fog_aerial_perspective = 0.45
 	env.glow_enabled = true
 	env.glow_intensity = 0.32
-	env.glow_bloom = 0.07
-	env.glow_hdr_threshold = 0.95
+	# No bloom wash (it veiled the whole picture in milk); glow only from
+	# genuinely bright things: lamps, fireflies, magic, sun glitter.
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.10
-	env.adjustment_contrast = 1.03
+	env.adjustment_saturation = 1.16
+	env.adjustment_contrast = 1.07
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -76,6 +80,7 @@ func _ready() -> void:
 	amount = 1.0 if Game.has_flag("night") else 0.0
 	apply(amount)
 	refresh.call_deferred()
+
 
 
 ## Re-applies the current time of day (call after new lights are added).

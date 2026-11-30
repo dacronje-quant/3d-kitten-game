@@ -755,7 +755,7 @@ func _build_sparkle() -> void:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	sm.albedo_color = Color(1.0, 0.95, 0.7)
-	qm.material = sm
+	FxMat.sprite(qm, sm, "sparkle")
 	_sparkle.mesh = qm
 	_sparkle.top_level = true
 	add_child(_sparkle)
@@ -866,7 +866,7 @@ func toggle_emote_wheel() -> void:
 
 func close_emote_wheel() -> void:
 	if _emote_layer and is_instance_valid(_emote_layer):
-		_emote_layer.queue_free()
+		UiTheme.dismiss(_emote_layer, _emote_wheel)
 	_emote_layer = null
 	_emote_wheel = null
 	if controls and activity == null and _map_ui == null:
@@ -910,7 +910,7 @@ func toggle_world_map() -> void:
 
 func close_world_map() -> void:
 	if _map_layer and is_instance_valid(_map_layer):
-		_map_layer.queue_free()
+		UiTheme.dismiss(_map_layer, _map_ui)
 	_map_layer = null
 	_map_ui = null
 	if controls and activity == null and _emote_wheel == null:

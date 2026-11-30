@@ -75,7 +75,7 @@ func _ready() -> void:
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	sm.albedo_color = Color(1.0, 0.95, 0.6)
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	qm.material = sm
+	FxMat.sprite(qm, sm, "sparkle")
 	sparks.mesh = qm
 	_vis.add_child(sparks)
 	var cs := CollisionShape3D.new()

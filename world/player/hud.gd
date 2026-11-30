@@ -20,6 +20,9 @@ var _xp_bump := 0.0
 var _xp_shown := 0.0
 var yarn_goal := 5
 
+## The reward card's pop transform; icon helpers draw relative to it.
+var _card_xf := Transform2D.IDENTITY
+
 var _banner_title := ""
 var _banner_sub := ""
 var _banner_color := UiTheme.MINT
@@ -275,7 +278,12 @@ func _draw_toast_card() -> void:
 	var ch := 196.0
 	var card := Rect2(c - Vector2(cw * 0.5, ch * 0.5), Vector2(cw, ch))
 
-	draw_set_transform_matrix(Transform2D(0.0, c) * Transform2D(0.0, Vector2.ONE * lerpf(0.75, 1.0, pop), 0.0, Vector2.ZERO) * Transform2D(0.0, -c))
+	# Pops in with a spring; on the way out it shrinks as it fades, so the
+	# icon and title leave with the card instead of blinking off.
+	var out_k := smoothstep(0.0, 1.0, exit_a)
+	var scl := lerpf(0.75, 1.0, pop) * lerpf(0.6, 1.0, out_k)
+	_card_xf = Transform2D(0.0, c) * Transform2D(0.0, Vector2.ONE * scl, 0.0, Vector2.ZERO) * Transform2D(0.0, -c)
+	draw_set_transform_matrix(_card_xf)
 	UiTheme.draw_glass_rect(self, card, Color(0.16, 0.11, 0.28, 0.86 * a), Color(accent.r, accent.g, accent.b, 0.95 * a), 28, 18, 3)
 
 	# Rotating sunburst rays behind the icon.
@@ -312,6 +320,7 @@ func _draw_toast_card() -> void:
 
 	# Main title text.
 	draw_string(fb, Vector2(card.position.x + 18, card.end.y - 26), subtitle, HORIZONTAL_ALIGNMENT_CENTER, cw - 36, 26, Color(1, 1, 1, a))
+	_card_xf = Transform2D.IDENTITY
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -366,9 +375,9 @@ func draw_yarn(c: Vector2, s: float) -> void:
 
 
 func _draw_item(c: Vector2, k: float, item: Dictionary) -> void:
-	draw_set_transform(c, 0.0, Vector2.ONE * k)
+	draw_set_transform_matrix(_card_xf * Transform2D(0.0, Vector2.ONE * k, 0.0, c))
 	_draw_slot(item)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform_matrix(_card_xf)
 
 
 func _draw_slot(item: Dictionary) -> void:
@@ -400,17 +409,17 @@ func _draw_ability(c: Vector2, s: float, id: String, col: Color) -> void:
 	match id:
 		"ability_flutter":
 			for sx: float in [-1.0, 1.0]:
-				draw_set_transform(c + Vector2(sx * 26, -10) * s, sx * 0.5, Vector2(1.0, 0.6))
+				draw_set_transform_matrix(_card_xf * Transform2D(sx * 0.5, Vector2(1.0, 0.6), 0.0, c + Vector2(sx * 26, -10) * s))
 				draw_circle(Vector2.ZERO, 30.0 * s, col)
-				draw_set_transform(c + Vector2(sx * 20, 22) * s, sx * -0.4, Vector2(1.0, 0.6))
+				draw_set_transform_matrix(_card_xf * Transform2D(sx * -0.4, Vector2(1.0, 0.6), 0.0, c + Vector2(sx * 20, 22) * s))
 				draw_circle(Vector2.ZERO, 20.0 * s, col)
-			draw_set_transform_matrix(Transform2D.IDENTITY)
+			draw_set_transform_matrix(_card_xf)
 		"ability_dash":
 			for k in 3:
 				draw_line(c + Vector2(-50, -20 + k * 20) * s, c + Vector2(-10, -20 + k * 20) * s, col, 7.0 * s, true)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -34) * s, c + Vector2(48, 0) * s, c + Vector2(0, 34) * s]), col)
 		_:
-			draw_set_transform(c, -0.5, Vector2(1.0, 0.45))
+			draw_set_transform_matrix(_card_xf * Transform2D(-0.5, Vector2(1.0, 0.45), 0.0, c))
 			draw_circle(Vector2.ZERO, 50.0 * s, col)
-			draw_set_transform_matrix(Transform2D.IDENTITY)
+			draw_set_transform_matrix(_card_xf)
 			draw_line(c + Vector2(-30, 30) * s, c + Vector2(-58, 56) * s, col, 6.0 * s, true)

@@ -148,11 +148,37 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	for isl in _islands:
 		var sp := _world_to_map(isl.pos)
-		if pos.distance_to(sp) <= 40.0:
+		if pos.distance_to(sp) <= 46.0:
 			_selected = isl.id
 			Sfx.play("click", null, 1.2)
 			queue_redraw()
 			return
+
+
+## A soft wobbly island outline (stable per island).
+func _blob(c: Vector2, r: float, seed_v: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 28:
+		var a := TAU * i / 28.0
+		var w := 1.0 + 0.09 * sin(a * 3.0 + seed_v * 5.0) + 0.06 * sin(a * 5.0 + seed_v * 11.0)
+		pts.append(c + Vector2(cos(a), sin(a)) * r * w)
+	return pts
+
+
+## Little drifting wave marks across the map ocean.
+func _draw_waves(oc: Rect2) -> void:
+	var col := Color(1, 1, 1, 0.16)
+	var rows := 7
+	var per_row := 9
+	for j in rows:
+		var y := oc.position.y + (j + 0.5) * oc.size.y / rows
+		for i in per_row:
+			var x := oc.position.x + fposmod((i + (j % 2) * 0.5) * oc.size.x / per_row + _pulse_t * (6.0 + j), oc.size.x)
+			var c := Vector2(x, y + sin(_pulse_t * 1.3 + i + j) * 2.0)
+			if c.x < oc.position.x + 14.0 or c.x > oc.end.x - 14.0:
+				continue
+			draw_arc(c + Vector2(-6, 0), 6.0, PI * 1.15, PI * 1.85, 6, col, 2.0, true)
+			draw_arc(c + Vector2(6, 0), 6.0, PI * 1.15, PI * 1.85, 6, col, 2.0, true)
 
 
 func _draw() -> void:
@@ -182,9 +208,13 @@ func _draw() -> void:
 	draw_line(cc + Vector2(-11, -11), cc + Vector2(11, 11), Color.WHITE, 4.5, true)
 	draw_line(cc + Vector2(11, -11), cc + Vector2(-11, 11), Color.WHITE, 4.5, true)
 
-	# Ocean panel.
+	# Ocean panel: a sunlit gradient with slowly drifting wave marks.
 	var oc := _ocean_rect()
 	UiTheme.draw_glass_rect(self, oc, Color(0.14, 0.52, 0.80, 0.96), Color(0.68, 0.90, 1.0, 0.9), 22, 6, 3)
+	var inner := oc.grow(-4.0)
+	draw_polygon(PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)]),
+		PackedColorArray([Color(0.30, 0.72, 0.95, 0.55), Color(0.30, 0.72, 0.95, 0.55), Color(0.06, 0.34, 0.66, 0.35), Color(0.06, 0.34, 0.66, 0.35)]))
+	_draw_waves(inner)
 	# Subtle concentric water ripples around hub.
 	var hub_p := _world_to_map(Vector2.ZERO)
 	for ring_r in [75.0, 145.0, 220.0]:
@@ -215,22 +245,30 @@ func _draw() -> void:
 		var visited := is_hub or Game.has_flag("visited_" + id)
 		var sky_locked := id == "sky_castle" and not visited and Game.yarn < Cannon.SKY_GATE
 		var sel := id == _selected
-		var r := 24.0 if is_hub else 20.0
+		var r := 31.0 if is_hub else 26.0
 		var col: Color = BIOME_COLORS.get(id, Color(0.6, 0.85, 0.5))
 
-		# Turquoise shallow halo + sandy beach rim.
-		draw_circle(sp, r + 9.0, Color(0.32, 0.92, 0.90, 0.34 if not sel else 0.60))
+		# Island blob: turquoise shallows, sandy beach, biome-coloured land.
+		var seed_v := float(absi(id.hash()) % 1000) * 0.0137
+		draw_colored_polygon(_blob(sp, r + 10.0, seed_v), Color(0.36, 0.92, 0.92, 0.32 if not sel else 0.55))
 		if sel:
-			draw_arc(sp, r + 11.0 + sin(_pulse_t * 5.0) * 2.0, 0.0, TAU, 36, UiTheme.GOLD, 3.5, true)
-		draw_circle(sp, r + 3.0, Color(0.98, 0.90, 0.68))
-		draw_circle(sp, r, col.darkened(0.25) if sky_locked else col)
-		draw_arc(sp, r + 3.0, 0.0, TAU, 32, Color.WHITE if visited else Color(1, 1, 1, 0.55), 2.5, true)
+			var ring := _blob(sp, r + 13.0 + sin(_pulse_t * 5.0) * 2.0, seed_v)
+			ring.append(ring[0])
+			draw_polyline(ring, UiTheme.GOLD, 3.5, true)
+		var beach := _blob(sp, r + 3.5, seed_v)
+		draw_colored_polygon(beach, Color(0.98, 0.90, 0.68))
+		var land_col := col.darkened(0.25) if sky_locked else col
+		draw_colored_polygon(_blob(sp, r - 0.5, seed_v + 1.7), land_col)
+		# A soft highlight makes the land read as a little hill.
+		draw_colored_polygon(_blob(sp + Vector2(-r * 0.2, -r * 0.25), r * 0.45, seed_v + 3.1), Color(1, 1, 1, 0.18))
+		beach.append(beach[0])
+		draw_polyline(beach, Color.WHITE if visited else Color(1, 1, 1, 0.55), 2.5, true)
 
 		# Center yarn count inside island circle.
 		var y_cnt := Game.island_yarn(id)
 		var center_txt := "★" if y_cnt >= 5 else str(y_cnt)
 		var txt_col := Color(0.24, 0.16, 0.06) if col.get_luminance() > 0.62 else Color.WHITE
-		draw_string(fb, sp + Vector2(-18, 7), center_txt, HORIZONTAL_ALIGNMENT_CENTER, 36, 18, txt_col)
+		draw_string(fb, sp + Vector2(-18, 8), center_txt, HORIZONTAL_ALIGNMENT_CENTER, 36, 21, txt_col)
 
 		# Heart badge if hidden kitten still waiting for rescue.
 		if RescueKitten.CATALOG.has(id):

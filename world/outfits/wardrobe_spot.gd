@@ -61,7 +61,7 @@ func finish(p: KittenPlayer) -> void:
 	if p.camera:
 		p.camera.showcase = false
 	if _layer:
-		_layer.queue_free()
+		UiTheme.dismiss(_layer, _ui)
 		_layer = null
 		_ui = null
 	if portable:

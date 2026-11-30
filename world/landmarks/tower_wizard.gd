@@ -267,7 +267,7 @@ func _burst(at: Vector3) -> void:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	sm.albedo_color = Color(0.85, 0.75, 1.0)
-	qm.material = sm
+	FxMat.sprite(qm, sm, "sparkle")
 	s.mesh = qm
 	s.top_level = true
 	add_child(s)
@@ -319,7 +319,7 @@ func _build_disc() -> void:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	sm.albedo_color = Color(0.8, 0.7, 1.0)
-	qm.material = sm
+	FxMat.sprite(qm, sm, "dot")
 	_trail.mesh = qm
 	_disc.add_child(_trail)
 

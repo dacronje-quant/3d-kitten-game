@@ -24,7 +24,6 @@ static var _wild_whale_mesh: ArrayMesh
 var _t := 0.0
 var _player: Node3D
 var _hub_fish: MultiMeshInstance3D
-var _hub_fish_data: Array[Dictionary] = []
 var _mantas: MultiMeshInstance3D
 var _manta_data: Array[Dictionary] = []
 var _jellies: MultiMeshInstance3D
@@ -91,9 +90,7 @@ func _build_hub_reef_and_kelp(terrain: IslandTerrain) -> void:
 
 
 func _build_hub_fish_schools(terrain: IslandTerrain) -> void:
-	var res := _create_fish_schools(self, terrain, 42.0, [Vector2(2.0, 36.0)], 3033, 72, 6)
-	_hub_fish = res[0]
-	_hub_fish_data = res[1]
+	_hub_fish = _create_fish_schools(self, terrain, 42.0, [Vector2(2.0, 36.0)], 3033, 72, 6)
 
 
 static func _populate_reef_and_kelp(parent: Node3D, terrain: IslandTerrain, radius: float,
@@ -192,7 +189,7 @@ static func _populate_reef_and_kelp(parent: Node3D, terrain: IslandTerrain, radi
 
 
 static func _create_fish_schools(parent: Node3D, terrain: IslandTerrain, radius: float,
-		avoid: Array[Vector2], seed_val: int, count: int, school_count: int) -> Array:
+		avoid: Array[Vector2], seed_val: int, count: int, school_count: int) -> MultiMeshInstance3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
 	var prof := terrain.profile
@@ -230,25 +227,25 @@ static func _create_fish_schools(parent: Node3D, terrain: IslandTerrain, radius:
 	mm.use_custom_data = true
 	mm.instance_count = count
 	mm.mesh = _fish_mesh
-	var data: Array[Dictionary] = []
+	# Everything the fish do is in fish_swim.gdshader: each instance sits at its
+	# school's centre (+ its depth), and its orbit lives in the custom data.
+	var lo := Vector3(INF, INF, INF)
+	var hi := -lo
 	for i in count:
 		var sc_idx := i % centers.size()
 		var c: Vector3 = centers[sc_idx]
 		var r := rng.randf_range(1.4, 4.4)
 		var a := rng.randf() * TAU
-		var d := {
-			"center": c,
-			"r": r,
-			"angle": a,
-			"speed": rng.randf_range(0.45, 0.88) * (1.0 if sc_idx % 2 == 0 else -1.0),
-			"y_off": rng.randf_range(-0.35, 0.3),
-			"scale": rng.randf_range(0.75, 1.35),
-			"flee": Vector3.ZERO,
-		}
-		data.append(d)
+		var speed := rng.randf_range(0.45, 0.88) * (1.0 if sc_idx % 2 == 0 else -1.0)
+		var at := c + Vector3(0.0, rng.randf_range(-0.35, 0.3), 0.0)
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
 		var col: Color = palette[(sc_idx + (i % 2)) % palette.size()]
-		mm.set_instance_color(i, col)
-		mm.set_instance_custom_data(i, Color(rng.randf() * TAU, rng.randf_range(8.0, 12.0), 0.0, 0.0))
+		mm.set_instance_color(i, Color(col.r, col.g, col.b, rng.randf_range(0.75, 1.35)))
+		mm.set_instance_custom_data(i, Color(a, rng.randf_range(8.0, 12.0), r, speed))
+		lo = lo.min(at)
+		hi = hi.max(at)
+	# The shader moves fish up to ~7 m from their instance origin.
+	mm.custom_aabb = AABB(lo - Vector3(8, 2, 8), hi - lo + Vector3(16, 4, 16))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "FishSchools"
 	mmi.multimesh = mm
@@ -256,36 +253,7 @@ static func _create_fish_schools(parent: Node3D, terrain: IslandTerrain, radius:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = 78.0
 	parent.add_child(mmi)
-	return [mmi, data]
-
-
-static func _step_fish(mmi: MultiMeshInstance3D, data: Array[Dictionary], player_local: Vector3, delta: float, t: float) -> void:
-	if mmi == null:
-		return
-	var mm := mmi.multimesh
-	for i in data.size():
-		var d: Dictionary = data[i]
-		var flee: Vector3 = d.flee
-		var boost := 1.0 + flee.length() * 1.4
-		d.angle = float(d.angle) + float(d.speed) * boost * delta
-		var a: float = d.angle
-		var r: float = d.r
-		var c: Vector3 = d.center
-		var base_pos := Vector3(c.x + cos(a) * r, c.y + float(d.y_off) + sin(t * 2.2 + a) * 0.1, c.z + sin(a) * r)
-		var pos := base_pos + flee
-		var to_fish := pos - player_local
-		var h_dist := Vector2(to_fish.x, to_fish.z).length()
-		if h_dist < 6.0 and h_dist > 0.01:
-			var push := Vector3(to_fish.x, 0.0, to_fish.z).normalized() * (6.0 - h_dist) * 0.55
-			flee = flee.lerp(push, 1.0 - exp(-delta * 6.0))
-		else:
-			flee = flee.lerp(Vector3.ZERO, 1.0 - exp(-delta * 2.0))
-		d.flee = flee
-		pos = base_pos + flee
-		var tang := Vector3(-sin(a) * float(d.speed), 0.0, cos(a) * float(d.speed)) + flee * 0.45
-		var yaw := atan2(tang.x, tang.z)
-		var sc: float = d.scale
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), pos))
+	return mmi
 
 
 # ---------------------------------------------------------------------------
@@ -414,7 +382,7 @@ func _build_distant_whales() -> void:
 		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		sm.albedo_color = Color(0.92, 0.98, 1.0)
-		qm.material = sm
+		FxMat.sprite(qm, sm, "dot")
 		spout.mesh = qm
 		spout.position = Vector3(0, 1.35, 1.6)
 		root.add_child(spout)
@@ -505,9 +473,10 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 	var pp := _player.global_position if _player else Vector3.ZERO
 
-	# Hub shallow fish schools (only tick when within 75m of hub).
-	if _hub_fish and Vector2(pp.x, pp.z).length() < 80.0:
-		_step_fish(_hub_fish, _hub_fish_data, pp, delta, _t)
+	# Every fish school (hub and islands) swims on the GPU; it only needs to
+	# know where the kitten is so the fish can dart away from her.
+	if _fish_mat:
+		_fish_mat.set_shader_parameter("player_pos", pp)
 
 	# Wild leaping dolphins.
 	for d in _dolphins:
@@ -732,27 +701,10 @@ void fragment() {
 
 
 # ---------------------------------------------------------------------------
-# Lightweight per-island fish school ticker (freed when island unloads)
+# Per-island fish schools (freed when the island unloads)
 # ---------------------------------------------------------------------------
 
 class _IslandFishSchools extends Node3D:
-	var _mmi: MultiMeshInstance3D
-	var _data: Array[Dictionary] = []
-	var _t := 0.0
-	var _player: Node3D
-
+	## Holds an island's fish (they swim in fish_swim.gdshader, no ticking).
 	func setup(terrain: IslandTerrain, radius: float, avoid: Array[Vector2], seed_val: int, count: int, schools: int) -> void:
-		var res := SeaLife._create_fish_schools(self, terrain, radius, avoid, seed_val, count, schools)
-		_mmi = res[0]
-		_data = res[1]
-
-	func _process(delta: float) -> void:
-		_t += delta
-		if _player == null or not is_instance_valid(_player):
-			_player = get_tree().get_first_node_in_group("player") as Node3D
-		if _player == null or _mmi == null:
-			return
-		var pl := to_local(_player.global_position)
-		if Vector2(pl.x, pl.z).length() > 75.0:
-			return
-		SeaLife._step_fish(_mmi, _data, pl, delta, _t)
+		SeaLife._create_fish_schools(self, terrain, radius, avoid, seed_val, count, schools)

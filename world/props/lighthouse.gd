@@ -107,7 +107,8 @@ func _roof(mk: MeshKit) -> void:
 				mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 1.1, y + 0.75, sin(a) * 1.1)), 0.2, Color(1, 1, 1), 3, 6)
 		"sweet":
 			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), 0.12, 0.12, 1.0, 6, Color(1, 1, 1), false)
-			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, y + 1.4, 0)), 0.85, stripe, 5, 12, 0.0, 0, 0.0, Color(1, 1, 1))
+			# A flat candy disc (squash 0 would give NaN normals).
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, y + 1.4, 0)), 0.85, stripe, 5, 12, 0.0, 0, 0.3, Color(1, 1, 1))
 		"snow":
 			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), 1.1, 0.0, 1.6, 12, Color(0.97, 0.99, 1.0))
 		"crystal":

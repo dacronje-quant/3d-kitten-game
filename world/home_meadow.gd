@@ -190,12 +190,16 @@ func _apply_args() -> void:
 		player.open_cat_creator.call_deferred(true)
 	if args.has("bot"):
 		_start_bot()
+	if args.has("perf"):
+		var probe := PerfProbe.new()
+		probe.frames = int(args.get("perf-frames", 300))
+		add_child(probe)
 
 
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
-		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui"]:
+		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf"]:
 		if args.has(k):
 			return true
 	return false
@@ -409,6 +413,11 @@ func _fixed_camera(preset: String) -> void:
 			_shot_cam.look_at(Vector3(0, 0, -30))
 			_shot_cam.fov = 62.0
 			(get_node("DayNight") as DayNight).env.fog_density = 0.0004
+		"reef":
+			# Low over the hub's shallow reef, looking along the shore.
+			_shot_cam.position = Vector3(-47.0, 3.2, 8.0)
+			_shot_cam.look_at(Vector3(-40.0, -1.0, -6.0))
+			_shot_cam.fov = 60.0
 		"islands":
 			_shot_cam.position = base + Vector3(0, oak.climb_top + 3.0, 0) + Vector3(-4, 0, 6)
 			_shot_cam.look_at(_shot_cam.position + Vector3(0.2, -0.04, 1.0))

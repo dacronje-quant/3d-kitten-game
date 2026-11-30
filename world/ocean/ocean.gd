@@ -6,6 +6,7 @@ extends MeshInstance3D
 ## out to `skirt_radius` so the sea never shows a square edge at the horizon.
 
 const SHADER := preload("res://world/ocean/ocean.gdshader")
+const RIPPLES := preload("res://world/ocean/water_normal.png")
 
 @export var size := 1000.0
 @export var cells := 100
@@ -19,6 +20,7 @@ func _ready() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER
 	mat.set_shader_parameter("ocean_size", size)
+	mat.set_shader_parameter("ripple_tex", RIPPLES)
 	material_override = mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	position.y = sea_level

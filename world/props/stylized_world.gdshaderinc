@@ -1,0 +1,100 @@
+// Storybook surface shading shared by every MeshKit prop and island terrain.
+// Vertex colours stay the art direction; a small baked detail texture,
+// sampled tri-planar in world space, paints material-aware texture on top:
+//   grass & leaves   sunny patches, darker clumps, blade speckle
+//   sand             fine grain and wind ripples
+//   stone & rock     pebbly cells and soft cracks
+//   snow             blue-tinted drifts and a light glitter
+//   everything       soft hand-painted blotches + a gentle bump in the light
+// Fine detail fades out with distance so nothing shimmers on the tablet.
+
+uniform sampler2D detail_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float detail_scale = 0.33;
+uniform float bump_strength = 0.55;
+
+varying vec3 v_world;
+varying vec3 v_wnormal;
+
+vec3 srgb_to_linear(vec3 c) {
+	return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c));
+}
+
+void vertex() {
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wnormal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	vec3 alb = srgb_to_linear(COLOR.rgb);
+	vec3 wn = normalize(v_wnormal);
+	float dist = length(VERTEX);
+	// Near: full detail. Far: only the big soft blotches remain.
+	float near_k = 1.0 - smoothstep(18.0, 70.0, dist);
+
+	// Tri-planar detail (the dominant axis gets most of the weight).
+	vec3 bw = pow(abs(wn), vec3(6.0));
+	bw /= max(bw.x + bw.y + bw.z, 1e-4);
+	vec2 uv_x = v_world.zy * detail_scale;
+	vec2 uv_y = v_world.xz * detail_scale;
+	vec2 uv_z = v_world.xy * detail_scale;
+	vec3 d = texture(detail_tex, uv_x).rgb * bw.x
+		+ texture(detail_tex, uv_y).rgb * bw.y
+		+ texture(detail_tex, uv_z).rgb * bw.z;
+	// A second, larger octave breaks up the repeat on big terrain.
+	float big = texture(detail_tex, v_world.xz * detail_scale * 0.13 + vec2(0.37, 0.61)).r;
+
+	// What is this surface? (decided from its painted colour and slope)
+	float mx = max(max(alb.r, alb.g), alb.b);
+	float mn = min(min(alb.r, alb.g), alb.b);
+	float sat = (mx - mn) / max(mx, 1e-4);
+	float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+	float up = smoothstep(0.45, 0.85, wn.y);
+	float green = smoothstep(0.01, 0.08, alb.g - max(alb.r, alb.b));
+	float sand = smoothstep(0.05, 0.2, alb.r - alb.b) * smoothstep(0.25, 0.45, lum) * (1.0 - green) * smoothstep(0.6, 0.25, sat);
+	// Snow lies on top: white walls stay walls.
+	float snow = smoothstep(0.55, 0.8, lum) * (1.0 - smoothstep(0.08, 0.2, sat)) * smoothstep(0.35, 0.75, wn.y);
+	// Stone & rock: greys, strongest on mid tones (bright plaster only a hint).
+	float stone = (1.0 - smoothstep(0.1, 0.3, sat)) * (1.0 - snow) * smoothstep(0.03, 0.12, lum)
+		* (1.0 - 0.75 * smoothstep(0.5, 0.8, lum));
+
+	vec3 col = alb;
+	// Everything: soft hand-painted value blotches.
+	col *= 1.0 + (d.r - 0.5) * 0.16 + (big - 0.5) * 0.14;
+	// Grass & leaves: sunny patches, soft darker clumps, blade speckle.
+	float g_amt = green * mix(0.7, 1.0, up);
+	col = mix(col, col * vec3(1.12, 1.07, 0.80), g_amt * smoothstep(0.5, 0.85, big) * 0.8);
+	col *= 1.0 - g_amt * (1.0 - smoothstep(0.25, 0.5, d.r)) * 0.14;
+	col *= 1.0 + g_amt * (d.b - 0.5) * 0.34 * near_k;
+	// Sand: grain and soft ripples.
+	float ripple = sin(v_world.x * 2.2 + v_world.z * 0.9 + (d.r - 0.5) * 6.0) * 0.5 + 0.5;
+	col *= 1.0 + sand * ((d.b - 0.5) * 0.22 * near_k - ripple * 0.05 * up);
+	// Stone: pebbly cells with darker cracks.
+	col *= 1.0 - stone * (1.0 - smoothstep(0.08, 0.3, d.g)) * 0.24;
+	col *= 1.0 + stone * (d.b - 0.5) * 0.12 * near_k;
+	// Snow: soft cool drifts, no cobbles.
+	col = mix(col, col * vec3(0.88, 0.94, 1.05), snow * smoothstep(0.3, 0.8, d.r) * 0.75);
+	ALBEDO = col;
+
+	// Gentle bump from the detail (surface-gradient bump, no tangents needed).
+	// Height for the bump: cells only on stone, soft drifts on snow.
+	float h = d.r * 0.4 + d.b * 0.3 * (1.0 - snow) + d.g * 0.6 * stone;
+	vec3 dpdx = dFdx(VERTEX);
+	vec3 dpdy = dFdy(VERTEX);
+	float dhdx = dFdx(h);
+	float dhdy = dFdy(h);
+	vec3 r1 = cross(dpdy, NORMAL);
+	vec3 r2 = cross(NORMAL, dpdx);
+	float det = dot(dpdx, r1);
+	vec3 grad = sign(det) * (dhdx * r1 + dhdy * r2);
+	float bump = bump_strength * near_k * (0.3 + stone * 0.7 + sand * 0.3 + g_amt * 0.25) * (1.0 - snow * 0.6);
+	NORMAL = normalize(abs(det) * NORMAL - grad * bump * 0.02);
+
+	ROUGHNESS = mix(0.86, 0.6, snow);
+	SPECULAR = 0.28 + snow * 0.2;
+	// Snow glitter: a few grains twinkle as the camera moves past them.
+	float glint_seed = fract(d.b * 17.0 + d.g * 7.0 + dot(VIEW, vec3(2.3, 1.7, 3.1)));
+	float glit = step(0.965, glint_seed) * step(0.55, d.b) * snow * near_k;
+	EMISSION = vec3(0.9, 0.95, 1.0) * glit * 0.6;
+	RIM = 0.12;
+	RIM_TINT = 0.55;
+}

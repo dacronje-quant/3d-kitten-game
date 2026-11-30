@@ -1,7 +1,9 @@
 shader_type sky;
 // Whisker Isles sky: soft gradient, sun/moon disc with golden horizon warmth,
 // gentle high-altitude cirrus clouds, twinkly stars, and a soft northern aurora
-// at night. Dynamic elements skip AT_CUBEMAP_PASS so radiance never re-bakes.
+// at night. No TIME anywhere: a sky shader that reads TIME switches Godot's
+// sky to real-time mode and re-bakes the radiance map every frame, which is
+// expensive on the Tab S9 (the 3D SkyClouds already drift).
 
 uniform vec3 top_color : source_color = vec3(0.36, 0.6, 0.95);
 uniform vec3 horizon_color : source_color = vec3(0.86, 0.9, 0.98);
@@ -61,7 +63,7 @@ void sky() {
 	// Wispy high-altitude cirrus clouds (skipped in cubemap pass).
 	if (d.y > 0.03 && !AT_CUBEMAP_PASS) {
 		vec2 sky_uv = d.xz / (d.y + 0.24) * 1.45;
-		float n = fbm2(sky_uv + vec2(TIME * 0.008, -TIME * 0.004));
+		float n = fbm2(sky_uv);
 		float wisps = smoothstep(0.54, 0.84, n) * smoothstep(0.03, 0.22, d.y) * smoothstep(0.92, 0.35, d.y);
 		vec3 cloud_col = mix(vec3(1.0, 0.99, 0.97), horizon_color * 1.12, 0.45);
 		col = mix(col, cloud_col, wisps * mix(0.28, 0.07, stars));
@@ -70,9 +72,9 @@ void sky() {
 	// Soft pastel northern aurora ribbon at night.
 	if (stars > 0.25 && d.y > 0.05 && d.y < 0.58 && !AT_CUBEMAP_PASS) {
 		float north = smoothstep(0.05, 0.75, -d.z);
-		float wave_y = 0.22 + 0.08 * sin(d.x * 5.2 + TIME * 0.18) + 0.04 * cos(d.x * 9.5 - TIME * 0.25);
+		float wave_y = 0.22 + 0.08 * sin(d.x * 5.2) + 0.04 * cos(d.x * 9.5);
 		float band = exp(-abs(d.y - wave_y) * 18.0);
-		float curtain = 0.55 + 0.45 * sin(d.x * 16.0 + TIME * 0.42 + sin(d.y * 12.0));
+		float curtain = 0.55 + 0.45 * sin(d.x * 16.0 + sin(d.y * 12.0));
 		vec3 aur_col = mix(vec3(0.26, 0.95, 0.78), vec3(0.62, 0.48, 1.0), smoothstep(0.14, 0.38, d.y));
 		col += aur_col * band * curtain * north * smoothstep(0.25, 0.95, stars) * 0.24;
 	}
