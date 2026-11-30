@@ -48,6 +48,7 @@ and so on. Tap it to start.
 | | Window seat, cat-tree top, food bowl | Sit, loaf, eat (with hearts and a purr). |
 | | Magic mirror | Tap to try the next coat (breed). |
 | | Wardrobe | Wear outfit items she has won (below). |
+| **Cat School** | Red schoolhouse with bell tower, desks, chalkboard & **Miss Whiskers** | Talk to Miss Whiskers (Book icon) to warp up to the **Sky Schoolyard** for **Stop / Go** (Red Light, Green Light), **Copy Teacher** (Simon Says), and **Color Dash** (Chalkboard Tile Match). |
 
 **Day and night (`DayNight`).**
 
@@ -310,6 +311,9 @@ godot --headless --path . --fixed-fps 60 -- --fresh --creatortest
 
 # Wave 1 Roblox extras (XP/levels, Emote Wheel & Trumpet, AI copy, Rescue + Badge Wall, Morph Pads, 6 Rides, Size Treats)
 godot --headless --path . --fixed-fps 60 -- --fresh --wave1test
+
+# Cat School on Home Meadow (building, Miss Whiskers picker, Sky Schoolyard Stop/Go, Copy Teacher, Color Dash & return)
+godot --headless --path . --fixed-fps 60 -- --fresh --schooltest
 
 # Screenshot a sea friend: --ride=dolphin|turtle|whale
 

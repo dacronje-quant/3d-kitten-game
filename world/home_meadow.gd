@@ -27,6 +27,8 @@ extends Node3D
 ##   --creator               open the start-of-game Cat Creator (with --welcome: returning view)
 ##   --creatortest           open the Cat Creator, customise a kitten, save and play (PASS/FAIL)
 ##   --wave1test             verify XP, emotes, rescues, morph pads, 6 rides, size treats (PASS/FAIL)
+##   --schooltest            verify Cat School, Miss Whiskers picker, Stop/Go, Copy Teacher, Color Dash & return (PASS/FAIL)
+##   --school=stop_go        warp straight into a Cat School Sky Schoolyard mini-game (stop_go|copy_teacher|color_dash)
 ##   --emotewheel            open the Emote Wheel on startup (for screenshots)
 ##   --skip-creator          jump straight into Home Meadow without the startup Cat Creator
 ##   --ride=turtle           start riding that sea friend off the dock (dolphin/turtle/whale)
@@ -166,6 +168,12 @@ func _apply_args() -> void:
 		_wave1_test()
 	if args.has("polish234test"):
 		_polish234_test()
+	if args.has("schooltest"):
+		_school_test()
+	if args.has("school"):
+		var sid := str(args.school) if args.school is String else "stop_go"
+		await get_tree().create_timer(0.3).timeout
+		SchoolArena.enter(player, get_node_or_null("CatSchool") as Node3D, sid)
 	if args.has("ride"):
 		_start_ride(str(args.ride))
 	if args.has("wardrobe"):
@@ -199,6 +207,7 @@ func _apply_args() -> void:
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
+		"schooltest", "school",
 		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf"]:
 		if args.has(k):
 			return true
@@ -246,6 +255,8 @@ func _music_for(id: String) -> String:
 
 
 func _physics_process(_delta: float) -> void:
+	if SchoolArena.active != null:
+		return
 	# Home Meadow isn't an Island scene, so track "she's home" here.
 	var d := Vector2(player.global_position.x, player.global_position.z).length()
 	if d < HOME_RADIUS:
@@ -391,6 +402,15 @@ func _fixed_camera(preset: String) -> void:
 			_shot_cam.global_position = c.global_transform * Vector3(1.5, 2.35, 2.1)
 			_shot_cam.look_at(c.global_transform * Vector3(-1.3, 1.1, -1.0))
 			_shot_cam.fov = 72.0
+		"school":
+			_shot_cam.position = Vector3(-8.5, 9.0, 2.5)
+			_shot_cam.look_at(Vector3(-17.5, 5.2, -10.0))
+		"school_inside":
+			var sc := get_node_or_null("CatSchool") as Node3D
+			if sc:
+				_shot_cam.global_position = sc.global_transform * Vector3(2.2, 2.5, 2.6)
+				_shot_cam.look_at(sc.global_transform * Vector3(-0.4, 1.3, -2.0))
+				_shot_cam.fov = 72.0
 		"campfire":
 			_shot_cam.position = Vector3(-8.5, 6.5, 22)
 			_shot_cam.look_at(Vector3(-2, 3.4, 14))
@@ -1418,4 +1438,128 @@ func _polish234_test() -> void:
 		all_ok = all_ok and r[1]
 		print("POLISH234 %-14s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
 	print("POLISH234TEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Automated verification of Cat School on Home Meadow, Miss Whiskers Class Picker,
+## Sky Schoolyard Arena warp, Stop/Go, Copy Teacher, Color Dash & return.
+func _school_test() -> void:
+	var results: Array = []
+	await _wait(0.4)
+	player.ai_active = true
+
+	# 1. CatSchool exists on Home Meadow, door opens & walking inside triggers indoor camera.
+	var sch := get_node_or_null("CatSchool") as CatSchool
+	var ok_bldg := false
+	if sch and sch.teacher:
+		player.place_at(sch.global_transform * Vector3(0, 0.6, 5.0))
+		await _wait(0.3)
+		player.ai_move = sch.global_transform.basis * Vector3(0, 0, -1)
+		await _wait(1.6)
+		player.ai_move = Vector3.ZERO
+		var local_z := (sch.global_transform.affine_inverse() * player.global_position).z
+		ok_bldg = local_z < 2.2 and follow.indoor > 0 \
+			and sch.get_node_or_null("DeskSeat1") != null \
+			and sch.get_node_or_null("Student_Nutmeg") != null
+	results.append(["school_building", ok_bldg, "school=%s indoor=%d" % [sch != null, follow.indoor]])
+
+	# 2. Interact with Miss Whiskers -> opens Class Picker UI with 3 classes.
+	var ok_picker := false
+	if sch and sch.teacher:
+		player.place_at(sch.teacher.global_position + sch.global_transform.basis.z * 1.4 + Vector3.UP * 0.1)
+		await _wait(0.3)
+		player.start_activity(sch.teacher, true)
+		await _wait(0.25)
+		ok_picker = sch.teacher.root_ctrl != null and sch.teacher.root_ctrl.size.x > 400.0 \
+			and sch.teacher._class_buttons.size() == 3
+		player.end_activity()
+		await _wait(0.15)
+	results.append(["teacher_picker", ok_picker, "ok=%s" % ok_picker])
+
+	# 3. Stop / Go (Red Light, Green Light) in warped Sky Schoolyard Arena.
+	var arena := SchoolArena.enter(player, sch, "stop_go")
+	await _wait(0.35)
+	var ok_sg := false
+	if arena and SchoolArena.active == arena:
+		var in_sky := player.global_position.y > 170.0 and follow.indoor == 0 and arena._classmates.size() == 4
+		# Force GREEN, run forward.
+		arena._set_stop_go_phase("green", 5.0)
+		var z0 := player.global_position.z
+		player.ai_move = Vector3(0, 0, -1)
+		await _wait(0.6)
+		player.ai_move = Vector3.ZERO
+		var moved_green := player.global_position.z < z0 - 2.0
+		# Force RED past grace, move -> caught & gently nudged back.
+		arena._set_stop_go_phase("red", 5.0)
+		arena._red_grace = 0.0
+		arena._red_anchor = player.global_position
+		var c0 := arena.stop_go_caught_count
+		player.ai_move = Vector3(0, 0, -1)
+		await _wait(0.35)
+		player.ai_move = Vector3.ZERO
+		var got_caught := arena.stop_go_caught_count > c0
+		# Cross finish line during GREEN -> Victory & Star + Backpack reward.
+		arena._set_stop_go_phase("green", 5.0)
+		var coins_before := Game.coins
+		player.place_at(arena.global_position + Vector3(0, 0.15, SchoolArena.FINISH_Z - 0.5), PI)
+		await _wait(0.25)
+		ok_sg = in_sky and moved_green and got_caught and arena._victory \
+			and Game.coins >= coins_before + 15 and Game.has_flag("school_star_stop_go") \
+			and Game.owned.has("backpack_cherry")
+	results.append(["stop_go", ok_sg, "caught=%d star=%s" % [arena.stop_go_caught_count if arena else -1, Game.has_flag("school_star_stop_go")]])
+
+	# 4. Copy Teacher (Simon Says) — 5 rounds matched -> Victory & Star + Glasses reward.
+	var ok_copy := false
+	if arena:
+		arena.start_game("copy_teacher")
+		await _wait(0.15)
+		for r in 5:
+			arena.phase = "turn"
+			arena._phase_t = 5.0
+			arena.submit_copy_move(arena.copy_target_id)
+			await _wait(0.08)
+			if r < 4:
+				arena._start_copy_round()
+			else:
+				arena._start_copy_round()
+		await _wait(0.15)
+		ok_copy = arena._victory and arena._stars == 5 \
+			and Game.has_flag("school_star_copy_teacher") and Game.owned.has("round_glasses_golden")
+	results.append(["copy_teacher", ok_copy, "stars=%d star=%s" % [arena._stars if arena else -1, Game.has_flag("school_star_copy_teacher")]])
+
+	# 5. Color Dash (Chalkboard Tile Match) — 5 rounds on matching tiles -> Victory & Star + Beret.
+	var ok_dash := false
+	if arena:
+		arena.start_game("color_dash")
+		await _wait(0.15)
+		for r in 5:
+			var tp := arena.find_tile_position(arena.dash_target_color)
+			player.place_at(tp, PI)
+			arena.phase = "dash"
+			arena._phase_t = 0.01
+			await _wait(0.12)
+			arena._round += 1
+			arena._start_dash_round()
+		await _wait(0.15)
+		ok_dash = arena._victory and arena._stars == 5 \
+			and Game.has_flag("school_star_color_dash") and Game.owned.has("beret_cherry")
+	results.append(["color_dash", ok_dash, "stars=%d star=%s" % [arena._stars if arena else -1, Game.has_flag("school_star_color_dash")]])
+
+	# 6. Return to Cat School cleanly -> frees arena, restores void_level & TouchControls, lights stars.
+	var ok_ret := false
+	if arena and sch:
+		arena.return_to_school()
+		await _wait(0.35)
+		var star_board := sch.get_node_or_null("SchoolStarBoard")
+		ok_ret = SchoolArena.active == null and player.global_position.y < 10.0 \
+			and player.global_position.distance_to(sch.global_position) < 6.0 \
+			and player.void_level == -INF and controls.extra_block_rects.is_empty() \
+			and star_board != null and star_board.has_node("EarnedStars")
+	results.append(["return_school", ok_ret, "y=%.1f active=%s" % [player.global_position.y, SchoolArena.active != null]])
+
+	var all_ok := true
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("SCHOOL %-16s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	print("SCHOOLTEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)

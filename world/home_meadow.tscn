@@ -38,11 +38,12 @@
 [ext_resource type="Script" path="res://world/rides/cannon.gd" id="35_can"]
 [ext_resource type="Script" path="res://world/outfits/capsule_machine.gd" id="36_cap"]
 [ext_resource type="Script" path="res://world/npc/kitten_crowd.gd" id="37_crowd"]
+[ext_resource type="Script" path="res://world/school/cat_school.gd" id="38_sch"]
 
 [sub_resource type="Resource" id="Resource_meadow"]
 script = ExtResource("3_ip")
-flat_zones = Array[Vector4]([Vector4(6, -10, 14, 0), Vector4(-12, 8, 7.5, 0), Vector4(18, 3, 13, 0), Vector4(-3, 15, 5, 0)])
-paths = Array[PackedVector2Array]([PackedVector2Array(-12, 12, -8, 17, -2, 22, 2, 27, 2, 31), PackedVector2Array(-11, 11, -7, 4, -3, -1, 0, -4), PackedVector2Array(-10, 11.5, -5, 10, 0, 8.5, 5, 7.2, 9, 6.5), PackedVector2Array(-6.5, 16, -4.5, 15.5)])
+flat_zones = Array[Vector4]([Vector4(6, -10, 14, 0), Vector4(-12, 8, 7.5, 0), Vector4(18, 3, 13, 0), Vector4(-3, 15, 5, 0), Vector4(-17.5, -10, 9, 0)])
+paths = Array[PackedVector2Array]([PackedVector2Array(-12, 12, -8, 17, -2, 22, 2, 27, 2, 31), PackedVector2Array(-11, 11, -7, 4, -3, -1, 0, -4), PackedVector2Array(-10, 11.5, -5, 10, 0, 8.5, 5, 7.2, 9, 6.5), PackedVector2Array(-6.5, 16, -4.5, 15.5), PackedVector2Array(-7, 4, -10.5, 0, -13.2, -3.5, -15, -6)])
 
 [node name="HomeMeadow" type="Node3D" unique_id=524414536]
 script = ExtResource("1_hm")
@@ -575,6 +576,10 @@ metadata/climb_generated = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 3, 8)
 script = ExtResource("6_co")
 
+[node name="CatSchool" type="Node3D" parent="."]
+transform = Transform3D(0.8525245, 0, 0.5226872, 0, 1, 0, -0.5226872, 0, 0.8525245, -17.5, 3, -10)
+script = ExtResource("38_sch")
+
 [node name="Dock" type="Node3D" parent="." unique_id=155096724]
 transform = Transform3D(-1, 0, 2.5351817e-06, 0, 1, 0, -2.5351817e-06, 0, -1, 2, 0, 30.5)
 script = ExtResource("7_dk")
@@ -583,7 +588,7 @@ length = 13.0
 [node name="Decor" type="Node3D" parent="." unique_id=1639189589 node_paths=PackedStringArray("terrain")]
 script = ExtResource("8_md")
 terrain = NodePath("../Terrain")
-keep_out = Array[Vector3]([Vector3(6, -10, 12.5), Vector3(-12, 8, 6.5), Vector3(-12, 14, 2.5), Vector3(2, 29, 4), Vector3(-8, 17, 1.6), Vector3(-2, 22, 1.6), Vector3(2, 26, 1.6), Vector3(-7, 4, 1.6), Vector3(-3, -1, 1.6), Vector3(18, 3, 13.5), Vector3(-3, 15, 4.5), Vector3(-5, 10, 2), Vector3(0, 8.5, 2), Vector3(5, 7.2, 2), Vector3(26, 11.5, 3)])
+keep_out = Array[Vector3]([Vector3(6, -10, 12.5), Vector3(-12, 8, 6.5), Vector3(-12, 14, 2.5), Vector3(2, 29, 4), Vector3(-8, 17, 1.6), Vector3(-2, 22, 1.6), Vector3(2, 26, 1.6), Vector3(-7, 4, 1.6), Vector3(-3, -1, 1.6), Vector3(18, 3, 13.5), Vector3(-3, 15, 4.5), Vector3(-5, 10, 2), Vector3(0, 8.5, 2), Vector3(5, 7.2, 2), Vector3(26, 11.5, 3), Vector3(-17.5, -10, 8.2), Vector3(-14.5, -5.5, 3), Vector3(-11.5, -1.5, 2)])
 
 [node name="Horizon" type="Node3D" parent="." unique_id=423726916]
 
@@ -837,6 +842,10 @@ script = ExtResource("28_lp")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 3, -3.5)
 script = ExtResource("28_lp")
 
+[node name="Lamp7" type="Node3D" parent="Lamps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.2, 3, -3.5)
+script = ExtResource("28_lp")
+
 [node name="Fireflies" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 4.4, 8)
 script = ExtResource("29_ff")
@@ -893,5 +902,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 4)
 script = ExtResource("37_crowd")
 count = 7
 radius = 32.0
-avoid = Array[Vector3]([Vector3(4, -14, 6.5), Vector3(-14, 4, 5.5), Vector3(-5, 11, 1.5), Vector3(21, -8.5, 3), Vector3(17, -0.5, 2.6)])
+avoid = Array[Vector3]([Vector3(4, -14, 6.5), Vector3(-14, 4, 5.5), Vector3(-5, 11, 1.5), Vector3(21, -8.5, 3), Vector3(17, -0.5, 2.6), Vector3(-19.5, -14, 6.8)])
 min_height = 0.6

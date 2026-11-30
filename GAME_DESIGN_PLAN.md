@@ -129,3 +129,15 @@ These modular additions bring the signature charm, humor, secrets, and "social t
 10. **Rotating "Party Bell" Lobby Mini-Events + Day/Night & Photo Mode**
     - Every few minutes (or whenever she rings Home Meadow's **Party Bell**), an optional pop-up invites her and the AI kittens to play **Red Light, Green Light** (giant sleepy Mama Cat — freeze in a Loaf pose!) or **Simon Says** (copy Wizard Cat's icon emotes).
     - **Sun / Sunset / Starry Night** toggle (makes Glow-in-the-Dark skins, fireflies, and Moon Cat shine) + a **Selfie / Photo Mode** snap button.
+
+---
+
+## Part 3: Feature Notes & Future Ideas
+
+### Cat School (with Teacher Cat NPC & Mini-Games) *(Built on Home Meadow!)*
+- **Location & Vibe**: Add a cozy **Cat School** building (on Home Meadow or its own dedicated spot/island) with desks, a chalkboard, and playful classroom props where AI classmate kittens can also hang out.
+- **Teacher Cat NPC**: A friendly, dressed-up **Teacher Cat** NPC inside/outside the school who welcomes the player and lets her pick a school-themed mini-game (icon-only picker, kid-friendly, zero reading required).
+- **Separate Mini-Game Spaces ("Takes You Somewhere Else")**: Starting a class/mini-game warps the player (and AI kitten classmates) out of the main island into a dedicated mini-game arena/course, then returns her cleanly to the Cat School afterwards with rewards (Fish Coins, XP, and optional school-themed outfits/badges).
+- **School-Type Mini-Games**:
+  - **Stop / Go (Red Light, Green Light)**: Takes you to a dedicated playground/course where the Teacher Cat calls Stop and Go (clear visual/audio cues — e.g., green light / red light, freeze in a sit or loaf pose when Teacher turns around); zero-punishment reset (getting caught gently sparkles you back a few steps or to the start line).
+  - **Additional school mini-game ideas**: *Simon Says / Emote Class* (copy the Teacher Cat's icon emotes), *Musical Cushions* (musical chairs with cozy cat beds), *Chalkboard Color/Pattern Memory* (step on matching tiles), and *Recess Obstacle Relay* (mini playground race with AI classmates).

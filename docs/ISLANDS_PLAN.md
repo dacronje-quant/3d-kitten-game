@@ -145,3 +145,4 @@ The tower is **climbed on the inside**. It's a wide, hollow stone tower (26 m ac
 3. **Secrets per island.** Hidden kittens to rescue with badge pop-ups, plus one secret costume per island.
 4. **Sea fun.** Coin trails and bubble rings between islands, sandbanks.
 5. **Art pass per island**, and a Tab S9 performance check with two islands loaded.
+6. **Cat School & Teacher NPC mini-games.** Add a Cat School with a Teacher Cat NPC hosting warped-arena school mini-games like Stop/Go (Red Light, Green Light) — see `GAME_DESIGN_PLAN.md` (Part 3).

@@ -194,6 +194,20 @@ func _build_all() -> void:
 			if t > t0:
 				v += _bell(notes[k], t - t0) * 0.32
 		return v)
+	# School bell: bright classic brass handbell double-ring.
+	_streams.school_bell = _synth(0.95, func(t: float, d: float) -> float:
+		var v := 0.0
+		var hits := [1175.0, 1480.0, 1175.0, 1480.0]
+		for k in hits.size():
+			var t0 := k * 0.12
+			if t > t0:
+				v += _bell(hits[k], t - t0) * 0.28
+		return v)
+	# Playground whistle: playful trilling coach whistle for Stop/Go & Color Dash.
+	_streams.whistle = _synth(0.38, func(t: float, d: float) -> float:
+		var f := 2250.0 + 180.0 * sin(t * 95.0)
+		var env := smoothstep(0.0, 0.025, t) * (1.0 - smoothstep(0.28, 0.38, t))
+		return (_osc(f, 0) * 0.42 + _soft_noise(rng, 0.22) * 0.12) * env)
 	# One marimba note, pitched up for the others (halves startup synthesis).
 	var base_note := _synth(0.9, func(t: float, d: float) -> float: return _marimba(SCALE[0], t))
 	for f in SCALE:

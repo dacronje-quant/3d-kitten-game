@@ -334,7 +334,7 @@ func _draw_star5(c: Vector2, r: float, col: Color) -> void:
 
 func _menu_open() -> bool:
 	var p := get_tree().get_first_node_in_group("player") as KittenPlayer
-	return p != null and (p.activity is WardrobeSpot or p.activity is RidePicker or p._emote_wheel != null or p._map_ui != null)
+	return p != null and (p.activity is WardrobeSpot or p.activity is RidePicker or p.activity is TeacherNpc or p._emote_wheel != null or p._map_ui != null)
 
 
 func _draw_help(a: float) -> void:

@@ -31,7 +31,7 @@ const TITLES := {
 }
 
 const REWARDS := {
-	"home_meadow": "Home Hub · Cottage & Park",
+	"home_meadow": "Home Hub · Cottage, Park & Cat School",
 	"beach_bay": "Reward: Sea Turtle Ride",
 	"mushroom_forest": "Reward: Seahorse Ride",
 	"candy_clouds": "Reward: Pounce Dash",

@@ -25,6 +25,7 @@ var action_icon := -1:
 			action_icon = v
 			queue_redraw()
 var block_rect := Rect2()
+var extra_block_rects: Array[Rect2] = []
 
 var _touches: Dictionary = {}
 var _look := Vector2.ZERO
@@ -161,8 +162,17 @@ func _needs_redraw() -> bool:
 	return absf(_jump_s - j_tgt) > 0.004 or absf(_meow_s - m_tgt) > 0.004 or absf(_action_s - a_tgt) > 0.004
 
 
-func _role_at(p: Vector2) -> Role:
+func _is_blocked(p: Vector2) -> bool:
 	if block_rect.has_area() and block_rect.has_point(p):
+		return true
+	for r in extra_block_rects:
+		if r.has_area() and r.has_point(p):
+			return true
+	return false
+
+
+func _role_at(p: Vector2) -> Role:
+	if _is_blocked(p):
 		return Role.NONE
 	if action_icon >= 0 and p.distance_to(action_center()) < ACTION_RADIUS * 1.2:
 		return Role.ACTION
@@ -198,13 +208,13 @@ func _input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_rmb = event.pressed
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			if not (block_rect.has_area() and block_rect.has_point(event.position)):
+			if not _is_blocked(event.position):
 				_zoom *= 0.9
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			if not (block_rect.has_area() and block_rect.has_point(event.position)):
+			if not _is_blocked(event.position):
 				_zoom *= 1.1
 	elif _use_mouse and event is InputEventMouseMotion and _rmb:
-		if not (block_rect.has_area() and block_rect.has_point(event.position)):
+		if not _is_blocked(event.position):
 			_look += event.relative
 	elif _use_mouse and event is InputEventMouseMotion and _touches.has(100):
 		_drag(100, event.position, event.relative)
