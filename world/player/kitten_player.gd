@@ -522,11 +522,21 @@ func set_breed(path: String) -> void:
 
 
 ## Applies a customised KittenBreed from the Cat Creator and saves it.
-func set_custom_breed(b: KittenBreed) -> void:
+func set_custom_breed(b: KittenBreed, save_as_my_cat := true) -> void:
 	if b == null:
 		return
 	breed = b.duplicate() as KittenBreed
-	Game.set_custom_breed(breed)
+	Game.set_custom_breed(breed, save_as_my_cat)
+	if not _apply_coat():
+		kitten.breed = breed
+
+
+## Temporary breed morph (Morph Pads): never overwrites her saved custom cat.
+func set_morph_breed(b: KittenBreed) -> void:
+	if b == null:
+		return
+	breed = b.duplicate() as KittenBreed
+	Game.set_morph_breed(breed)
 	if not _apply_coat():
 		kitten.breed = breed
 

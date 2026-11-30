@@ -188,7 +188,8 @@ func drive(p: KittenPlayer, delta: float) -> void:
 			f.rotation = Vector3(0.0, sx * w * (0.5 if front else 0.25), sx * w * 0.45 if front else 0.0)
 		_tail.rotation.y = sin(beat * 0.3) * 0.15
 	else:
-		_tail.rotation.x = sin(beat * (0.6 if kind == "whale" else 1.0)) * (0.25 if kind == "whale" else 0.35)
+		var slow := kind in ["whale", "orca"]
+		_tail.rotation.x = sin(beat * (0.6 if slow else 1.0)) * (0.25 if slow else 0.35)
 	if _spout:
 		_spout_t -= delta
 		if _spout_t <= 0.0 and not _air:
@@ -310,10 +311,11 @@ func _build_turtle() -> void:
 	# Turtles float high: the shell sits well above the waves.
 	_model.position.y = 0.28
 	_saddle = Vector3(0, 0.9, -0.1)
-	var shell := Color(0.36, 0.58, 0.36)
-	var plate := Color(0.55, 0.75, 0.42)
-	var skin := Color(0.62, 0.82, 0.55)
-	var belly := Color(0.93, 0.88, 0.62)
+	var cols := _skin_colors(Color(0.36, 0.58, 0.36), Color(0.93, 0.88, 0.62))
+	var shell: Color = cols[0]
+	var plate: Color = Color(0.55, 0.75, 0.42) if skin == "classic" else cols[0].lightened(0.22)
+	var limb_col: Color = Color(0.62, 0.82, 0.55) if skin == "classic" else cols[0].lightened(0.3)
+	var belly: Color = cols[1]
 	var mk := MeshKit.new()
 	mk.jitter = 0.01
 	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.95, 0.5, 1.15)), Vector3(0, 0.05, 0)), 1.0, shell, 7, 14, 0.0, 0.0, 1.0, belly)
@@ -327,8 +329,8 @@ func _build_turtle() -> void:
 	# Rim.
 	mk.cylinder(Transform3D(Basis.IDENTITY.scaled(Vector3(0.98, 1.0, 1.18)), Vector3(0, -0.05, 0)), 1.0, 0.98, 0.12, 18, shell.darkened(0.15))
 	# Head with rosy cheeks.
-	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.3, 0.27, 0.36)), Vector3(0, 0.12, 1.35)), 1.0, skin, 6, 10)
-	mk.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.05, 1.0)), 0.18, 0.16, 0.35, 8, skin)
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.3, 0.27, 0.36)), Vector3(0, 0.12, 1.35)), 1.0, limb_col, 6, 10)
+	mk.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.05, 1.0)), 0.18, 0.16, 0.35, 8, limb_col)
 	for sx: float in [-1.0, 1.0]:
 		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.17, 0.22, 1.55)), 0.065, Color(0.1, 0.1, 0.15), 4, 6)
 		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.185, 0.245, 1.58)), 0.02, Color(1, 1, 1), 3, 4)
@@ -345,7 +347,7 @@ func _build_turtle() -> void:
 			f.set_meta("front", front)
 			var fk := MeshKit.new()
 			var ln := 0.75 if front else 0.4
-			fk.sphere(Transform3D(Basis(Vector3.UP, sx * (0.5 if front else -0.6)).scaled(Vector3(ln, 0.06, 0.2)), Vector3(sx * ln * 0.75, 0, 0)), 1.0, skin, 3, 8)
+			fk.sphere(Transform3D(Basis(Vector3.UP, sx * (0.5 if front else -0.6)).scaled(Vector3(ln, 0.06, 0.2)), Vector3(sx * ln * 0.75, 0, 0)), 1.0, limb_col, 3, 8)
 			var fi := MeshInstance3D.new()
 			fi.mesh = fk.commit()
 			f.add_child(fi)
@@ -355,7 +357,7 @@ func _build_turtle() -> void:
 	_tail.position = Vector3(0, -0.02, -1.15)
 	_model.add_child(_tail)
 	var tk := MeshKit.new()
-	tk.cylinder(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO), 0.1, 0.0, 0.3, 6, skin)
+	tk.cylinder(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO), 0.1, 0.0, 0.3, 6, limb_col)
 	var ti := MeshInstance3D.new()
 	ti.mesh = tk.commit()
 	_tail.add_child(ti)
@@ -363,8 +365,9 @@ func _build_turtle() -> void:
 
 func _build_whale() -> void:
 	_saddle = Vector3(0, 1.0, 0.35)
-	var blue := Color(0.36, 0.48, 0.78)
-	var belly := Color(0.88, 0.9, 0.97)
+	var cols := _skin_colors(Color(0.36, 0.48, 0.78), Color(0.88, 0.9, 0.97))
+	var blue: Color = cols[0]
+	var belly: Color = cols[1]
 	var mk := MeshKit.new()
 	mk.jitter = 0.02
 	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(1.1, 0.95, 2.4)), Vector3(0, 0.0, 0.2)), 1.0, blue, 9, 16, 0.0, 0.0, 1.0, belly)

@@ -28,6 +28,7 @@ const SKINS := [
 ]
 
 var _layer: CanvasLayer
+var root_ctrl: Control
 var _panel: PanelContainer
 
 
@@ -76,23 +77,44 @@ func drive(p: KittenPlayer, _delta: float) -> void:
 func finish(p: KittenPlayer) -> void:
 	if p.controls:
 		p.controls.block_rect = Rect2()
+	if get_viewport() and get_viewport().size_changed.is_connected(_fit_root):
+		get_viewport().size_changed.disconnect(_fit_root)
 	if _layer:
 		_layer.queue_free()
 		_layer = null
+		root_ctrl = null
 		_panel = null
 
 
 func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_fit_root):
+		get_viewport().size_changed.disconnect(_fit_root)
 	if _layer and is_instance_valid(_layer):
 		_layer.queue_free()
 		_layer = null
+		root_ctrl = null
+
+
+func _fit_root() -> void:
+	if root_ctrl and is_instance_valid(root_ctrl):
+		root_ctrl.position = Vector2.ZERO
+		root_ctrl.size = get_viewport().get_visible_rect().size
 
 
 func _build_ui(p: KittenPlayer) -> void:
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_STOP
-	_layer.add_child(root)
+	root_ctrl = Control.new()
+	root_ctrl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	root_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
+	_layer.add_child(root_ctrl)
+	_fit_root()
+	if not get_viewport().size_changed.is_connected(_fit_root):
+		get_viewport().size_changed.connect(_fit_root)
+
+	var bg_dim := ColorRect.new()
+	bg_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg_dim.color = Color(0.08, 0.12, 0.22, 0.42)
+	bg_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_ctrl.add_child(bg_dim)
 
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
@@ -106,7 +128,7 @@ func _build_ui(p: KittenPlayer) -> void:
 	sb.set_border_width_all(3)
 	sb.border_color = Color(0.45, 0.78, 0.98)
 	_panel.add_theme_stylebox_override("panel", sb)
-	root.add_child(_panel)
+	root_ctrl.add_child(_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
@@ -198,12 +220,19 @@ func _style_chip(b: Button, bg: Color, selected: bool) -> void:
 	sb.set_corner_radius_all(14)
 	sb.set_border_width_all(4 if selected else 2)
 	sb.border_color = Color(1.0, 0.82, 0.25) if selected else Color(0.75, 0.82, 0.9)
+	var dis := StyleBoxFlat.new()
+	dis.bg_color = Color(0.84, 0.86, 0.90, 0.9)
+	dis.set_corner_radius_all(14)
+	dis.set_border_width_all(2)
+	dis.border_color = Color(0.7, 0.74, 0.8)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", sb)
 	b.add_theme_stylebox_override("pressed", sb)
+	b.add_theme_stylebox_override("disabled", dis)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var dark_bg := bg.get_luminance() < 0.55
 	var fg := Color.WHITE if dark_bg else Color(0.2, 0.22, 0.3)
 	b.add_theme_color_override("font_color", fg)
 	b.add_theme_color_override("font_hover_color", fg)
 	b.add_theme_color_override("font_pressed_color", fg)
+	b.add_theme_color_override("font_disabled_color", Color(0.42, 0.46, 0.54))

@@ -14,8 +14,17 @@ const GEM_COLORS: Array[Color] = [
 
 func _ready() -> void:
 	_rebuild()
-	if not Engine.is_editor_hint():
-		Game.badge_unlocked.connect(func(_id: String, _t: String, _s: String) -> void: _rebuild())
+	if not Engine.is_editor_hint() and not Game.badge_unlocked.is_connected(_on_badge_unlocked):
+		Game.badge_unlocked.connect(_on_badge_unlocked)
+
+
+func _exit_tree() -> void:
+	if not Engine.is_editor_hint() and is_instance_valid(Game) and Game.badge_unlocked.is_connected(_on_badge_unlocked):
+		Game.badge_unlocked.disconnect(_on_badge_unlocked)
+
+
+func _on_badge_unlocked(_id: String, _t: String, _s: String) -> void:
+	_rebuild()
 
 
 func _rebuild() -> void:

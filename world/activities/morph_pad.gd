@@ -48,9 +48,12 @@ func _build_visuals() -> void:
 	rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.add_child(rmi)
 
-	var br := load("res://kittens/breeds/%s.tres" % breed_slug) as KittenBreed
 	var lbl := Label3D.new()
-	lbl.text = br.display_name if br else breed_slug.capitalize()
+	if breed_slug == "__my_cat__":
+		lbl.text = "My Cat"
+	else:
+		var br := load("res://kittens/breeds/%s.tres" % breed_slug) as KittenBreed
+		lbl.text = br.display_name if br else breed_slug.capitalize()
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 40
 	lbl.outline_size = 10
@@ -80,10 +83,16 @@ func _on_body(b: Node) -> void:
 	if p == null or _cooldown > 0.0 or p.activity != null:
 		return
 	_cooldown = 2.5
-	var path := "res://kittens/breeds/%s.tres" % breed_slug
-	var br := load(path) as KittenBreed
-	if br == null:
-		return
-	p.set_custom_breed(br)
+	if breed_slug == "__my_cat__":
+		var mine := Game.restore_my_cat()
+		if mine == null:
+			return
+		p.set_morph_breed(mine)
+	else:
+		var path := "res://kittens/breeds/%s.tres" % breed_slug
+		var br := load(path) as KittenBreed
+		if br == null:
+			return
+		p.set_morph_breed(br)
 	Sfx.play("sparkle", global_position)
 	p.celebrate()

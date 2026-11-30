@@ -10,6 +10,7 @@ extends Control
 ##   to zoom, and tap Pose / Meow / Random anytime.
 
 signal play_pressed
+signal cancelled
 signal breed_edited
 
 const ACCENT := Color(0.96, 0.50, 0.48)
@@ -112,6 +113,9 @@ var _tab := 0
 var _presets: Array[Dictionary] = []   # [{path, slug, breed}]
 var _selected_slug := ""
 var _starter_item := ""
+var _cleared_slots: Dictionary = {}
+var _orig_breed: KittenBreed
+var _orig_equipped: Dictionary = {}
 var _odd_eyes := false
 var _custom_name_edited := false
 var _rebuild_pending := false
@@ -143,6 +147,8 @@ func _ready() -> void:
 		working_breed = player.breed.duplicate() as KittenBreed
 	else:
 		working_breed = Game.load_player_breed()
+	_orig_breed = working_breed.duplicate() as KittenBreed
+	_orig_equipped = Game.equipped.duplicate()
 	_odd_eyes = not working_breed.eye_color_left.is_equal_approx(working_breed.eye_color_right)
 	_detect_initial_slug()
 	_detect_initial_starter()
@@ -398,10 +404,19 @@ func _build_creator() -> void:
 	hint.add_theme_constant_override("outline_size", 8)
 	play_box.add_child(hint)
 
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 14)
+	play_box.add_child(btn_row)
+
+	if not startup:
+		var cancel_btn := _big_button("Cancel", Color(0.95, 0.92, 0.94), INK, Vector2(150, 82), 24)
+		cancel_btn.pressed.connect(cancel_and_close)
+		btn_row.add_child(cancel_btn)
+
 	var play_text := "Let's Play!" if startup else "Save & Play!"
 	var play_btn := _big_button(play_text, MINT, Color.WHITE, Vector2(260, 82), 30)
 	play_btn.pressed.connect(finish_and_play)
-	play_box.add_child(play_btn)
+	btn_row.add_child(play_btn)
 
 	_update_pose_buttons()
 	_update_mute_label()
@@ -455,6 +470,23 @@ func _rebuild_tab_content() -> void:
 # ---------------------------------------------------------------------------
 
 func _build_breeds_tab() -> void:
+	if not Game.saved_my_cat.is_empty():
+		var restore_btn := _pill_button("Restore My Saved Cat", func() -> void:
+			var mine := Game.restore_my_cat()
+			if mine:
+				working_breed = mine
+				_selected_slug = ""
+				_odd_eyes = not working_breed.eye_color_left.is_equal_approx(working_breed.eye_color_right)
+				if _name_edit:
+					_name_edit.text = working_breed.display_name
+				_apply_live_breed(true)
+				_rebuild_tab_content()
+				Sfx.play("sparkle", null, 1.2, -4.0)
+				if player:
+					player.meow())
+		restore_btn.custom_minimum_size.y = 46
+		_tab_content.add_child(restore_btn)
+
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -694,6 +726,14 @@ func set_prop(prop: String, value: Variant) -> void:
 		if _name_edit and _name_edit.text != str(value):
 			_name_edit.text = str(value)
 		return
+	# If she edits fur colours/patterns while wearing a Magic Coat, switch to
+	# Natural Fur so she immediately sees her colour choices on the kitten.
+	if prop in ["pattern", "base_color", "secondary_color", "white_amount", "white_patchiness", "white_gloves", "coat_seed"]:
+		if Game.equipped.has("coat"):
+			Game.unequip("coat")
+			_apply_live_breed(true)
+			breed_edited.emit()
+			return
 	if working_breed.is_material_prop(prop):
 		if player and player.kitten:
 			player.kitten.breed.set(prop, value)
@@ -704,16 +744,21 @@ func set_prop(prop: String, value: Variant) -> void:
 
 
 func select_starter_accessory(id: String) -> void:
-	# Unequip previous starter accessory if we put it on for preview.
-	if _starter_item != "":
-		var prev := OutfitCatalog.get_item(_starter_item)
-		if not prev.is_empty():
-			var prev_slot: String = OutfitCatalog.SLOT_NAMES[prev.slot]
-			if str(Game.equipped.get(prev_slot, "")) == _starter_item and not Game.owned.has(_starter_item):
-				Game.unequip(prev_slot)
+	var prev_id := _starter_item
 	_starter_item = id
+	if id == "":
+		if prev_id != "":
+			var prev := OutfitCatalog.get_item(prev_id)
+			if not prev.is_empty():
+				_cleared_slots[OutfitCatalog.SLOT_NAMES[prev.slot]] = true
+	else:
+		var it := OutfitCatalog.get_item(id)
+		if not it.is_empty():
+			_cleared_slots.erase(OutfitCatalog.SLOT_NAMES[it.slot])
 	if player and player.kitten:
 		var preview_eq := Game.equipped.duplicate()
+		for slot_k in _cleared_slots:
+			preview_eq.erase(slot_k)
 		if id != "":
 			var it := OutfitCatalog.get_item(id)
 			if not it.is_empty():
@@ -722,16 +767,30 @@ func select_starter_accessory(id: String) -> void:
 
 
 func finish_and_play() -> void:
+	for slot_k in _cleared_slots:
+		Game.unequip(slot_k)
 	if _starter_item != "":
 		Game.unlock_item(_starter_item, true, false)
 	if player:
-		player.set_custom_breed(working_breed)
+		player.set_custom_breed(working_breed, true)
 		player.celebrate()
 	else:
-		Game.set_custom_breed(working_breed)
+		Game.set_custom_breed(working_breed, true)
 	Game.set_flag("created_cat", true)
 	Sfx.play("chime")
 	play_pressed.emit()
+
+
+func cancel_and_close() -> void:
+	Game.equipped = _orig_equipped.duplicate()
+	Game.outfit_changed.emit()
+	if player and _orig_breed:
+		player.breed = _orig_breed.duplicate() as KittenBreed
+		if not player._apply_coat():
+			player.kitten.breed = player.breed
+		OutfitBuilder.dress(player.kitten, Game.equipped)
+	Sfx.play("click")
+	cancelled.emit()
 
 
 func _on_random() -> void:

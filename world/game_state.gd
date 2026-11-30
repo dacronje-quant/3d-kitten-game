@@ -42,8 +42,10 @@ var current_island := "home_meadow":
 			current_island = v
 			island_changed.emit(v)
 var player_breed := "res://kittens/breeds/ginger_tabby.tres"
-## Customised kitten saved from the Cat Creator (KittenBreed.to_dict()).
+## Customised kitten currently active (KittenBreed.to_dict()).
 var custom_breed: Dictionary = {}
+## Her saved Cat Creator kitten, never overwritten by Morph Pads.
+var saved_my_cat: Dictionary = {}
 var fresh := false
 
 var _cli_breed := false
@@ -130,11 +132,26 @@ func set_breed(path: String) -> void:
 	_mark_dirty(0.5)
 
 
-func set_custom_breed(b: KittenBreed) -> void:
+func set_custom_breed(b: KittenBreed, save_as_my_cat := true) -> void:
 	if b == null:
 		return
 	custom_breed = b.to_dict()
+	if save_as_my_cat:
+		saved_my_cat = custom_breed.duplicate()
 	_mark_dirty(0.0)
+
+
+func set_morph_breed(b: KittenBreed) -> void:
+	if b == null:
+		return
+	custom_breed = b.to_dict()
+	_mark_dirty(0.5)
+
+
+func restore_my_cat() -> KittenBreed:
+	if saved_my_cat.is_empty():
+		return null
+	return KittenBreed.from_dict(saved_my_cat)
 
 
 func load_player_breed() -> KittenBreed:
@@ -363,6 +380,7 @@ func save_game() -> void:
 		"selected_ride_skin": selected_ride_skin,
 		"player_breed": player_breed,
 		"custom_breed": custom_breed,
+		"saved_my_cat": saved_my_cat,
 	}
 	var tmp := SAVE_PATH + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -411,4 +429,6 @@ func load_game() -> void:
 			player_breed = data.get("player_breed", player_breed)
 			var cb: Variant = data.get("custom_breed", {})
 			custom_breed = cb if cb is Dictionary else {}
+			var smc: Variant = data.get("saved_my_cat", {})
+			saved_my_cat = smc if smc is Dictionary else {}
 			return

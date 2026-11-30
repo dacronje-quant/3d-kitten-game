@@ -427,6 +427,15 @@ func _wander(delta: float) -> void:
 		if _act_t <= 0.0:
 			act = Act.REST
 		return
+	if act == Act.EMOTE:
+		kitten.anim = _copy_anim
+		if _player:
+			_face(_player.global_position, delta)
+		_act_t -= delta
+		if _act_t <= 0.0:
+			act = Act.REST
+			kitten.set_emote_prop("")
+		return
 	if wander_points.is_empty():
 		kitten.anim = Kitten.Anim.IDLE
 		return

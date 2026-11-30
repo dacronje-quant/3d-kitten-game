@@ -64,6 +64,9 @@ func begin(p: KittenPlayer) -> void:
 	ui.play_pressed.connect(func() -> void:
 		if rider:
 			rider.end_activity())
+	ui.cancelled.connect(func() -> void:
+		if rider:
+			rider.end_activity())
 
 
 func drive(p: KittenPlayer, _delta: float) -> void:
