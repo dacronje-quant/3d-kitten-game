@@ -5,6 +5,10 @@ extends Control
 ##   right side   drag to orbit camera, pinch to zoom, double-tap to recenter
 ##   bottom right big coral paw = Jump, sky cat face = Meow, gold pulsing Action
 ##   top right    quick-action dock: Emotes, Wardrobe, Map, Day/Night, Mute
+##
+## With a gamepad the stick and jump/meow/action buttons fade away, but the
+## dock stays (on its own layer, with little pad-button badges) so day/night,
+## wardrobe and friends are always one glance away.
 
 enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE }
 
@@ -55,16 +59,30 @@ var _shown_icon := -1
 # Top dock tap squash per button: MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE.
 var _dock_press := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
 const DOCK_ROLES := [Role.MUTE, Role.DAY_NIGHT, Role.MAP, Role.WARDROBE, Role.EMOTE]
-# Touch controls fade out while a gamepad is in use.
+# Touch controls fade out while a gamepad is in use (the dock stays).
 var _pad_alpha := 1.0
+# Canvas the draw helpers paint on: this control, or the dock layer.
+var _ci: CanvasItem
+# The top-right dock, drawn on a child so it ignores the gamepad fade.
+var _dock_layer: Control
+var _dock_state := -1
+## Pad buttons shown under the dock icons in gamepad mode (index = DOCK_ROLES).
+const DOCK_PAD_GLYPHS := ["", "left", "up", "down", "LB"]
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_use_mouse = true
+	_ci = self
 	_pad_alpha = 0.0 if Game.gamepad_mode else 1.0
-	modulate.a = _pad_alpha
+	self_modulate.a = _pad_alpha
+	_dock_layer = Control.new()
+	_dock_layer.name = "Dock"
+	_dock_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dock_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dock_layer, false, Node.INTERNAL_MODE_FRONT)
+	_dock_layer.draw.connect(_draw_dock_layer)
 	Game.input_mode_changed.connect(_on_input_mode_changed)
 	queue_redraw()
 
@@ -77,6 +95,8 @@ func _exit_tree() -> void:
 func _on_input_mode_changed(is_gamepad: bool) -> void:
 	if not is_gamepad:
 		queue_redraw()
+	if _dock_layer:
+		_dock_layer.queue_redraw()
 
 
 func jump_center() -> Vector2:
@@ -170,9 +190,6 @@ func _needs_redraw() -> bool:
 		return false
 	if action_icon >= 0 or _action_flash > 0.005 or _action_pop > 0.001:
 		return true
-	for f in _dock_press:
-		if f > 0.001:
-			return true
 	var j_tgt := 0.89 if jump_held else 1.0
 	var m_tgt := 0.88 if _count_role(Role.MEOW) > 0 else 1.0
 	var a_tgt := 0.88 if _count_role(Role.ACTION) > 0 else 1.0
@@ -244,6 +261,7 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 		var dock_i := DOCK_ROLES.find(role)
 		if dock_i >= 0:
 			_dock_press[dock_i] = 1.0
+			_dock_layer.queue_redraw()
 		match role:
 			Role.STICK:
 				_stick_center = pos
@@ -337,7 +355,7 @@ func _process(delta: float) -> void:
 		_pad_alpha = move_toward(_pad_alpha, alpha_tgt, delta * 5.0)
 		if absf(_pad_alpha - alpha_tgt) <= 0.005:
 			_pad_alpha = alpha_tgt
-		modulate.a = _pad_alpha
+		self_modulate.a = _pad_alpha
 	var j_tgt := 0.89 if jump_held else 1.0
 	var m_tgt := 0.88 if _count_role(Role.MEOW) > 0 else 1.0
 	var a_tgt := 0.88 if _count_role(Role.ACTION) > 0 else 1.0
@@ -352,36 +370,44 @@ func _process(delta: float) -> void:
 		_action_pop = minf(1.0, _action_pop + delta / 0.26)
 	else:
 		_action_pop = maxf(0.0, _action_pop - delta / 0.14)
+	var dock_anim := false
 	for i in _dock_press.size():
+		dock_anim = dock_anim or _dock_press[i] > 0.0
 		_dock_press[i] = maxf(0.0, _dock_press[i] - delta * 5.0)
+	# The dock only redraws while a button springs back or its state changes.
+	var st := int(Game.has_flag("night")) | (int(Game.has_flag("muted")) << 1) | (int(Game.gamepad_mode) << 2)
+	if dock_anim or st != _dock_state:
+		_dock_state = st
+		_dock_layer.queue_redraw()
 	if dirty:
 		_redraws_this_frame = true
 		queue_redraw()
 
 
 func _draw() -> void:
+	_ci = self
 	var white := Color(1, 1, 1, 0.90)
 	# Floating left thumbstick.
 	if _count_role(Role.STICK) > 0:
-		draw_circle(_stick_center, STICK_RADIUS, Color(0.16, 0.12, 0.28, 0.24))
-		draw_arc(_stick_center, STICK_RADIUS, 0, TAU, 48, Color(1, 1, 1, 0.58), 3.0, true)
+		_ci.draw_circle(_stick_center, STICK_RADIUS, Color(0.16, 0.12, 0.28, 0.24))
+		_ci.draw_arc(_stick_center, STICK_RADIUS, 0, TAU, 48, Color(1, 1, 1, 0.58), 3.0, true)
 		var knob := _stick_center + move * STICK_RADIUS
-		UiTheme.draw_gloss_circle(self, knob, 44.0, Color(1, 1, 1, 0.82), white, false)
+		UiTheme.draw_gloss_circle(_ci, knob, 44.0, Color(1, 1, 1, 0.82), white, false)
 	else:
 		var hint := Vector2(188.0, size.y - 188.0)
-		draw_circle(hint, STICK_RADIUS * 0.68, Color(0.16, 0.12, 0.28, 0.14))
-		draw_arc(hint, STICK_RADIUS * 0.68, 0, TAU, 40, Color(1, 1, 1, 0.26), 2.5, true)
-		draw_circle(hint, 28.0, Color(1, 1, 1, 0.24))
+		_ci.draw_circle(hint, STICK_RADIUS * 0.68, Color(0.16, 0.12, 0.28, 0.14))
+		_ci.draw_arc(hint, STICK_RADIUS * 0.68, 0, TAU, 40, Color(1, 1, 1, 0.26), 2.5, true)
+		_ci.draw_circle(hint, 28.0, Color(1, 1, 1, 0.24))
 
 	# Bottom-right Jump (blush coral), Meow (sky blue), and Action (sunny gold).
 	var jc := jump_center()
 	var jr := JUMP_RADIUS * _jump_s
-	UiTheme.draw_gloss_circle(self, jc, jr, Color(0.98, 0.50, 0.60, 0.84 if jump_held else 0.72), white, jump_held)
+	UiTheme.draw_gloss_circle(_ci, jc, jr, Color(0.98, 0.50, 0.60, 0.84 if jump_held else 0.72), white, jump_held)
 	_draw_paw(jc + Vector2(0, 5), _jump_s)
 
 	var mc := meow_center()
 	var mr := MEOW_RADIUS * _meow_s
-	UiTheme.draw_gloss_circle(self, mc, mr, Color(0.38, 0.70, 0.98, 0.72), white, _meow_s < 0.95)
+	UiTheme.draw_gloss_circle(_ci, mc, mr, Color(0.38, 0.70, 0.98, 0.72), white, _meow_s < 0.95)
 	_draw_cat_face(mc, _meow_s)
 
 	if _action_pop > 0.001 and _shown_icon >= 0:
@@ -392,36 +418,50 @@ func _draw() -> void:
 		var pop := UiTheme.ease_out_back(_action_pop) if action_icon >= 0 else _action_pop * _action_pop
 		var ar := ACTION_RADIUS * _action_s * pulse * pop
 		if ar > 2.0:
-			UiTheme.draw_gloss_circle(self, ac, ar, Color(1.0, 0.76, 0.24, 0.88), white, _action_s < 0.95, (0.65 + 0.3 * sin(t * 5.0)) * _action_pop)
+			UiTheme.draw_gloss_circle(_ci, ac, ar, Color(1.0, 0.76, 0.24, 0.88), white, _action_s < 0.95, (0.65 + 0.3 * sin(t * 5.0)) * _action_pop)
 			draw_icon(_shown_icon, ac, ar / 72.0)
 
-	# Top-right Quick-Action Dock (glass backing pill + 5 glossy icons).
+
+
+func _draw_dock_layer() -> void:
+	_ci = _dock_layer
+	_draw_dock()
+	_ci = self
+
+
+## Top-right Quick-Action Dock (glass backing pill + 5 glossy icons).
+func _draw_dock() -> void:
 	var dock_l := emote_center().x - TOP_RADIUS - 14.0
 	var dock_r := mute_center().x + TOP_RADIUS + 14.0
 	var dock_rect := Rect2(Vector2(dock_l, 12.0), Vector2(dock_r - dock_l, TOP_RADIUS * 2.0 + 16.0))
-	UiTheme.draw_glass_rect(self, dock_rect, UiTheme.GLASS_DARK, Color(1, 1, 1, 0.45), 42, 10, 2)
+	UiTheme.draw_glass_rect(_ci, dock_rect, UiTheme.GLASS_DARK, Color(1, 1, 1, 0.45), 42, 10, 2)
 
 	var muted := Game.has_flag("muted")
 	var uc := mute_center()
-	UiTheme.draw_gloss_circle(self, uc, _dock_r(0), Color(0.42, 0.44, 0.58, 0.82), Color(1, 1, 1, 0.78), _dock_press[0] > 0.5)
+	UiTheme.draw_gloss_circle(_ci, uc, _dock_r(0), Color(0.42, 0.44, 0.58, 0.82), Color(1, 1, 1, 0.78), _dock_press[0] > 0.5)
 	_draw_speaker(uc, muted)
 
 	var is_night := Game.has_flag("night")
 	var dc := day_night_center()
-	UiTheme.draw_gloss_circle(self, dc, _dock_r(1), Color(0.32, 0.34, 0.72, 0.88) if is_night else Color(1.0, 0.76, 0.28, 0.88), Color(1, 1, 1, 0.82), _dock_press[1] > 0.5)
+	UiTheme.draw_gloss_circle(_ci, dc, _dock_r(1), Color(0.32, 0.34, 0.72, 0.88) if is_night else Color(1.0, 0.76, 0.28, 0.88), Color(1, 1, 1, 0.82), _dock_press[1] > 0.5)
 	_draw_day_night(dc, is_night)
 
 	var mapc := map_center()
-	UiTheme.draw_gloss_circle(self, mapc, _dock_r(2), Color(0.24, 0.74, 0.94, 0.86), Color(1, 1, 1, 0.82), _dock_press[2] > 0.5)
+	UiTheme.draw_gloss_circle(_ci, mapc, _dock_r(2), Color(0.24, 0.74, 0.94, 0.86), Color(1, 1, 1, 0.82), _dock_press[2] > 0.5)
 	_draw_compass(mapc)
 
 	var wc := wardrobe_center()
-	UiTheme.draw_gloss_circle(self, wc, _dock_r(3), Color(0.98, 0.56, 0.74, 0.86), Color(1, 1, 1, 0.82), _dock_press[3] > 0.5)
+	UiTheme.draw_gloss_circle(_ci, wc, _dock_r(3), Color(0.98, 0.56, 0.74, 0.86), Color(1, 1, 1, 0.82), _dock_press[3] > 0.5)
 	draw_icon(I.HANGER, wc + Vector2(0, 3), 0.56)
 
 	var ec := emote_center()
-	UiTheme.draw_gloss_circle(self, ec, _dock_r(4), Color(0.64, 0.50, 0.98, 0.86), Color(1, 1, 1, 0.82), _dock_press[4] > 0.5)
+	UiTheme.draw_gloss_circle(_ci, ec, _dock_r(4), Color(0.64, 0.50, 0.98, 0.86), Color(1, 1, 1, 0.82), _dock_press[4] > 0.5)
 	_star(ec, 19.0, Color(1, 1, 1, 0.96))
+	if Game.gamepad_mode:
+		var centers := [mute_center(), day_night_center(), map_center(), wardrobe_center(), emote_center()]
+		for i in DOCK_PAD_GLYPHS.size():
+			if DOCK_PAD_GLYPHS[i] != "":
+				UiTheme.draw_pad_badge(_ci, (centers[i] as Vector2) + Vector2(TOP_RADIUS * 0.64, TOP_RADIUS * 0.62), DOCK_PAD_GLYPHS[i], 15.0)
 
 
 ## Dock button radius: dips on tap and springs back.
@@ -432,56 +472,56 @@ func _dock_r(i: int) -> float:
 
 func _draw_paw(c: Vector2, s: float) -> void:
 	var w := Color(1, 1, 1, 0.96)
-	draw_circle(c + Vector2(0, 14) * s, 26.0 * s, w)
+	_ci.draw_circle(c + Vector2(0, 14) * s, 26.0 * s, w)
 	for i in 4:
 		var a := lerpf(-2.45, -0.69, float(i) / 3.0)
 		var r := 40.0 if i == 0 or i == 3 else 44.0
-		draw_circle(c + Vector2(cos(a), sin(a)) * r * s + Vector2(0, 10) * s, 12.0 * s, w)
+		_ci.draw_circle(c + Vector2(cos(a), sin(a)) * r * s + Vector2(0, 10) * s, 12.0 * s, w)
 
 
 func _draw_cat_face(c: Vector2, s := 1.0) -> void:
 	var w := Color(1, 1, 1, 0.96)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-24, -7) * s, c + Vector2(-19, -30) * s, c + Vector2(-6, -16) * s]), w)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(24, -7) * s, c + Vector2(19, -30) * s, c + Vector2(6, -16) * s]), w)
-	draw_circle(c + Vector2(0, 2) * s, 23.0 * s, w)
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-24, -7) * s, c + Vector2(-19, -30) * s, c + Vector2(-6, -16) * s]), w)
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(24, -7) * s, c + Vector2(19, -30) * s, c + Vector2(6, -16) * s]), w)
+	_ci.draw_circle(c + Vector2(0, 2) * s, 23.0 * s, w)
 	var ink := Color(0.26, 0.34, 0.58)
-	draw_circle(c + Vector2(-8, -2) * s, 3.2 * s, ink)
-	draw_circle(c + Vector2(8, -2) * s, 3.2 * s, ink)
-	draw_arc(c + Vector2(-4.5, 7) * s, 4.5 * s, 0.2, PI - 0.2, 8, ink, 2.0 * s, true)
-	draw_arc(c + Vector2(4.5, 7) * s, 4.5 * s, 0.2, PI - 0.2, 8, ink, 2.0 * s, true)
+	_ci.draw_circle(c + Vector2(-8, -2) * s, 3.2 * s, ink)
+	_ci.draw_circle(c + Vector2(8, -2) * s, 3.2 * s, ink)
+	_ci.draw_arc(c + Vector2(-4.5, 7) * s, 4.5 * s, 0.2, PI - 0.2, 8, ink, 2.0 * s, true)
+	_ci.draw_arc(c + Vector2(4.5, 7) * s, 4.5 * s, 0.2, PI - 0.2, 8, ink, 2.0 * s, true)
 
 
 func _draw_speaker(c: Vector2, muted: bool) -> void:
 	var w := Color(1, 1, 1, 0.94)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -6), c + Vector2(-6, -6), c + Vector2(3, -14),
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -6), c + Vector2(-6, -6), c + Vector2(3, -14),
 		c + Vector2(3, 14), c + Vector2(-6, 6), c + Vector2(-15, 6)]), w)
 	if muted:
-		draw_line(c + Vector2(7, -7), c + Vector2(18, 7), Color(1, 0.52, 0.56), 3.6, true)
-		draw_line(c + Vector2(7, 7), c + Vector2(18, -7), Color(1, 0.52, 0.56), 3.6, true)
+		_ci.draw_line(c + Vector2(7, -7), c + Vector2(18, 7), Color(1, 0.52, 0.56), 3.6, true)
+		_ci.draw_line(c + Vector2(7, 7), c + Vector2(18, -7), Color(1, 0.52, 0.56), 3.6, true)
 	else:
-		draw_arc(c + Vector2(4, 0), 8.0, -0.9, 0.9, 8, w, 2.8, true)
-		draw_arc(c + Vector2(4, 0), 14.5, -0.9, 0.9, 10, w, 2.8, true)
+		_ci.draw_arc(c + Vector2(4, 0), 8.0, -0.9, 0.9, 8, w, 2.8, true)
+		_ci.draw_arc(c + Vector2(4, 0), 14.5, -0.9, 0.9, 10, w, 2.8, true)
 
 
 func _draw_day_night(c: Vector2, night: bool) -> void:
 	var w := Color(1, 1, 1, 0.96)
 	if night:
-		draw_circle(c + Vector2(-2, 1), 13.0, w)
-		draw_circle(c + Vector2(5, -4), 11.0, Color(0.32, 0.34, 0.72))
+		_ci.draw_circle(c + Vector2(-2, 1), 13.0, w)
+		_ci.draw_circle(c + Vector2(5, -4), 11.0, Color(0.32, 0.34, 0.72))
 		_star(c + Vector2(11, -11), 5.0, Color(1.0, 0.95, 0.65))
 	else:
-		draw_circle(c, 10.5, w)
+		_ci.draw_circle(c, 10.5, w)
 		for k in 8:
 			var a := TAU * k / 8.0
-			draw_line(c + Vector2(cos(a), sin(a)) * 14.5, c + Vector2(cos(a), sin(a)) * 20.0, w, 3.0, true)
+			_ci.draw_line(c + Vector2(cos(a), sin(a)) * 14.5, c + Vector2(cos(a), sin(a)) * 20.0, w, 3.0, true)
 
 
 func _draw_compass(c: Vector2) -> void:
 	var w := Color(1, 1, 1, 0.95)
-	draw_arc(c, 17.0, 0.0, TAU, 24, w, 2.6, true)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(8, -11), c + Vector2(4, 4), c + Vector2(-4, -4)]), Color(1.0, 0.48, 0.54))
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 11), c + Vector2(-4, -4), c + Vector2(4, 4)]), w)
-	draw_circle(c, 3.0, Color(0.24, 0.74, 0.94))
+	_ci.draw_arc(c, 17.0, 0.0, TAU, 24, w, 2.6, true)
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(8, -11), c + Vector2(4, 4), c + Vector2(-4, -4)]), Color(1.0, 0.48, 0.54))
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 11), c + Vector2(-4, -4), c + Vector2(4, 4)]), w)
+	_ci.draw_circle(c, 3.0, Color(0.24, 0.74, 0.94))
 
 
 func draw_icon(icon: int, c: Vector2, s: float) -> void:
@@ -489,95 +529,95 @@ func draw_icon(icon: int, c: Vector2, s: float) -> void:
 	var gold := Color(1.0, 0.76, 0.24)
 	match icon:
 		I.SWING:
-			draw_line(_p(c, s, -34, -30), _p(c, s, 34, -30), w, 7.0 * s, true)
-			draw_line(_p(c, s, -16, -30), _p(c, s, -10, 18), w, 4.0 * s, true)
-			draw_line(_p(c, s, 16, -30), _p(c, s, 10, 18), w, 4.0 * s, true)
-			draw_rect(Rect2(_p(c, s, -20, 16), Vector2(40, 9) * s), w)
-			draw_circle(_p(c, s, 0, 4), 9.0 * s, w)
+			_ci.draw_line(_p(c, s, -34, -30), _p(c, s, 34, -30), w, 7.0 * s, true)
+			_ci.draw_line(_p(c, s, -16, -30), _p(c, s, -10, 18), w, 4.0 * s, true)
+			_ci.draw_line(_p(c, s, 16, -30), _p(c, s, 10, 18), w, 4.0 * s, true)
+			_ci.draw_rect(Rect2(_p(c, s, -20, 16), Vector2(40, 9) * s), w)
+			_ci.draw_circle(_p(c, s, 0, 4), 9.0 * s, w)
 		I.SLIDE:
-			draw_line(_p(c, s, -30, 32), _p(c, s, -30, -30), w, 5.0 * s, true)
-			draw_line(_p(c, s, -14, 32), _p(c, s, -14, -30), w, 5.0 * s, true)
+			_ci.draw_line(_p(c, s, -30, 32), _p(c, s, -30, -30), w, 5.0 * s, true)
+			_ci.draw_line(_p(c, s, -14, 32), _p(c, s, -14, -30), w, 5.0 * s, true)
 			for k in 4:
-				draw_line(_p(c, s, -30, -18 + k * 14), _p(c, s, -14, -18 + k * 14), w, 4.0 * s, true)
+				_ci.draw_line(_p(c, s, -30, -18 + k * 14), _p(c, s, -14, -18 + k * 14), w, 4.0 * s, true)
 			var pts := PackedVector2Array()
 			for k in 12:
 				var u := k / 11.0
 				pts.append(_p(c, s, -14 + u * 48, -30 + 58 * (u * u * (3.0 - 2.0 * u))))
-			draw_polyline(pts, w, 8.0 * s, true)
+			_ci.draw_polyline(pts, w, 8.0 * s, true)
 		I.SLEEP:
-			draw_circle(_p(c, s, -6, 4), 26.0 * s, w)
-			draw_circle(_p(c, s, 6, -6), 23.0 * s, gold)
+			_ci.draw_circle(_p(c, s, -6, 4), 26.0 * s, w)
+			_ci.draw_circle(_p(c, s, 6, -6), 23.0 * s, gold)
 			_z(_p(c, s, 18, -26), 9.0 * s, w)
 			_z(_p(c, s, 30, -6), 6.0 * s, w)
 		I.SIT:
 			_cat_sit(c, s, w)
 		I.EAT:
-			draw_colored_polygon(_ellipse(_p(c, s, 0, 14), 34.0 * s, 16.0 * s, 0.0, PI), w)
-			draw_rect(Rect2(_p(c, s, -34, 12), Vector2(68, 5) * s), w)
+			_ci.draw_colored_polygon(_ellipse(_p(c, s, 0, 14), 34.0 * s, 16.0 * s, 0.0, PI), w)
+			_ci.draw_rect(Rect2(_p(c, s, -34, 12), Vector2(68, 5) * s), w)
 			_fish(_p(c, s, 0, -14), s * 0.8, w)
 		I.MIRROR:
-			draw_colored_polygon(_ellipse(c, 24.0 * s, 32.0 * s), w)
-			draw_colored_polygon(_ellipse(c, 17.0 * s, 25.0 * s), Color(0.65, 0.85, 1.0))
+			_ci.draw_colored_polygon(_ellipse(c, 24.0 * s, 32.0 * s), w)
+			_ci.draw_colored_polygon(_ellipse(c, 17.0 * s, 25.0 * s), Color(0.65, 0.85, 1.0))
 			_star(_p(c, s, 22, -24), 11.0 * s, w)
 		I.SPIN:
-			draw_arc(c, 26.0 * s, 0.3, TAU - 0.6, 24, w, 8.0 * s, true)
+			_ci.draw_arc(c, 26.0 * s, 0.3, TAU - 0.6, 24, w, 8.0 * s, true)
 			var tip := c + Vector2(cos(0.3), sin(0.3)) * 26.0 * s
-			draw_colored_polygon(PackedVector2Array([tip + Vector2(-14, -4) * s, tip + Vector2(10, -6) * s, tip + Vector2(0, 14) * s]), w)
+			_ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(-14, -4) * s, tip + Vector2(10, -6) * s, tip + Vector2(0, 14) * s]), w)
 		I.CANNON:
-			draw_set_transform(c + Vector2(4, -4) * s, -0.6)
-			draw_rect(Rect2(Vector2(-30, -11) * s, Vector2(56, 22) * s), w)
-			draw_circle(Vector2(26, 0) * s, 13.0 * s, w)
-			draw_set_transform(Vector2.ZERO, 0.0)
-			draw_circle(_p(c, s, -8, 20), 15.0 * s, w)
-			draw_circle(_p(c, s, -8, 20), 6.0 * s, gold)
+			_ci.draw_set_transform(c + Vector2(4, -4) * s, -0.6)
+			_ci.draw_rect(Rect2(Vector2(-30, -11) * s, Vector2(56, 22) * s), w)
+			_ci.draw_circle(Vector2(26, 0) * s, 13.0 * s, w)
+			_ci.draw_set_transform(Vector2.ZERO, 0.0)
+			_ci.draw_circle(_p(c, s, -8, 20), 15.0 * s, w)
+			_ci.draw_circle(_p(c, s, -8, 20), 6.0 * s, gold)
 		I.MUSIC:
-			draw_circle(_p(c, s, -12, 20), 12.0 * s, w)
-			draw_line(_p(c, s, -1, 20), _p(c, s, -1, -28), w, 6.0 * s, true)
-			draw_line(_p(c, s, -1, -28), _p(c, s, 20, -16), w, 8.0 * s, true)
+			_ci.draw_circle(_p(c, s, -12, 20), 12.0 * s, w)
+			_ci.draw_line(_p(c, s, -1, 20), _p(c, s, -1, -28), w, 6.0 * s, true)
+			_ci.draw_line(_p(c, s, -1, -28), _p(c, s, 20, -16), w, 8.0 * s, true)
 		I.WAKE:
-			draw_circle(c, 18.0 * s, w)
+			_ci.draw_circle(c, 18.0 * s, w)
 			for k in 8:
 				var a := TAU * k / 8.0
-				draw_line(c + Vector2(cos(a), sin(a)) * 26.0 * s, c + Vector2(cos(a), sin(a)) * 36.0 * s, w, 5.0 * s, true)
+				_ci.draw_line(c + Vector2(cos(a), sin(a)) * 26.0 * s, c + Vector2(cos(a), sin(a)) * 36.0 * s, w, 5.0 * s, true)
 		I.BALL:
-			draw_circle(c, 28.0 * s, w)
-			draw_arc(c + Vector2(-34, 0) * s, 34.0 * s, -0.75, 0.75, 12, Color(1.0, 0.45, 0.5), 6.0 * s, true)
-			draw_arc(c + Vector2(34, 0) * s, 34.0 * s, PI - 0.75, PI + 0.75, 12, Color(0.4, 0.6, 1.0), 6.0 * s, true)
+			_ci.draw_circle(c, 28.0 * s, w)
+			_ci.draw_arc(c + Vector2(-34, 0) * s, 34.0 * s, -0.75, 0.75, 12, Color(1.0, 0.45, 0.5), 6.0 * s, true)
+			_ci.draw_arc(c + Vector2(34, 0) * s, 34.0 * s, PI - 0.75, PI + 0.75, 12, Color(0.4, 0.6, 1.0), 6.0 * s, true)
 		I.PUSH:
 			for k in 2:
 				var y := 6.0 - k * 22.0
-				draw_polyline(PackedVector2Array([_p(c, s, -22, y + 12), _p(c, s, 0, y - 8), _p(c, s, 22, y + 12)]), w, 9.0 * s, true)
+				_ci.draw_polyline(PackedVector2Array([_p(c, s, -22, y + 12), _p(c, s, 0, y - 8), _p(c, s, 22, y + 12)]), w, 9.0 * s, true)
 		I.GIFT:
-			draw_rect(Rect2(_p(c, s, -26, -6), Vector2(52, 36) * s), w)
-			draw_rect(Rect2(_p(c, s, -30, -18), Vector2(60, 14) * s), w)
-			draw_rect(Rect2(_p(c, s, -5, -18), Vector2(10, 48) * s), gold)
+			_ci.draw_rect(Rect2(_p(c, s, -26, -6), Vector2(52, 36) * s), w)
+			_ci.draw_rect(Rect2(_p(c, s, -30, -18), Vector2(60, 14) * s), w)
+			_ci.draw_rect(Rect2(_p(c, s, -5, -18), Vector2(10, 48) * s), gold)
 			for sx: float in [-1.0, 1.0]:
-				draw_circle(_p(c, s, sx * 11, -26), 10.0 * s, w)
+				_ci.draw_circle(_p(c, s, sx * 11, -26), 10.0 * s, w)
 		I.HANGER:
-			draw_arc(_p(c, s, 0, -22), 8.0 * s, PI, TAU + 1.2, 10, w, 5.0 * s, true)
-			draw_polyline(PackedVector2Array([_p(c, s, 0, -14), _p(c, s, -34, 16), _p(c, s, 34, 16), _p(c, s, 0, -14)]), w, 6.0 * s, true)
+			_ci.draw_arc(_p(c, s, 0, -22), 8.0 * s, PI, TAU + 1.2, 10, w, 5.0 * s, true)
+			_ci.draw_polyline(PackedVector2Array([_p(c, s, 0, -14), _p(c, s, -34, 16), _p(c, s, 34, 16), _p(c, s, 0, -14)]), w, 6.0 * s, true)
 		I.HEART:
-			draw_circle(_p(c, s, -13, -6), 16.0 * s, w)
-			draw_circle(_p(c, s, 13, -6), 16.0 * s, w)
-			draw_colored_polygon(PackedVector2Array([_p(c, s, -28, 0), _p(c, s, 28, 0), _p(c, s, 0, 28)]), w)
+			_ci.draw_circle(_p(c, s, -13, -6), 16.0 * s, w)
+			_ci.draw_circle(_p(c, s, 13, -6), 16.0 * s, w)
+			_ci.draw_colored_polygon(PackedVector2Array([_p(c, s, -28, 0), _p(c, s, 28, 0), _p(c, s, 0, 28)]), w)
 		I.LEVER:
-			draw_rect(Rect2(_p(c, s, -26, 14), Vector2(52, 14) * s), w)
-			draw_line(_p(c, s, 0, 18), _p(c, s, 18, -22), w, 7.0 * s, true)
-			draw_circle(_p(c, s, 18, -24), 10.0 * s, gold)
+			_ci.draw_rect(Rect2(_p(c, s, -26, 14), Vector2(52, 14) * s), w)
+			_ci.draw_line(_p(c, s, 0, 18), _p(c, s, 18, -22), w, 7.0 * s, true)
+			_ci.draw_circle(_p(c, s, 18, -24), 10.0 * s, gold)
 		I.BOOK:
-			draw_colored_polygon(PackedVector2Array([_p(c, s, -32, -18), _p(c, s, -2, -12), _p(c, s, -2, 24), _p(c, s, -32, 18)]), w)
-			draw_colored_polygon(PackedVector2Array([_p(c, s, 32, -18), _p(c, s, 2, -12), _p(c, s, 2, 24), _p(c, s, 32, 18)]), w)
+			_ci.draw_colored_polygon(PackedVector2Array([_p(c, s, -32, -18), _p(c, s, -2, -12), _p(c, s, -2, 24), _p(c, s, -32, 18)]), w)
+			_ci.draw_colored_polygon(PackedVector2Array([_p(c, s, 32, -18), _p(c, s, 2, -12), _p(c, s, 2, 24), _p(c, s, 32, 18)]), w)
 		I.LANTERN:
-			draw_circle(_p(c, s, -8, 8), 22.0 * s, Color(1.0, 0.9, 0.55, 0.55))
-			draw_rect(Rect2(_p(c, s, -22, -8), Vector2(28, 32) * s), w)
-			draw_rect(Rect2(_p(c, s, -16, -2), Vector2(16, 20) * s), gold)
-			draw_rect(Rect2(_p(c, s, -25, -14), Vector2(34, 7) * s), w)
-			draw_arc(_p(c, s, -8, -16), 8.0 * s, PI, TAU, 8, w, 4.0 * s, true)
-			draw_colored_polygon(PackedVector2Array([_p(c, s, 26, -32), _p(c, s, 42, -10), _p(c, s, 10, -10)]), w)
-			draw_line(_p(c, s, 26, -12), _p(c, s, 26, 24), w, 8.0 * s, true)
+			_ci.draw_circle(_p(c, s, -8, 8), 22.0 * s, Color(1.0, 0.9, 0.55, 0.55))
+			_ci.draw_rect(Rect2(_p(c, s, -22, -8), Vector2(28, 32) * s), w)
+			_ci.draw_rect(Rect2(_p(c, s, -16, -2), Vector2(16, 20) * s), gold)
+			_ci.draw_rect(Rect2(_p(c, s, -25, -14), Vector2(34, 7) * s), w)
+			_ci.draw_arc(_p(c, s, -8, -16), 8.0 * s, PI, TAU, 8, w, 4.0 * s, true)
+			_ci.draw_colored_polygon(PackedVector2Array([_p(c, s, 26, -32), _p(c, s, 42, -10), _p(c, s, 10, -10)]), w)
+			_ci.draw_line(_p(c, s, 26, -12), _p(c, s, 26, 24), w, 8.0 * s, true)
 		I.DASH:
 			for k in 3:
-				draw_line(_p(c, s, -40, -14 + k * 14), _p(c, s, -14, -14 + k * 14), w, 5.0 * s, true)
+				_ci.draw_line(_p(c, s, -40, -14 + k * 14), _p(c, s, -14, -14 + k * 14), w, 5.0 * s, true)
 			_draw_paw(c + Vector2(14, 4) * s, 0.6 * s)
 		_:
 			_draw_paw(c + Vector2(0, 4) * s, 0.75 * s)
@@ -596,7 +636,7 @@ func _ellipse(c: Vector2, rx: float, ry: float, a0 := 0.0, a1 := TAU) -> PackedV
 
 
 func _z(c: Vector2, r: float, col: Color) -> void:
-	draw_polyline(PackedVector2Array([c + Vector2(-r, -r), c + Vector2(r, -r), c + Vector2(-r, r), c + Vector2(r, r)]), col, maxf(2.0, r * 0.4), true)
+	_ci.draw_polyline(PackedVector2Array([c + Vector2(-r, -r), c + Vector2(r, -r), c + Vector2(-r, r), c + Vector2(r, r)]), col, maxf(2.0, r * 0.4), true)
 
 
 func _star(c: Vector2, r: float, col: Color) -> void:
@@ -604,17 +644,17 @@ func _star(c: Vector2, r: float, col: Color) -> void:
 	for k in 8:
 		var a := TAU * k / 8.0 - PI * 0.5
 		pts.append(c + Vector2(cos(a), sin(a)) * (r if k % 2 == 0 else r * 0.4))
-	draw_colored_polygon(pts, col)
+	_ci.draw_colored_polygon(pts, col)
 
 
 func _fish(c: Vector2, s: float, col: Color) -> void:
-	draw_colored_polygon(_ellipse(c, 22.0 * s, 12.0 * s), col)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-16, 0) * s, c + Vector2(-32, -12) * s, c + Vector2(-32, 12) * s]), col)
+	_ci.draw_colored_polygon(_ellipse(c, 22.0 * s, 12.0 * s), col)
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, 0) * s, c + Vector2(-32, -12) * s, c + Vector2(-32, 12) * s]), col)
 
 
 func _cat_sit(c: Vector2, s: float, col: Color) -> void:
-	draw_colored_polygon(_ellipse(c + Vector2(0, 14) * s, 22.0 * s, 20.0 * s), col)
-	draw_circle(c + Vector2(0, -14) * s, 15.0 * s, col)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-14, -18) * s, c + Vector2(-12, -36) * s, c + Vector2(-2, -26) * s]), col)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(14, -18) * s, c + Vector2(12, -36) * s, c + Vector2(2, -26) * s]), col)
-	draw_arc(c + Vector2(26, 22) * s, 12.0 * s, PI, PI * 1.9, 8, col, 6.0 * s, true)
+	_ci.draw_colored_polygon(_ellipse(c + Vector2(0, 14) * s, 22.0 * s, 20.0 * s), col)
+	_ci.draw_circle(c + Vector2(0, -14) * s, 15.0 * s, col)
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-14, -18) * s, c + Vector2(-12, -36) * s, c + Vector2(-2, -26) * s]), col)
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(14, -18) * s, c + Vector2(12, -36) * s, c + Vector2(2, -26) * s]), col)
+	_ci.draw_arc(c + Vector2(26, 22) * s, 12.0 * s, PI, PI * 1.9, 8, col, 6.0 * s, true)

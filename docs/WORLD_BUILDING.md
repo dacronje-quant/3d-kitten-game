@@ -26,9 +26,13 @@ at `res://demo/kitten_showcase.tscn` (open it and press F6).
 | Day / night, help | top-right sun / moon | T, H | D-pad left, D-pad right |
 | Mute | speaker, top right | | |
 
-The touch buttons fade away while a gamepad is in use and come back on the
-first tap; the HUD shows button prompts in gamepad mode, and the pad rumbles
-gently on flutters, dashes, leaps, bounces, cannon shots, chests and rescues.
+The thumbstick, jump, meow and action buttons fade away while a gamepad is in
+use and come back on the first tap. The top-right dock (emotes, wardrobe, map,
+day / night, mute) stays put, with a little pad-button badge on each one. The
+HUD shows button prompts in gamepad mode (each activity can name its own, so
+Merlin's spell circle says "Merlin's New Tower"), and the pad rumbles gently on
+flutters, dashes, leaps, bounces, cannon shots, chests and rescues. In the Cat
+School class picker the D-pad / stick moves between the cards and A starts one.
 
 On desktop, clicking and dragging with the mouse works like a finger.
 
@@ -55,7 +59,7 @@ and so on. Tap it to start.
 | | Window seat, cat-tree top, food bowl | Sit, loaf, eat (with hearts and a purr). |
 | | Magic mirror | Tap to try the next coat (breed). |
 | | Wardrobe | Wear outfit items she has won (below). |
-| **Cat School** | Red schoolhouse with bell tower, desks, chalkboard & **Miss Whiskers** | Talk to Miss Whiskers (Book icon) to warp up to the **Sky Schoolyard** for **Stop / Go** (Red Light, Green Light), **Copy Teacher** (Simon Says), and **Color Dash** (Chalkboard Tile Match). |
+| **Cat School** | Red schoolhouse with bell tower, desks, chalkboard & **Miss Whiskers** | Talk to Miss Whiskers (Book icon) to warp up to the **Sky Schoolyard** for **Stop / Go** (Red Light, Green Light), **Copy Teacher** (Simon Says), and **Color Dash** (Chalkboard Tile Match). The first time each class starts, a How-to-Play card shows three picture steps (tap, any key or button, or wait 6 s). In Copy Teacher she stands on a little stage in front of the class; her move lights up its button, and on your turn a bouncing paw points at it if you need a hint. |
 
 **Day and night (`DayNight`).**
 
@@ -316,7 +320,9 @@ world/
             detail_noise.png, biome_atmosphere.gd (island weather and butterflies)
   ocean/    ocean.gd, ocean.gdshader, water_normal.png, sea_life.gd, fish_swim.gdshader
   fx/       fx_mat.gd, soft_dot.png, sparkle.png (soft particle sprites)
-  ui/       ui_theme.gd (Storybook Glass look, dismiss animation), world_map_ui.gd
+  ui/       ui_theme.gd (Storybook Glass look, dismiss animation, story_box / style_button /
+            draw_story_rect / draw_ribbon / draw_pad_badge helpers), story_box.gd (the chunky
+            menu skin: lip, sheen, felt stitching, press-in, gamepad focus ring), world_map_ui.gd
 tools/bake_world.tscn                  regenerate + save climbs, print the hop report
 tools/make_islands.py                  writes every island scene from one spec table
 tools/check_scripts.tscn               compiles every script, reports broken ones, and flags game
@@ -348,8 +354,8 @@ godot --headless --path . --fixed-fps 60 -- --fresh --extrastest
 # back up) and walk off the dock (a sea friend must pick her up)
 godot --headless --path . --fixed-fps 60 -- --fresh --falltest
 
-# Gamepad: bindings, touch/pad switching, camera tilt and zoom, B cancel and
-# dash, emote wheel, map, Copy Teacher and the HUD prompts
+# Gamepad: bindings, touch/pad switching (the dock stays), camera tilt and zoom, B cancel
+# and dash, emote wheel, map, Cat School picker (D-pad + A), Copy Teacher and the HUD prompts
 godot --headless --path . --fixed-fps 60 -- --fresh --controllertest
 
 # Build all 152 outfit items and dress 7 extreme breeds in every shape
@@ -370,7 +376,8 @@ godot --headless --path . --fixed-fps 60 -- --fresh --creatortest
 # Wave 1 Roblox extras (XP/levels, Emote Wheel & Trumpet, AI copy, Rescue + Badge Wall, Morph Pads, 6 Rides, Size Treats)
 godot --headless --path . --fixed-fps 60 -- --fresh --wave1test
 
-# Cat School on Home Meadow (building, Miss Whiskers picker, Sky Schoolyard Stop/Go, Copy Teacher, Color Dash & return)
+# Cat School on Home Meadow (building, Miss Whiskers picker, How-to-Play card, Sky Schoolyard Stop/Go,
+# Copy Teacher - including standing on the mats without sinking - Color Dash & return)
 godot --headless --path . --fixed-fps 60 -- --fresh --schooltest
 
 # Sea life, island weather, ocean/world shaders, dolphin wake, idle touch controls,

@@ -37,6 +37,7 @@ var _skin_buttons: Dictionary = {}   # id -> {btn: Button, col: Color}
 func _init() -> void:
 	icon = Icon.PAW
 	active_icon = Icon.PAW
+	is_menu = true
 	zone_radius = 1.8
 	prompt_height = 2.4
 
@@ -141,8 +142,9 @@ func _build_ui(p: KittenPlayer) -> void:
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_panel.custom_minimum_size = Vector2(820, 520)
-	var sb := UiTheme.make_stylebox(Color(0.98, 0.97, 1.0, 0.96), Color(0.42, 0.80, 0.98), 28, 3, 18)
-	sb.set_content_margin_all(24)
+	var sb := UiTheme.story_box(Color(0.97, 0.98, 1.0), Color(0.42, 0.80, 0.98), 32, 10.0, {
+		"border_w": 4, "shadow": 22, "stitch": Color(0.42, 0.80, 0.98, 0.45), "stitch_inset": 11.0,
+		"dots": Color(0.42, 0.80, 0.98, 0.07), "margin": 24.0})
 	_panel.add_theme_stylebox_override("panel", sb)
 	root_ctrl.add_child(_panel)
 
@@ -163,15 +165,7 @@ func _build_ui(p: KittenPlayer) -> void:
 	var close_btn := Button.new()
 	close_btn.text = "Done"
 	close_btn.custom_minimum_size = Vector2(118, 48)
-	close_btn.add_theme_font_override("font", fb)
-	close_btn.add_theme_font_size_override("font_size", 20)
-	var done_sb := UiTheme.make_stylebox(UiTheme.MINT, Color.WHITE, 20, 2, 6)
-	close_btn.add_theme_stylebox_override("normal", done_sb)
-	close_btn.add_theme_stylebox_override("hover", done_sb)
-	close_btn.add_theme_stylebox_override("pressed", done_sb)
-	close_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	close_btn.add_theme_color_override("font_color", Color.WHITE)
-	close_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	UiTheme.style_button(close_btn, UiTheme.MINT, {"radius": 22, "depth": 6.0, "font_size": 20})
 	close_btn.pressed.connect(func() -> void:
 		Sfx.play("click")
 		p.end_activity())
@@ -299,13 +293,19 @@ func _refresh_styles() -> void:
 
 
 func _style_chip(b: Button, bg: Color, selected: bool) -> void:
-	var sb := UiTheme.make_stylebox(bg, UiTheme.GOLD if selected else Color(0.76, 0.84, 0.92), 16, 4 if selected else 2, 6 if selected else 2)
-	var dis := UiTheme.make_stylebox(Color(0.86, 0.88, 0.92, 0.92), Color(0.74, 0.78, 0.84), 16, 2, 0)
+	var rim := UiTheme.GOLD if selected else Color(0.80, 0.88, 0.96)
+	var o := {"border_w": 4 if selected else 2, "shadow": 6, "margin": 6.0}
+	var sb := UiTheme.story_box(bg, rim, 18, 6.0, o)
+	var hov := o.duplicate()
+	hov.glow = Color(0.6, 0.85, 1.0, 0.40)
+	var prs := o.duplicate()
+	prs.pressed = true
+	var dis := UiTheme.story_box(Color(0.86, 0.88, 0.92, 0.92), Color(0.74, 0.78, 0.84), 18, 3.0, {"border_w": 2, "shadow": 0, "margin": 6.0})
 	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", sb)
-	b.add_theme_stylebox_override("pressed", sb)
+	b.add_theme_stylebox_override("hover", UiTheme.story_box(bg.lightened(0.06), rim, 18, 6.0, hov))
+	b.add_theme_stylebox_override("pressed", UiTheme.story_box(bg, rim, 18, 6.0, prs))
 	b.add_theme_stylebox_override("disabled", dis)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", UiTheme.story_box(bg, UiTheme.GOLD, 18, 6.0, {"ring_only": true}))
 	var dark_bg := bg.get_luminance() < 0.52
 	var fg := Color.WHITE if dark_bg else UiTheme.INK
 	var lb := b.find_child("Lbl", true, false) as Label

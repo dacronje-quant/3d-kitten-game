@@ -9,6 +9,7 @@ var wizard: TowerWizard
 func _init() -> void:
 	icon = Icon.BOOK
 	active_icon = Icon.BOOK
+	prompt_label = "Merlin's New Tower"
 	zone_radius = 2.4
 	zone_height = 2.0
 	prompt_height = 2.2

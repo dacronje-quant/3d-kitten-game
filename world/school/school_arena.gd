@@ -24,6 +24,14 @@ const ARENA_W := 22.0
 const ARENA_L := 36.0
 const FINISH_Z := -10.0
 const START_Z := 11.5
+## How long the How-to-Play card waits before a class starts by itself.
+const INTRO_SECS := 6.0
+## Copy Teacher: how long Miss Whiskers shows each move, and when the hint paw appears.
+const COPY_SHOW_SECS := 2.2
+const COPY_HINT_DELAY := 1.8
+## Copy Teacher: her little round stage, close in front of the class.
+const STAGE_Z := -6.4
+const STAGE_H := 0.62
 
 const GAME_META := {
 	"stop_go": {
@@ -87,6 +95,10 @@ var _phase_t := 0.0
 var _round := 0
 var _stars := 0
 var _victory := false
+## Seconds left on the How-to-Play card (the class waits while it's up).
+var _intro_left := 0.0
+## Classes already played in this visit (no How-to-Play card on a replay).
+var _played: Dictionary = {}
 
 # Stop / Go state
 var _lamp_mats: Dictionary = {}   # "red"|"yellow"|"green" -> StandardMaterial3D
@@ -103,6 +115,7 @@ var copy_target_id := ""
 var _copy_last_idx := -1
 var _copy_turn_max := 6.0
 var _submitting_move := false
+var _copy_turn_t := 0.0
 
 # Color Dash state
 var dash_target_color := 0
@@ -416,6 +429,7 @@ func _build_hud() -> void:
 	hud.play_again_requested.connect(func() -> void: start_game(game_id))
 	hud.switch_game_requested.connect(func(other_id: String) -> void: start_game(other_id))
 	hud.copy_move_picked.connect(submit_copy_move)
+	hud.intro_dismissed.connect(_on_intro_done)
 
 
 func _warp_flash(col: Color) -> void:
@@ -462,6 +476,12 @@ func start_game(id: String) -> void:
 			player.end_activity()
 	if hud:
 		hud.set_game(id)
+	if _teacher_root:
+		_teacher_root.scale = Vector3.ONE
+	# First time this visit: a How-to-Play card, and the class waits for it.
+	var wants_intro := not _played.has(id)
+	_played[id] = true
+	_intro_left = INTRO_SECS if wants_intro else 0.0
 	match id:
 		"stop_go":
 			_setup_stop_go()
@@ -469,6 +489,43 @@ func start_game(id: String) -> void:
 			_setup_copy_teacher()
 		"color_dash":
 			_setup_color_dash()
+	if wants_intro:
+		if hud:
+			hud.show_intro(id, INTRO_SECS)
+		if _teacher_kitten:
+			_teacher_kitten.anim = Kitten.Anim.WAVE
+
+
+## Starts the class now (tests, or the card was tapped).
+func skip_intro() -> void:
+	if hud:
+		hud.hide_intro(false)
+	_on_intro_done()
+
+
+## The How-to-Play card closed: the first round begins.
+func _on_intro_done() -> void:
+	_intro_left = 0.0
+	if _victory or phase != "intro":
+		return
+	match game_id:
+		"copy_teacher":
+			_start_copy_round()
+		"color_dash":
+			_start_dash_round()
+
+
+## While the How-to-Play card is up: Miss Whiskers waves hello.
+func _wait_for_intro(status: String) -> void:
+	phase = "intro"
+	_phase_t = 0.0
+	_teacher_kitten.anim = Kitten.Anim.WAVE
+	_teacher_cue_label.text = "Hello, class!"
+	hud.status_text = status
+	hud.banner_accent = UiTheme.GOLD
+	hud.target_move = ""
+	hud.copy_phase = ""
+	hud.timer_frac = 0.0
 
 
 func _clear_game_props() -> void:
@@ -528,19 +585,20 @@ func _setup_stop_go() -> void:
 	# Painted pastel track, start line, 2 checkpoint stripes, and checkered finish line.
 	var mk := MeshKit.new()
 	mk.jitter = 0.0
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.015, 0.5)), Vector3(14.0, 0.03, 24.0), Color(0.96, 0.92, 0.82))
+	# Painted flush with the grass (tops at most ~1.5 cm up), so paws stay on top.
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, 0.5)), Vector3(14.0, 0.012, 24.0), Color(0.96, 0.92, 0.82))
 	# Lane dividers
 	for lx in [-4.5, -1.5, 1.5, 4.5]:
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(lx, 0.025, 0.5)), Vector3(0.12, 0.02, 22.0), Color(1, 1, 1))
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(lx, 0.006, 0.5)), Vector3(0.12, 0.008, 22.0), Color(1, 1, 1))
 	# Start line (sky blue)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.03, START_Z)), Vector3(14.0, 0.03, 0.7), Color(0.42, 0.76, 1.0))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, START_Z)), Vector3(14.0, 0.01, 0.7), Color(0.42, 0.76, 1.0))
 	# Two gentle checkpoint stripes (mint & gold)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.03, 4.0)), Vector3(14.0, 0.03, 0.55), Color(0.45, 0.88, 0.62))
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.03, -3.5)), Vector3(14.0, 0.03, 0.55), Color(1.0, 0.82, 0.34))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, 4.0)), Vector3(14.0, 0.01, 0.55), Color(0.45, 0.88, 0.62))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, -3.5)), Vector3(14.0, 0.01, 0.55), Color(1.0, 0.82, 0.34))
 	# Checkered finish line at FINISH_Z
 	for i in 14:
 		var col := Color(0.18, 0.16, 0.24) if i % 2 == 0 else Color(1, 1, 1)
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(-6.5 + i * 1.0, 0.035, FINISH_Z)), Vector3(1.0, 0.03, 0.9), col)
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(-6.5 + i * 1.0, 0.009, FINISH_Z)), Vector3(1.0, 0.012, 0.9), col)
 	# Traffic light pole next to Teacher's Podium.
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(3.4, 0.0, -12.4)), 0.16, 0.14, 4.4, 8, Color(0.28, 0.30, 0.38))
 	mk.box(Transform3D(Basis.IDENTITY, Vector3(3.4, 3.4, -12.4)), Vector3(1.15, 2.75, 0.75), Color(0.20, 0.22, 0.30))
@@ -574,11 +632,12 @@ func _setup_stop_go() -> void:
 	_place_player_arena(Vector3(0, 0.15, START_Z), PI, -0.28)
 	for cm in _classmates:
 		var root: Node3D = cm.root
-		root.position = Vector3(float(cm.lane), 0.05, START_Z + 0.2)
+		root.position = Vector3(float(cm.lane), 0.012, START_Z + 0.2)
 		(cm.kitten as Kitten).rotation.y = PI
 		(cm.kitten as Kitten).anim = Kitten.Anim.IDLE
 		cm.slipped = false
 
+	hud.round_max = 1
 	_set_stop_go_phase("countdown", 1.5)
 
 
@@ -669,8 +728,9 @@ func _tick_stop_go(delta: float) -> void:
 	_phase_t -= delta
 	match phase:
 		"countdown":
+			_hold_behind_start_line()
 			if _phase_t <= 0.0:
-				_set_stop_go_phase("green", _rng.randf_range(2.8, 4.0))
+				_set_stop_go_phase("green", _green_secs(true))
 		"green":
 			_move_stop_go_classmates(delta, true)
 			if _phase_t <= 0.0:
@@ -700,7 +760,26 @@ func _tick_stop_go(delta: float) -> void:
 					if _red_still_t >= 1.15:
 						_red_bonus_given = true
 			if _phase_t <= 0.0:
-				_set_stop_go_phase("green", _rng.randf_range(2.6, 3.8))
+				_set_stop_go_phase("green", _green_secs(false))
+
+
+## How long a green light lasts. A kitten runs 6.5 m/s and the track is about
+## 21.5 m, so greens are short (the race takes a few stop/go turns) and now and
+## then one is a quick fake-out.
+func _green_secs(first: bool) -> float:
+	if not first and _rng.randf() < 0.25:
+		return _rng.randf_range(0.7, 1.0)
+	return _rng.randf_range(1.3, 2.0) if first else _rng.randf_range(1.2, 2.2)
+
+
+## No head start: stay behind the blue start line until the first green light.
+func _hold_behind_start_line() -> void:
+	if player == null:
+		return
+	var local_z := player.global_position.z - global_position.z
+	if local_z < START_Z - 0.9:
+		player.global_position.z = global_position.z + START_Z - 0.9
+		player.velocity.z = maxf(player.velocity.z, 0.0)
 
 
 func _on_stop_go_caught() -> void:
@@ -749,7 +828,10 @@ func _finish_stop_go() -> void:
 # ---------------------------------------------------------------------------
 
 func _setup_copy_teacher() -> void:
-	_teacher_root.position = Vector3(0, 0.5, -8.8)
+	# Miss Whiskers stands on a little round stage right in front of the class,
+	# a bit bigger than usual, so every move is easy to see.
+	_teacher_root.position = Vector3(0, STAGE_H, STAGE_Z)
+	_teacher_root.scale = Vector3.ONE * 1.4
 	_teacher_yaw = 0.0
 	_teacher_target_yaw = 0.0
 	_teacher_kitten.rotation.y = 0.0
@@ -757,29 +839,54 @@ func _setup_copy_teacher() -> void:
 	_stars = 0
 	_copy_last_idx = -1
 
-	# Cozy circular class rug + 5 colorful round mats.
+	# Cozy circular class rug + 5 colorful round mats, laid flush with the
+	# grass (tops at most 2 cm up) so the kittens stand on them, not in them.
 	var mk := MeshKit.new()
 	mk.jitter = 0.0
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, -2.5)), 7.2, 7.2, 0.04, 32, Color(0.96, 0.90, 0.78))
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.01, -2.5)), 5.8, 5.8, 0.04, 32, Color(0.98, 0.80, 0.84))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.04, -2.5)), 7.2, 7.2, 0.045, 32, Color(0.96, 0.90, 0.78))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.04, -2.5)), 5.8, 5.8, 0.05, 32, Color(0.98, 0.80, 0.84))
 	# Player center gold-rimmed mat
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.03, -1.5)), 1.25, 1.25, 0.05, 24, Color(1.0, 0.82, 0.26))
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.05, -1.5)), 1.05, 1.05, 0.05, 24, Color(1.0, 0.96, 0.88))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.04, -1.5)), 1.25, 1.25, 0.055, 24, Color(1.0, 0.82, 0.26))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.04, -1.5)), 1.05, 1.05, 0.06, 24, Color(1.0, 0.96, 0.88))
 	var mat_spots := [Vector3(-4.2, 0, -2.6), Vector3(-2.3, 0, -1.8), Vector3(2.3, 0, -1.8), Vector3(4.2, 0, -2.6)]
 	var mat_cols := [Color(0.55, 0.82, 1.0), Color(0.55, 0.90, 0.70), Color(1.0, 0.76, 0.48), Color(0.78, 0.64, 1.0)]
 	for i in 4:
-		mk.cylinder(Transform3D(Basis.IDENTITY, mat_spots[i] + Vector3(0, 0.03, 0)), 1.05, 1.05, 0.05, 20, mat_cols[i])
+		mk.cylinder(Transform3D(Basis.IDENTITY, mat_spots[i] + Vector3(0, -0.04, 0)), 1.05, 1.05, 0.055, 20, mat_cols[i])
 		var cm := _classmates[i]
-		(cm.root as Node3D).position = mat_spots[i] + Vector3(0, 0.08, 0)
+		(cm.root as Node3D).position = mat_spots[i] + Vector3(0, 0.015, 0)
 		var to_t := _teacher_root.position - (cm.root as Node3D).position
 		(cm.kitten as Kitten).rotation.y = atan2(to_t.x, to_t.z)
 		(cm.kitten as Kitten).anim = Kitten.Anim.SIT
+	# Teacher's stage: cream top, coral skirt, gold trim and stars around it.
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, STAGE_Z)), 1.75, 1.6, STAGE_H, 28, Color(0.94, 0.46, 0.50), true, 1, Color(0.96, 0.58, 0.60))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H - 0.06, STAGE_Z)), 1.66, 1.66, 0.08, 28, Color(1.0, 0.82, 0.30))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H, STAGE_Z)), 1.5, 1.5, 0.02, 28, Color(1.0, 0.96, 0.88))
+	for k in 8:
+		var a := TAU * k / 8.0
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 1.72, STAGE_H * 0.5, STAGE_Z + sin(a) * 1.72)), 0.09, Color(1.0, 0.86, 0.32), 4, 8)
 	mk.make_instance(_game_props, "CopyMats")
 
-	_place_player_arena(Vector3(0, 0.16, -1.5), PI, -0.22)
+	var stage_body := StaticBody3D.new()
+	stage_body.name = "TeacherStage"
+	stage_body.collision_layer = Layers.WORLD
+	stage_body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 1.75
+	cyl.height = STAGE_H
+	cs.shape = cyl
+	cs.position = Vector3(0, STAGE_H * 0.5, STAGE_Z)
+	stage_body.add_child(cs)
+	_game_props.add_child(stage_body)
+
+	_place_player_arena(Vector3(0, 0.12, -1.5), PI, -0.20)
 	hud.max_stars = 5
 	hud.stars = 0
-	_start_copy_round()
+	hud.round_max = 5
+	if _intro_left > 0.0:
+		_wait_for_intro("Get ready for class!")
+	else:
+		_start_copy_round()
 
 
 func _start_copy_round() -> void:
@@ -793,14 +900,18 @@ func _start_copy_round() -> void:
 	var m: Dictionary = COPY_MOVES[idx]
 	copy_target_id = str(m.id)
 	phase = "show"
-	_phase_t = 1.35
+	_phase_t = COPY_SHOW_SECS
+	_copy_turn_t = 0.0
 	_teacher_kitten.anim = m.anim as Kitten.Anim
 	_teacher_kitten.meow()
 	_teacher_cue_label.text = str(m.label) + "!"
 	Sfx.note(int(m.note))
 	hud.target_move = copy_target_id
 	hud.copy_buttons_active = false
-	hud.status_text = "Watch Miss Whiskers: %s!" % str(m.label)
+	hud.copy_phase = "show"
+	hud.hint_on = false
+	hud.round_idx = _round
+	hud.status_text = "Miss Whiskers does: %s!" % str(m.label)
 	hud.banner_accent = UiTheme.LAVENDER
 	hud.timer_frac = 0.0
 	for cm in _classmates:
@@ -814,13 +925,19 @@ func _tick_copy_teacher(delta: float) -> void:
 			if _phase_t <= 0.0:
 				phase = "turn"
 				_phase_t = _copy_turn_max
+				_copy_turn_t = 0.0
 				hud.copy_buttons_active = true
-				hud.status_text = "Your Turn! Copy Teacher!"
+				hud.copy_phase = "turn"
+				hud.status_text = "Your turn! Do %s too!" % _copy_label(copy_target_id)
 				hud.banner_accent = UiTheme.MINT
+				Sfx.play("pop", null, 1.3, -6.0)
 		"turn":
+			_copy_turn_t += delta
+			hud.hint_on = hud.hint_on or _copy_turn_t >= COPY_HINT_DELAY
 			hud.timer_frac = clampf(_phase_t / _copy_turn_max, 0.0, 1.0)
 			if _phase_t <= 0.0:
 				hud.copy_buttons_active = false
+				hud.copy_phase = "pause"
 				hud.show_flash("Nice try! Next move!", UiTheme.GOLD, 1.0)
 				_round += 1
 				phase = "pause"
@@ -829,6 +946,13 @@ func _tick_copy_teacher(delta: float) -> void:
 			hud.timer_frac = 0.0
 			if _phase_t <= 0.0:
 				_start_copy_round()
+
+
+func _copy_label(id: String) -> String:
+	for m in COPY_MOVES:
+		if str(m.id) == id:
+			return str(m.label)
+	return id
 
 
 func submit_copy_move(move_id: String) -> void:
@@ -852,7 +976,9 @@ func _evaluate_copy_move(move_id: String) -> void:
 		_stars += 1
 		hud.stars = _stars
 		hud.copy_buttons_active = false
-		hud.status_text = "Purr-fect Match! ★"
+		hud.copy_phase = "pause"
+		hud.burst_button(move_id)
+		hud.status_text = "Purr-fect match!"
 		hud.banner_accent = UiTheme.GOLD
 		hud.show_flash("Awesome! ★", UiTheme.GOLD, 1.0)
 		Sfx.play("chime", null, 1.15, -3.0)
@@ -869,7 +995,10 @@ func _evaluate_copy_move(move_id: String) -> void:
 		_phase_t = 1.15
 	else:
 		Sfx.play("quack", null, 1.25, -4.0)
-		hud.show_flash("Try matching Teacher!", UiTheme.CORAL, 0.85)
+		hud.shake_button(move_id)
+		# Show which one she did straight away.
+		hud.hint_on = true
+		hud.show_flash("Oops! Try %s!" % _copy_label(copy_target_id), UiTheme.CORAL, 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -887,11 +1016,12 @@ func _setup_color_dash() -> void:
 	_dash_tiles.clear()
 
 	# 4x4 grid of 16 glossy colored playground pads.
+	# Tiles sit almost flush with the grass (top 1.5 cm up) so paws stay on top.
 	var bm := BoxMesh.new()
-	bm.size = Vector3(2.8, 0.07, 2.8)
+	bm.size = Vector3(2.8, 0.06, 2.8)
 	for row in 4:
 		for col in 4:
-			var pos := Vector3((col - 1.5) * 3.1, 0.035, -1.0 + (row - 1.5) * 3.1)
+			var pos := Vector3((col - 1.5) * 3.1, -0.015, -1.0 + (row - 1.5) * 3.1)
 			var mi := MeshInstance3D.new()
 			mi.mesh = bm
 			var mat := StandardMaterial3D.new()
@@ -907,12 +1037,16 @@ func _setup_color_dash() -> void:
 	_place_player_arena(Vector3(0, 0.16, 0.5), PI, -0.35)
 	for i in _classmates.size():
 		var cm := _classmates[i]
-		(cm.root as Node3D).position = Vector3(-4.5 + i * 3.0, 0.08, 3.2)
+		(cm.root as Node3D).position = Vector3(-4.5 + i * 3.0, 0.02, 3.2)
 		(cm.kitten as Kitten).rotation.y = PI
 		(cm.kitten as Kitten).anim = Kitten.Anim.IDLE
 	hud.max_stars = 5
 	hud.stars = 0
-	_start_dash_round()
+	hud.round_max = 5
+	if _intro_left > 0.0:
+		_wait_for_intro("Get ready to dash!")
+	else:
+		_start_dash_round()
 
 
 func _shuffle_dash_tiles() -> void:
@@ -930,7 +1064,7 @@ func _shuffle_dash_tiles() -> void:
 		mat.albedo_color = col
 		mat.emission = col
 		mat.emission_energy_multiplier = 0.22
-		(t.mesh as Node3D).position.y = 0.035
+		(t.mesh as Node3D).position.y = -0.015
 
 
 func _start_dash_round() -> void:
@@ -959,7 +1093,8 @@ func _start_dash_round() -> void:
 		_board_emblem_mat.emission = col
 		_board_emblem_mat.emission_energy_multiplier = 1.4
 	hud.target_color_idx = c
-	hud.status_text = "Find " + str(info.label)
+	hud.round_idx = _round
+	hud.status_text = "Run to " + str(info.label)
 	hud.banner_accent = col
 	hud.timer_frac = 1.0
 	Sfx.note(c * 2)
@@ -977,7 +1112,7 @@ func _start_dash_round() -> void:
 		var pick_right := _rng.randf() > float(cm.slip)
 		var pool := matching if pick_right else wrong
 		var g: Vector3 = pool[_rng.randi() % pool.size()]
-		cm.goal = Vector3(g.x + _rng.randf_range(-0.6, 0.6), 0.08, g.z + _rng.randf_range(-0.6, 0.6))
+		cm.goal = Vector3(g.x + _rng.randf_range(-0.6, 0.6), 0.02, g.z + _rng.randf_range(-0.6, 0.6))
 
 
 func find_tile_position(color_idx: int) -> Vector3:
@@ -1033,14 +1168,14 @@ func _resolve_dash_round() -> void:
 		var mesh: Node3D = t.mesh
 		if is_match:
 			mat.emission_energy_multiplier = 1.5
-			mesh.position.y = 0.09
+			mesh.position.y = 0.0
 			var tp: Vector3 = t.pos
 			if absf(local_p.x - tp.x) <= 1.65 and absf(local_p.z - tp.z) <= 1.65:
 				on_right = true
 		else:
 			mat.albedo_color = (DASH_COLORS[int(t.color_idx)].color as Color).darkened(0.55)
 			mat.emission_energy_multiplier = 0.0
-			mesh.position.y = 0.01
+			mesh.position.y = -0.026
 	if on_right:
 		_stars += 1
 		hud.stars = _stars
@@ -1095,6 +1230,15 @@ func _process(delta: float) -> void:
 		_teacher_yaw = lerp_angle(_teacher_yaw, _teacher_target_yaw, 1.0 - exp(-delta * 11.0))
 		_teacher_kitten.rotation.y = _teacher_yaw
 	if _victory:
+		return
+	if _intro_left > 0.0:
+		_intro_left -= delta
+		if game_id == "stop_go":
+			_hold_behind_start_line()
+		if _intro_left <= 0.0:
+			if hud and hud.intro_visible():
+				hud.hide_intro(false)
+			_on_intro_done()
 		return
 	match game_id:
 		"stop_go":

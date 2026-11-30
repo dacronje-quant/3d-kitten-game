@@ -182,11 +182,14 @@ func _process(delta: float) -> void:
 	if xp_moving:
 		_xp_shown = lerpf(_xp_shown, xp_target, 1.0 - exp(-delta * 8.0))
 	var showing := _toast_t > 0.0
-	_toast_t = maxf(0.0, _toast_t - delta)
-	if _toast_t <= 0.0 and not _queue.is_empty():
+	# Reward cards wait while a Cat School victory card is up, then follow it.
+	var held := SchoolArena.is_victory_open()
+	if not held:
+		_toast_t = maxf(0.0, _toast_t - delta)
+	if _toast_t <= 0.0 and not _queue.is_empty() and not held:
 		_show_toast(_queue.pop_front())
 	# Only redraw while something is animating (zero idle cost on Tab S9).
-	if pad_dirty or helping or banner_on or showing or _toast_t > 0.0 or had_bump or xp_moving:
+	if pad_dirty or helping or banner_on or (showing and not held) or (_toast_t > 0.0 and not held) or had_bump or xp_moving:
 		queue_redraw()
 
 
@@ -217,7 +220,7 @@ func _update_gamepad_prompt() -> bool:
 				var it := p.best_interactable()
 				if it != null:
 					want_badge = "X"
-					want_text = _prompt_label_for(it.icon)
+					want_text = it.prompt_label if it.prompt_label != "" else _prompt_label_for(it.icon)
 				elif p.can_return_to_lantern():
 					want_badge = "X"
 					want_text = "Return to Lantern"
@@ -235,7 +238,7 @@ static func _prompt_label_for(ic: Interactable.Icon) -> String:
 	match ic:
 		Interactable.Icon.HEART: return "Rescue"
 		Interactable.Icon.CANNON: return "Cannon"
-		Interactable.Icon.BOOK: return "Cat School"
+		Interactable.Icon.BOOK: return "Read"
 		Interactable.Icon.SLEEP: return "Nap"
 		Interactable.Icon.SWING: return "Swing"
 		Interactable.Icon.HANGER: return "Wardrobe"
@@ -278,13 +281,14 @@ func _draw() -> void:
 
 	_draw_xp_pill()
 
-	if _banner_t > 0.0 and _toast_t <= 0.0 and not _menu_open():
+	var at_school := SchoolArena.active != null and is_instance_valid(SchoolArena.active)
+	if _banner_t > 0.0 and _toast_t <= 0.0 and not _menu_open() and not at_school:
 		_draw_island_banner()
-	if _help_t > 0.0 and not _menu_open():
+	if _help_t > 0.0 and not _menu_open() and not at_school:
 		_draw_help(clampf(_help_t / 1.5, 0.0, 1.0))
 	if Game.gamepad_mode and _pad_prompt_text != "" and not _menu_open():
 		_draw_gamepad_prompt()
-	if _toast_t > 0.0:
+	if _toast_t > 0.0 and not SchoolArena.is_victory_open():
 		_draw_toast_card()
 
 

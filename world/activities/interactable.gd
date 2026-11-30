@@ -14,6 +14,8 @@ extends Area3D
 enum Icon { PAW, SWING, SLIDE, SLEEP, SIT, EAT, MIRROR, SPIN, CANNON, MUSIC, WAKE, BALL, PUSH, BOOK, GIFT, HANGER, LEVER, HEART, DASH, LANTERN }
 
 @export var icon: Icon = Icon.PAW
+## Words on the gamepad prompt ("X  Re-roll Tower"); empty = a name from the icon.
+@export var prompt_label := ""
 ## Icon on the action button while the activity runs (tap it to stop / push).
 @export var active_icon: Icon = Icon.PAW
 ## Height of the paw bubble above the node.
@@ -37,6 +39,9 @@ enum Icon { PAW, SWING, SLIDE, SLEEP, SIT, EAT, MIRROR, SPIN, CANNON, MUSIC, WAK
 
 ## The player using it right now.
 var rider: KittenPlayer
+## A full-screen picker (Cat School classes, sea friends): while it's open the
+## D-pad steers its buttons instead of flipping day / night.
+var is_menu := false
 var _shape: CollisionShape3D
 
 

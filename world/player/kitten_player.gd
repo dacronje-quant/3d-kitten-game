@@ -272,7 +272,7 @@ func _physics_process(delta: float) -> void:
 	if not blocked and not copy_game and _map_input() and activity == null:
 		close_emote_wheel()
 		toggle_world_map()
-	if not blocked and _day_night_input():
+	if not blocked and _day_night_input() and not (activity != null and activity.is_menu):
 		var dn := get_tree().get_first_node_in_group("day_night") as DayNight
 		if dn:
 			dn.toggle()

@@ -311,7 +311,8 @@ func _draw() -> void:
 	draw_set_transform(center, 0.0, Vector2.ONE * lerpf(0.86, 1.0, k))
 	draw_set_transform_matrix(Transform2D(0.0, center) * Transform2D(0.0, Vector2.ONE * lerpf(0.86, 1.0, k), 0.0, Vector2.ZERO) * Transform2D(0.0, -center))
 
-	UiTheme.draw_glass_rect(self, cr, UiTheme.CREAM, Color(1, 1, 1, 0.92), 28, 18, 3)
+	UiTheme.draw_story_rect(self, cr, Color(1.0, 0.98, 0.95), Color(0.42, 0.78, 0.98), 32, 10.0, {
+		"border_w": 4, "shadow": 22, "stitch": Color(0.42, 0.78, 0.98, 0.45), "stitch_inset": 10.0})
 
 	var fb := UiTheme.font_bold()
 	var fr := UiTheme.font_regular()
@@ -319,7 +320,7 @@ func _draw() -> void:
 	draw_string(fb, cr.position + Vector2(28, 52), "Whisker Isles Map", HORIZONTAL_ALIGNMENT_LEFT, 400, 32, UiTheme.INK)
 	var stats := "Yarn %d/45  ·  Badges %d/%d" % [Game.yarn, Game.badges.size(), RescueKitten.BADGE_ORDER.size()]
 	var stat_rect := Rect2(Vector2(cr.end.x - 410, cr.position.y + 20), Vector2(315, 42))
-	UiTheme.draw_glass_rect(self, stat_rect, Color(0.92, 0.95, 1.0, 0.92), Color(0.68, 0.82, 0.96), 18, 4, 2)
+	UiTheme.draw_story_rect(self, stat_rect, Color(0.90, 0.95, 1.0), Color(0.68, 0.82, 0.96), 20, 5.0, {"border_w": 2, "shadow": 5})
 	draw_string(fb, stat_rect.position + Vector2(0, 29), stats, HORIZONTAL_ALIGNMENT_CENTER, stat_rect.size.x, 19, Color(0.20, 0.34, 0.56))
 
 	# Close button.
@@ -425,7 +426,7 @@ func _draw() -> void:
 
 	# Bottom info bar for selected island.
 	var info_r := Rect2(Vector2(cr.position.x + 24, oc.end.y + 14), Vector2(cr.size.x - 48, 60))
-	UiTheme.draw_glass_rect(self, info_r, Color(1.0, 1.0, 1.0, 0.90), Color(0.84, 0.78, 0.92), 18, 4, 2)
+	UiTheme.draw_story_rect(self, info_r, Color(1.0, 1.0, 1.0, 0.96), Color(0.84, 0.78, 0.92), 18, 5.0, {"border_w": 2, "shadow": 5, "margin": 0.0})
 	var s_title: String = TITLES.get(_selected, "Home Meadow")
 	var s_yarn := Game.island_yarn(_selected)
 	var s_rew: String = REWARDS.get(_selected, "")

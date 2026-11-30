@@ -1501,6 +1501,10 @@ func _school_test() -> void:
 	# 3. Stop / Go (Red Light, Green Light) in warped Sky Schoolyard Arena.
 	var arena := SchoolArena.enter(player, sch, "stop_go")
 	await _wait(0.35)
+	# The How-to-Play card is up and holds the class until it's dismissed.
+	var intro_ok := arena != null and arena.hud.intro_visible() and arena._intro_left > 0.0
+	if arena:
+		arena.skip_intro()
 	var ok_sg := false
 	if arena and SchoolArena.active == arena:
 		var in_sky := player.global_position.y > 170.0 and follow.indoor == 0 and arena._classmates.size() == 4
@@ -1525,16 +1529,35 @@ func _school_test() -> void:
 		var coins_before := Game.coins
 		player.place_at(arena.global_position + Vector3(0, 0.15, SchoolArena.FINISH_Z - 0.5), PI)
 		await _wait(0.25)
-		ok_sg = in_sky and moved_green and got_caught and arena._victory \
+		ok_sg = intro_ok and in_sky and moved_green and got_caught and arena._victory \
 			and Game.coins >= coins_before + 15 and Game.has_flag("school_star_stop_go") \
 			and Game.owned.has("backpack_cherry")
 	results.append(["stop_go", ok_sg, "caught=%d star=%s" % [arena.stop_go_caught_count if arena else -1, Game.has_flag("school_star_stop_go")]])
 
 	# 4. Copy Teacher (Simon Says) — 5 rounds matched -> Victory & Star + Glasses reward.
 	var ok_copy := false
+	var copy_floor := false
 	if arena:
 		arena.start_game("copy_teacher")
-		await _wait(0.15)
+		arena.skip_intro()
+		# A real round first: she stands on her mat (no sinking) and stays put
+		# while copying a move, and Miss Whiskers is up on her stage.
+		var falls0 := player.falls
+		await _wait(0.6)
+		arena._phase_t = 0.0
+		await _wait(0.1)
+		var turn_ok := arena.phase == "turn" and arena.hud.copy_phase == "turn"
+		arena.hud.copy_move_picked.emit(arena.copy_target_id)
+		await _wait(0.5)
+		var ly := player.global_position.y - arena.global_position.y
+		var cm_y := (arena._classmates[0].root as Node3D).position.y
+		var t_y := arena._teacher_root.position.y
+		copy_floor = turn_ok and player.falls == falls0 and player.is_on_floor() and absf(ly) < 0.05 \
+			and cm_y >= 0.0 and cm_y < 0.05 and t_y > 0.3 and arena._stars == 1
+		if not copy_floor:
+			print("  copy floor: turn=%s falls=%d floor=%s y=%.3f classmate=%.3f teacher=%.2f stars=%d" % [turn_ok, player.falls - falls0, player.is_on_floor(), ly, cm_y, t_y, arena._stars])
+		arena._round = 0
+		arena._stars = 0
 		for r in 5:
 			arena.phase = "turn"
 			arena._phase_t = 5.0
@@ -1545,7 +1568,7 @@ func _school_test() -> void:
 			else:
 				arena._start_copy_round()
 		await _wait(0.15)
-		ok_copy = arena._victory and arena._stars == 5 \
+		ok_copy = copy_floor and arena._victory and arena._stars == 5 \
 			and Game.has_flag("school_star_copy_teacher") and Game.owned.has("round_glasses_golden")
 	results.append(["copy_teacher", ok_copy, "stars=%d star=%s" % [arena._stars if arena else -1, Game.has_flag("school_star_copy_teacher")]])
 
@@ -1553,6 +1576,7 @@ func _school_test() -> void:
 	var ok_dash := false
 	if arena:
 		arena.start_game("color_dash")
+		arena.skip_intro()
 		await _wait(0.15)
 		for r in 5:
 			var tp := arena.find_tile_position(arena.dash_target_color)
@@ -1625,7 +1649,8 @@ func _controller_test() -> void:
 	tap_pad.call(JOY_BUTTON_A)
 	await _wait(0.35)
 	var pad_on := Game.gamepad_mode
-	var hid_alpha := controls.modulate.a <= 0.01 and controls.visible
+	# The stick and buttons fade; the top dock (day/night, wardrobe...) stays.
+	var hid_alpha := controls.self_modulate.a <= 0.01 and controls.visible and controls._dock_layer.visible 		and controls._dock_layer.modulate.a > 0.99
 	var pad_idle := not controls._needs_redraw() and not controls._redraws_this_frame
 	var st := InputEventScreenTouch.new()
 	st.index = 0
@@ -1638,7 +1663,7 @@ func _controller_test() -> void:
 	st_up.pressed = false
 	Input.parse_input_event(st_up)
 	await _wait(0.35)
-	var back_touch := not Game.gamepad_mode and controls.modulate.a >= 0.99
+	var back_touch := not Game.gamepad_mode and controls.self_modulate.a >= 0.99
 	var ok_mode := pad_on and hid_alpha and pad_idle and back_touch
 	results.append(["input_mode", ok_mode, "on=%s fade=%s idle=%s back=%s" % [pad_on, hid_alpha, pad_idle, back_touch]])
 
@@ -1722,10 +1747,56 @@ func _controller_test() -> void:
 	var ok_map := sel0 != "" and sel1 != "" and sel1 != sel0 and player._map_ui == null
 	results.append(["world_map_pad", ok_map, "%s->%s closed=%s" % [sel0, sel1, player._map_ui == null]])
 
-	# 7. Copy Teacher accepts X/Y/B/A buttons while suppressing player jump/dash.
+	# 6b. Cat School class picker with a pad: a card has focus, the D-pad moves
+	# between cards without flipping day / night, and A starts that class.
 	var sch := get_node_or_null("CatSchool") as Node3D
+	var ok_pick := false
+	var pick_info := "no school"
+	var cs := sch as CatSchool
+	if cs and cs.teacher:
+		Game.set_gamepad_mode(true, 0)
+		player.place_at(cs.teacher.global_position + cs.global_transform.basis.z * 1.4 + Vector3.UP * 0.1)
+		await _wait(0.3)
+		player.start_activity(cs.teacher, true)
+		await _wait(0.3)
+		var f0 := get_viewport().gui_get_focus_owner()
+		var night0 := Game.has_flag("night")
+		tap_pad.call(JOY_BUTTON_DPAD_RIGHT)
+		await _wait(0.12)
+		var f1 := get_viewport().gui_get_focus_owner()
+		tap_pad.call(JOY_BUTTON_DPAD_LEFT)
+		await _wait(0.12)
+		var f2 := get_viewport().gui_get_focus_owner()
+		var night_kept := Game.has_flag("night") == night0
+		# (The cards are freed once a class starts, so judge focus now.)
+		var focus_ok := f0 is Button and f1 is Button and f1 != f0 and f2 == f0
+		var names := "%s->%s->%s" % [f0.name if f0 else "-", f1.name if f1 else "-", f2.name if f2 else "-"]
+		tap_pad.call(JOY_BUTTON_DPAD_RIGHT)
+		await _wait(0.12)
+		# Hold A for a few frames like a real press (jump is read as "held").
+		var a_dn := InputEventJoypadButton.new()
+		a_dn.button_index = JOY_BUTTON_A
+		a_dn.pressed = true
+		Input.parse_input_event(a_dn)
+		await _wait(0.1)
+		var a_up := InputEventJoypadButton.new()
+		a_up.button_index = JOY_BUTTON_A
+		a_up.pressed = false
+		Input.parse_input_event(a_up)
+		await _wait(0.4)
+		var started := SchoolArena.active != null and SchoolArena.active.game_id == "copy_teacher"
+		ok_pick = focus_ok and night_kept and started
+		pick_info = "focus=%s night_kept=%s started=%s" % [names, night_kept, started]
+		if SchoolArena.active:
+			SchoolArena.active.return_to_school()
+			await _wait(0.3)
+	results.append(["picker_pad", ok_pick, pick_info])
+
+	# 7. Copy Teacher accepts X/Y/B/A buttons while suppressing player jump/dash.
 	var arena := SchoolArena.enter(player, sch, "copy_teacher")
 	await _wait(0.25)
+	if arena:
+		arena.skip_intro()
 	var ok_copy := false
 	if arena and arena.hud:
 		var got_moves: Array[String] = []

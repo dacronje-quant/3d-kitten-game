@@ -243,7 +243,9 @@ func _draw() -> void:
 	var slide := (1.0 - UiTheme.ease_out_back(_open_t)) * -42.0
 	draw_set_transform(Vector2(slide, 0.0), 0.0, Vector2.ONE)
 	var r := panel_rect()
-	UiTheme.draw_glass_rect(self, r, Color(0.99, 0.94, 0.97, 0.94), Color(1, 1, 1, 0.90), 28, 16, 3)
+	UiTheme.draw_story_rect(self, r, Color(0.99, 0.95, 0.97, 0.97), Color(0.98, 0.62, 0.78), 30, 8.0, {
+		"border_w": 4, "shadow": 18, "stitch": Color(0.96, 0.56, 0.72, 0.45), "stitch_inset": 10.0,
+		"dots": Color(0.96, 0.56, 0.72, 0.06)})
 
 	# Category tabs.
 	for i in 5:
@@ -285,8 +287,9 @@ func _draw() -> void:
 		draw_string(fr, Vector2(r.position.x + 150, r.end.y - 24), worn_name, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 355, 19, UiTheme.INK)
 
 	var er := _edit_cat_rect()
-	UiTheme.draw_glass_rect(self, er, UiTheme.CORAL, Color(1, 1, 1, 0.92), 21, 8, 2)
-	draw_string(fb, Vector2(er.position.x, er.position.y + 28), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 20, Color.WHITE)
+	UiTheme.draw_story_rect(self, er, UiTheme.CORAL, Color.WHITE, 21, 5.0, {"border_w": 2, "shadow": 6})
+	draw_string_outline(fb, Vector2(er.position.x, er.position.y + 26), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 20, 6, Color(UiTheme.CORAL.darkened(0.45), 0.85))
+	draw_string(fb, Vector2(er.position.x, er.position.y + 26), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 20, Color.WHITE)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
