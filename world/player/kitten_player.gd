@@ -107,7 +107,7 @@ func _ready() -> void:
 	kitten = Kitten.new()
 	kitten.name = "Kitten"
 	if breed == null:
-		breed = load(Game.player_breed) as KittenBreed
+		breed = Game.load_player_breed()
 	kitten.breed = breed
 	kitten.fur_quality = 1 if OS.has_feature("mobile") else 2
 	kitten.scale = Vector3.ONE * MoveMetrics.KITTEN_SCALE
@@ -497,9 +497,19 @@ func set_breed(path: String) -> void:
 	var b := load(path) as KittenBreed
 	if b == null:
 		return
-	breed = b
+	breed = b.duplicate() as KittenBreed
 	Game.set_breed(path)
 	_apply_coat()
+
+
+## Applies a customised KittenBreed from the Cat Creator and saves it.
+func set_custom_breed(b: KittenBreed) -> void:
+	if b == null:
+		return
+	breed = b.duplicate() as KittenBreed
+	Game.set_custom_breed(breed)
+	if not _apply_coat():
+		kitten.breed = breed
 
 
 ## Her breed, with a special coat (galaxy, rainbow...) if she's wearing one.
@@ -687,6 +697,21 @@ func open_wardrobe() -> bool:
 	w.global_position = global_position
 	if not start_activity(w, true):
 		w.queue_free()
+		return false
+	return true
+
+
+## Opens the full Cat Creator (at game startup or whenever she taps Edit Cat).
+func open_cat_creator(startup := false) -> bool:
+	if activity or (not startup and not is_on_floor()):
+		return false
+	var spot := CatCreatorSpot.new()
+	spot.name = "CatCreator"
+	spot.startup = startup
+	get_tree().current_scene.add_child(spot)
+	spot.global_position = global_position
+	if not start_activity(spot, true):
+		spot.queue_free()
 		return false
 	return true
 

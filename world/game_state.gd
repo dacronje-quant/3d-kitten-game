@@ -28,8 +28,11 @@ var current_island := "home_meadow":
 			current_island = v
 			island_changed.emit(v)
 var player_breed := "res://kittens/breeds/ginger_tabby.tres"
+## Customised kitten saved from the Cat Creator (KittenBreed.to_dict()).
+var custom_breed: Dictionary = {}
 var fresh := false
 
+var _cli_breed := false
 var _dirty := false
 var _save_timer := 0.0
 
@@ -39,6 +42,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--breed="):
 			player_breed = "res://kittens/breeds/%s.tres" % a.substr(8)
+			_cli_breed = true
 	if not fresh:
 		load_game()
 
@@ -105,8 +109,23 @@ func spend_coins(amount: int) -> bool:
 
 
 func set_breed(path: String) -> void:
+	custom_breed = {}
 	player_breed = path
 	_mark_dirty(0.5)
+
+
+func set_custom_breed(b: KittenBreed) -> void:
+	if b == null:
+		return
+	custom_breed = b.to_dict()
+	_mark_dirty(0.0)
+
+
+func load_player_breed() -> KittenBreed:
+	if not _cli_breed and not custom_breed.is_empty():
+		return KittenBreed.from_dict(custom_breed)
+	var b := load(player_breed) as KittenBreed
+	return (b.duplicate() as KittenBreed) if b else KittenBreed.new()
 
 
 func collect_yarn(id: String, notify := true) -> void:
@@ -179,6 +198,7 @@ func save_game() -> void:
 		"owned": owned,
 		"equipped": equipped,
 		"player_breed": player_breed,
+		"custom_breed": custom_breed,
 	}
 	var tmp := SAVE_PATH + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -207,4 +227,6 @@ func load_game() -> void:
 			owned = data.get("owned", {})
 			equipped = data.get("equipped", {})
 			player_breed = data.get("player_breed", player_breed)
+			var cb: Variant = data.get("custom_breed", {})
+			custom_breed = cb if cb is Dictionary else {}
 			return

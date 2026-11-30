@@ -22,6 +22,9 @@ extends Node3D
 ##   --cannontest            fire the hub cannon to Beach Bay and back (PASS/FAIL)
 ##   --abilitytest           try Fairy Flutter, Pounce Dash and Leaf Glide (PASS/FAIL)
 ##   --wardrobetest          open and close the wardrobe out in the meadow (PASS/FAIL)
+##   --creator               open the start-of-game Cat Creator (with --welcome: returning view)
+##   --creatortest           open the Cat Creator, customise a kitten, save and play (PASS/FAIL)
+##   --skip-creator          jump straight into Home Meadow without the startup Cat Creator
 ##   --ride=turtle           start riding that sea friend off the dock (dolphin/turtle/whale)
 ##   --wardrobe              start with the wardrobe open where she stands (screenshots)
 
@@ -141,13 +144,30 @@ func _apply_args() -> void:
 		_ability_test()
 	if args.has("wardrobetest"):
 		_wardrobe_test()
+	if args.has("creatortest"):
+		_creator_test()
 	if args.has("ride"):
 		_start_ride(str(args.ride))
 	if args.has("wardrobe"):
 		await get_tree().create_timer(0.4).timeout
 		player.open_wardrobe()
+	if args.has("creator"):
+		if args.has("welcome"):
+			Game.set_flag("created_cat", true)
+		player.open_cat_creator.call_deferred(true)
+	elif not _should_skip_startup_creator():
+		player.open_cat_creator.call_deferred(true)
 	if args.has("bot"):
 		_start_bot()
+
+
+func _should_skip_startup_creator() -> bool:
+	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
+		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "ride",
+		"wardrobe", "skip-creator", "noui"]:
+		if args.has(k):
+			return true
+	return false
 
 
 func _start_bot() -> void:
@@ -685,6 +705,47 @@ func _wardrobe_test() -> void:
 	print("WARDROBE refused in the air -> %s" % ("PASS" if ok_air else "FAIL"))
 	var all_ok := ok_open and worn and ok_close and ok_air
 	print("WARDROBETEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Start-of-game Cat Creator: pick a breed, edit sliders/colors/accessory, play,
+## and verify JSON save/load round-trip.
+func _creator_test() -> void:
+	await _wait(0.3)
+	var opened := player.open_cat_creator(true)
+	await _wait(0.3)
+	var spot := player.activity as CatCreatorSpot
+	var ok_open := opened and spot != null and spot.ui != null and not hud.visible and not controls.visible and follow.showcase
+	print("CREATOR open: opened=%s hud_hidden=%s ctrl_hidden=%s showcase=%s -> %s" % [
+		opened, not hud.visible, not controls.visible, follow.showcase, "PASS" if ok_open else "FAIL"])
+	var ok_edit := false
+	var ok_play := false
+	var ok_roundtrip := false
+	if spot and spot.ui:
+		spot.ui.select_breed_by_id("scottish_fold")
+		spot.ui.set_prop("base_color", Color(0.78, 0.68, 0.96))
+		spot.ui.set_prop("chubby", 0.85)
+		spot.ui.set_prop("ear_fold", 0.9)
+		spot.ui.set_prop("display_name", "Luna")
+		spot.ui.select_starter_accessory("bow_bubblegum")
+		await _wait(0.2)
+		ok_edit = spot.ui.working_breed.display_name == "Luna" and absf(spot.ui.working_breed.chubby - 0.85) < 0.01
+		spot.ui.finish_and_play()
+		await _wait(0.3)
+		ok_play = player.activity == null and hud.visible and controls.visible and Game.has_flag("created_cat") \
+			and not Game.custom_breed.is_empty() and player.breed.display_name == "Luna" \
+			and absf(player.breed.chubby - 0.85) < 0.01 and str(Game.equipped.get("hat", "")) == "bow_bubblegum"
+		var parsed: Variant = JSON.parse_string(JSON.stringify(Game.custom_breed))
+		if parsed is Dictionary:
+			var restored := KittenBreed.from_dict(parsed)
+			ok_roundtrip = restored.display_name == "Luna" \
+				and absf(restored.chubby - 0.85) < 0.01 \
+				and restored.base_color.to_html() == Color(0.78, 0.68, 0.96).to_html() \
+				and restored.pattern == player.breed.pattern \
+				and restored.coat_seed == player.breed.coat_seed
+	print("CREATOR edit=%s play=%s roundtrip=%s" % [ok_edit, ok_play, ok_roundtrip])
+	var all_ok := ok_open and ok_edit and ok_play and ok_roundtrip
+	print("CREATORTEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)
 
 
