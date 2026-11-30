@@ -311,7 +311,8 @@ func _physics_process(delta: float) -> void:
 
 	# Horizontal: speed scales with how far the stick is pushed.
 	var mag := wish.length()
-	var target := wish.normalized() * lerpf(0.0, m.run_speed, smoothstep(0.0, 1.0, mag)) if mag > 0.05 else Vector3.ZERO
+	var top := m.ground_run_speed if on_floor else m.run_speed
+	var target := wish.normalized() * lerpf(0.0, top, smoothstep(0.0, 1.0, mag)) if mag > 0.05 else Vector3.ZERO
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	var accel := m.ground_accel if on_floor else m.air_accel
 	if on_floor and target.length() < hv.length():

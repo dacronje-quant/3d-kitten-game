@@ -167,7 +167,9 @@ func _landmark_yaw(p: Vector3, hv: Vector3) -> float:
 	for lm in get_tree().get_nodes_in_group("landmarks"):
 		var l := lm as Landmark
 		var o := Vector3(p.x - l.global_position.x, 0.0, p.z - l.global_position.z)
-		var h := p.y - l.global_position.y
+		# Height of the floor she last stood on, not of her jump: an ordinary hop
+		# on the grass near the oak or a tower mustn't swing the camera round.
+		var h := _floor_y - l.global_position.y
 		if o.length() > l.camera_radius or h < 1.2 or h > l.climb_top + 3.0:
 			continue
 		if o.length() < best_d:

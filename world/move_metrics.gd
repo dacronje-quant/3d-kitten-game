@@ -13,6 +13,10 @@ const KITTEN_SCALE := 2.5
 @export_group("Ground")
 @export var walk_speed := 3.0
 @export var run_speed := 6.5
+## Top running speed on the ground, a little under run_speed so she's calmer to
+## steer. In the air she still reaches run_speed (in about 0.03 s), so every jump
+## ClimbPath spaced with run_speed stays exactly as long as before.
+@export var ground_run_speed := 5.9
 @export var ground_accel := 32.0
 @export var ground_decel := 40.0
 @export var turn_rate := 14.0
