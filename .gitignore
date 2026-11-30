@@ -7,3 +7,12 @@ Thumbs.db
 .env.local
 .godot/
 tools/music_raw/
+
+# Android builds + signing keys (keys live outside the repo, in GitHub Secrets)
+build/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+*.keystore.b64

@@ -1,0 +1,209 @@
+# Builds Whisker Isles as a signed Android APK and publishes it to GitHub Releases.
+#
+#   * Push a tag like v0.1      -> release "v0.1" with whisker-isles.apk attached
+#   * Actions tab -> Run workflow -> pre-release "latest-dev" (replaced on every manual run)
+#
+# Needs three repository secrets (see docs/ANDROID_RELEASE.md):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_ALIAS, ANDROID_KEYSTORE_PASSWORD
+
+name: Build Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "release = normal play build, debug = extra logging over adb"
+        type: choice
+        options:
+          - release
+          - debug
+        default: release
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_STATUS: "stable"
+  APK_NAME: "whisker-isles.apk"
+  PRESET_NAME: "Android"
+  DEV_RELEASE_TAG: "latest-dev"
+
+jobs:
+  build-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check signing secrets
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$KS_B64" ]   && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "$KS_ALIAS" ] && missing="$missing ANDROID_KEYSTORE_ALIAS"
+          [ -z "$KS_PASS" ]  && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. Run tools/android/create_keystore.ps1 (see docs/ANDROID_RELEASE.md)."
+            exit 1
+          fi
+
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17 (needed by Android apksigner)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Restore cached Godot + Android templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}-android-v1
+
+      - name: Download Godot ${{ env.GODOT_VERSION }} + Android export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          TAG="${GODOT_VERSION}-${GODOT_STATUS}"
+          BASE="https://github.com/godotengine/godot-builds/releases/download/${TAG}"
+
+          mkdir -p ~/godot-bin
+          curl -fsSL --retry 3 -o /tmp/godot.zip "${BASE}/Godot_v${TAG}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot-bin
+          mv ~/godot-bin/Godot_v${TAG}_linux.x86_64 ~/godot-bin/godot
+          chmod +x ~/godot-bin/godot
+          rm /tmp/godot.zip
+
+          # The full template pack is ~1.3 GB; only the Android files are kept (and cached).
+          curl -fSL --retry 3 -o /tmp/templates.tpz "${BASE}/Godot_v${TAG}_export_templates.tpz"
+          TEMPLATE_DIR=~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}
+          mkdir -p "$TEMPLATE_DIR"
+          unzip -q -j /tmp/templates.tpz 'templates/android_*' 'templates/version.txt' -d "$TEMPLATE_DIR"
+          rm /tmp/templates.tpz
+          ls -la "$TEMPLATE_DIR"
+
+      - name: Point Godot at Java + the Android SDK
+        run: |
+          set -euo pipefail
+          echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+          GODOT_MINOR="$(echo "$GODOT_VERSION" | cut -d. -f1,2)"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-${GODOT_MINOR}.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          EOF
+          cat ~/.config/godot/editor_settings-${GODOT_MINOR}.tres
+          ls "${ANDROID_HOME}/build-tools"
+
+      - name: Decode signing keystore
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          # Strip any spaces/line breaks picked up when the secret was pasted by hand.
+          printf '%s' "$KS_B64" | tr -d ' \r\n' | base64 --decode > "$RUNNER_TEMP/whisker-isles.keystore"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/whisker-isles.keystore" >> "$GITHUB_ENV"
+
+      - name: Stamp version name + code
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="dev-${GITHUB_RUN_NUMBER}"
+          fi
+          # A rising version code lets every new APK install over the previous one.
+          sed -i -E \
+            -e "s|^version/code=.*|version/code=${GITHUB_RUN_NUMBER}|" \
+            -e "s|^version/name=.*|version/name=\"${VERSION_NAME}\"|" \
+            export_presets.cfg
+          grep -E '^version/' export_presets.cfg
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+
+      - name: Import project (.godot/ is not in git)
+        run: godot --headless --path . --import
+
+      - name: Export ${{ inputs.build_type || 'release' }} APK
+        env:
+          BUILD_TYPE: ${{ inputs.build_type || 'release' }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # The same key signs debug and release builds, so either installs over the other.
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYSTORE_PATH"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KS_ALIAS"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KS_PASS"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEYSTORE_PATH"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="$KS_ALIAS"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="$KS_PASS"
+
+          mkdir -p build
+          godot --headless --path . "--export-${BUILD_TYPE}" "$PRESET_NAME" "build/${APK_NAME}"
+
+          if [ ! -s "build/${APK_NAME}" ]; then
+            echo "::error::Godot did not produce build/${APK_NAME}. Check the export log above."
+            exit 1
+          fi
+          ls -la build
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(ls -d "${ANDROID_HOME}"/build-tools/*/ | sort -V | tail -n1)apksigner"
+          "$APKSIGNER" verify --print-certs "build/${APK_NAME}" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+
+      - name: Keep APK as a workflow artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: whisker-isles-${{ env.VERSION_NAME }}
+          path: build/${{ env.APK_NAME }}
+          retention-days: 14
+
+      - name: Publish release for tag ${{ github.ref_name }}
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "build/${APK_NAME}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "build/${APK_NAME}" \
+              --title "Whisker Isles ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi
+
+      - name: Publish "latest-dev" pre-release (manual run)
+        if: github.ref_type != 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_TYPE: ${{ inputs.build_type || 'release' }}
+        run: |
+          set -euo pipefail
+          gh release delete "$DEV_RELEASE_TAG" --cleanup-tag --yes > /dev/null 2>&1 || true
+          gh release create "$DEV_RELEASE_TAG" "build/${APK_NAME}" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Whisker Isles test build ${VERSION_NAME} (${BUILD_TYPE})" \
+            --notes "Test build from \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA::7} (${BUILD_TYPE}). Replaced on every manual run. Tap **whisker-isles.apk** below on the tablet to install."
