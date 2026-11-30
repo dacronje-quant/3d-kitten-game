@@ -14,7 +14,7 @@ extends Node3D
 ## roaming kitten, follows her around for a while.
 
 enum Mode { SPOT, WANDER, SWING, BOUNCE, DANCE, ROAM }
-enum Act { REST, WALK, ZOOM, CHASE, FLEE, COME, PET, HOP, FOLLOW }
+enum Act { REST, WALK, ZOOM, CHASE, FLEE, COME, PET, HOP, FOLLOW, EMOTE }
 
 @export var breed: KittenBreed
 @export var display_name := "Mochi"
@@ -57,6 +57,7 @@ var _lod_t := 0.0
 var _far := false
 var _near_fur := true
 var _player: KittenPlayer
+var _copy_anim: Kitten.Anim = Kitten.Anim.SIT
 
 
 func _ready() -> void:
@@ -123,11 +124,18 @@ func _process(delta: float) -> void:
 		return
 	match mode:
 		Mode.SPOT:
-			kitten.anim = pose as Kitten.Anim if act != Act.PET else Kitten.Anim.LOAF
-			if act == Act.PET:
+			if act == Act.EMOTE:
+				kitten.anim = _copy_anim
 				_act_t -= delta
 				if _act_t <= 0.0:
 					act = Act.REST
+					kitten.set_emote_prop("")
+			else:
+				kitten.anim = pose as Kitten.Anim if act != Act.PET else Kitten.Anim.LOAF
+				if act == Act.PET:
+					_act_t -= delta
+					if _act_t <= 0.0:
+						act = Act.REST
 		Mode.WANDER:
 			_wander(delta)
 		Mode.SWING:
@@ -245,6 +253,13 @@ func _roam(delta: float) -> void:
 			kitten.anim = Kitten.Anim.JUMP if kitten.position.y > 0.1 else Kitten.Anim.IDLE
 			if _act_t <= 0.0:
 				_rest(Kitten.Anim.SIT, 3.0)
+		Act.EMOTE:
+			kitten.anim = _copy_anim
+			if _player:
+				_face(_player.global_position, delta)
+			if _act_t <= 0.0:
+				kitten.set_emote_prop("")
+				_rest(Kitten.Anim.SIT, 2.5)
 		Act.FOLLOW:
 			if _player == null or _act_t <= 0.0:
 				_rest(Kitten.Anim.SIT, 3.0)
@@ -379,6 +394,7 @@ func _find_player() -> void:
 	_player = get_tree().get_first_node_in_group("player") as KittenPlayer
 	if _player:
 		_player.meowed.connect(_on_player_meow)
+		_player.emoted.connect(_on_player_emote)
 
 
 func _show_hearts() -> void:
@@ -396,6 +412,7 @@ func petted(p: KittenPlayer) -> void:
 	kitten.slow_blink()
 	_show_hearts()
 	Sfx.play("purr", global_position, 1.1 / size)
+	Game.add_xp(10)
 	_face(p.global_position, 1.0)
 
 
@@ -457,3 +474,31 @@ func _on_player_meow() -> void:
 		var a := randf() * TAU
 		var spot := _player.global_position + Vector3(cos(a), 0.0, sin(a)) * randf_range(1.6, 2.6)
 		_go(Act.COME, spot, 2.6, 8.0)
+
+
+func _on_player_emote(emote_id: String) -> void:
+	if _player == null or _far:
+		return
+	var d := global_position.distance_to(_player.global_position)
+	var sleeping := (mode == Mode.SPOT and pose == 5) or (act == Act.REST and _rest_anim == Kitten.Anim.SLEEP)
+	if sleeping:
+		return
+	if emote_id == "follow":
+		if mode == Mode.ROAM and d < 22.0:
+			var following_n := 0
+			if crowd:
+				for k in crowd.kittens:
+					if is_instance_valid(k) and k.act == Act.FOLLOW:
+						following_n += 1
+			if following_n < 4 or act == Act.FOLLOW:
+				_follow_player()
+				_show_hearts()
+				_reply = randf_range(0.15, 0.55)
+		return
+	if d < 12.0 and mode in [Mode.ROAM, Mode.SPOT, Mode.WANDER]:
+		_copy_anim = KittenPlayer._anim_for_emote(emote_id)
+		act = Act.EMOTE
+		_act_t = 4.5
+		_face(_player.global_position, 1.0)
+		kitten.set_emote_prop("trumpet" if emote_id == "trumpet" else ("wand" if emote_id == "magic" else ""))
+		_show_hearts()

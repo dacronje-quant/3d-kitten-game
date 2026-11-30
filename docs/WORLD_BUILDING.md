@@ -302,6 +302,9 @@ godot --headless --path . --fixed-fps 60 -- --fresh --wardrobetest
 # Start-of-game Cat Creator (breed, sliders, colors, starter accessory, save round-trip)
 godot --headless --path . --fixed-fps 60 -- --fresh --creatortest
 
+# Wave 1 Roblox extras (XP/levels, Emote Wheel & Trumpet, AI copy, Rescue + Badge Wall, Morph Pads, 6 Rides, Size Treats)
+godot --headless --path . --fixed-fps 60 -- --fresh --wave1test
+
 # Screenshot a sea friend: --ride=dolphin|turtle|whale
 
 # Every playground activity, the cottage, the capsule machine and the wardrobe

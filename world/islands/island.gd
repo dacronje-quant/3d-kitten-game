@@ -50,6 +50,23 @@ func _ready() -> void:
 		_bind_climb(climb as ClimbPath)
 		# Re-rolling climbs (Wizard's Tower) build a fresh chest after this.
 		(climb as ClimbPath).generated.connect(_bind_climb.bind(climb))
+	_spawn_rescue_kitten(terrain)
+
+
+func _spawn_rescue_kitten(terrain: IslandTerrain) -> void:
+	if terrain == null or not RescueKitten.CATALOG.has(island_id):
+		return
+	var r := RescueKitten.make_for_island(island_id)
+	if r == null:
+		return
+	var info: Dictionary = RescueKitten.CATALOG[island_id]
+	var ang := deg_to_rad(float(info.angle))
+	var dist := radius * float(info.frac)
+	var px := cos(ang) * dist
+	var pz := sin(ang) * dist
+	var py := _ground(terrain, Vector3(px, 0.0, pz))
+	r.position = Vector3(px, maxf(py, ground_y + 0.3), pz)
+	add_child(r)
 
 
 func _bind_climb(climb: ClimbPath) -> void:

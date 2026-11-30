@@ -14,6 +14,8 @@ var _toast_text := ""
 var _queue: Array[Dictionary] = []
 var _coin_bump := 0.0
 var _yarn_bump := 0.0
+var _xp_bump := 0.0
+var _xp_shown := 0.0
 var yarn_goal := 5
 ## Keyboard help card (computers only): shown at start, fades, H toggles it.
 var _help_t := 0.0
@@ -26,6 +28,7 @@ const HELP_LINES := [
 	["Mouse wheel", "zoom"],
 	["F", "do it! (swing, ride, open, lantern...)"],
 	["M", "meow"],
+	["G", "emote wheel"],
 	["Tab / B", "wardrobe, any time"],
 	["H", "show / hide this help"],
 ]
@@ -43,12 +46,18 @@ func _ready() -> void:
 		_update_yarn()
 		_yarn_bump = 1.0)
 	Game.island_changed.connect(func(_id: String) -> void: _update_yarn())
+	Game.xp_changed.connect(func(_total: int, _lv: int, _in_l: int, _need: int) -> void:
+		_xp_bump = 1.0
+		queue_redraw())
 	Game.toast.connect(func(icon: String, text: String) -> void:
-		_push_toast({"icon": icon, "text": text, "len": 3.0 if icon.begins_with("ability_") else 2.2}))
+		var dur := 3.0 if (icon.begins_with("ability_") or icon in ["badge", "level", "ride"]) else 2.2
+		_push_toast({"icon": icon, "text": text, "len": dur}))
 	Game.item_unlocked.connect(func(id: String) -> void:
 		_push_toast({"icon": "gift", "item": OutfitCatalog.get_item(id), "len": 2.6}))
 	_coins.text = str(Game.coins)
 	_update_yarn()
+	var pr := Game.xp_progress()
+	_xp_shown = float(pr.x) / maxf(1.0, float(pr.y))
 	if not OS.has_feature("mobile"):
 		_help_on = true
 		_help_t = 40.0
@@ -80,12 +89,17 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	_coin_bump = maxf(0.0, _coin_bump - delta * 4.0)
 	_yarn_bump = maxf(0.0, _yarn_bump - delta * 3.0)
+	_xp_bump = maxf(0.0, _xp_bump - delta * 3.0)
+	var pr := Game.xp_progress()
+	var xp_target := float(pr.x) / maxf(1.0, float(pr.y))
+	var xp_moving := absf(_xp_shown - xp_target) > 0.004
+	_xp_shown = lerpf(_xp_shown, xp_target, 1.0 - exp(-delta * 8.0))
 	var showing := _toast_t > 0.0
 	_toast_t = maxf(0.0, _toast_t - delta)
 	if _toast_t <= 0.0 and not _queue.is_empty():
 		_show_toast(_queue.pop_front())
 	# Only redraw while something is animating (saves battery when idle).
-	if showing or _toast_t > 0.0 or _coin_bump > 0.0 or _yarn_bump > 0.0:
+	if showing or _toast_t > 0.0 or _coin_bump > 0.0 or _yarn_bump > 0.0 or _xp_bump > 0.0 or xp_moving:
 		queue_redraw()
 
 
@@ -107,6 +121,7 @@ func _show_toast(t: Dictionary) -> void:
 func _draw() -> void:
 	draw_fish(Vector2(56, 60), 1.0 + _coin_bump * 0.3)
 	draw_yarn(Vector2(56, 134), 1.0 + _yarn_bump * 0.4)
+	_draw_xp_bar()
 	if _help_t > 0.0 and not _wardrobe_open():
 		_draw_help(clampf(_help_t / 1.5, 0.0, 1.0))
 	if _toast_t > 0.0:
@@ -114,34 +129,75 @@ func _draw() -> void:
 		var s := 3.2 * (0.6 + 0.4 * k) + sin(_toast_t * 8.0) * 0.08
 		var c := Vector2(size.x * 0.5, size.y * 0.3)
 		draw_circle(c, 120.0 * k, Color(1, 1, 1, 0.35 * k))
+		var font := get_theme_default_font()
 		if _toast_icon == "yarn":
 			draw_yarn(c, s)
+		elif _toast_icon == "level":
+			draw_circle(c, 96.0 * k, Color(1.0, 0.84, 0.28, 0.72 * k))
+			_draw_star5(c, 58.0 * k, Color(1.0, 0.98, 0.85, k))
+			draw_string(font, c + Vector2(-340, 144), _toast_text, HORIZONTAL_ALIGNMENT_CENTER, 680, 40, Color(1, 1, 1, k))
+		elif _toast_icon == "badge":
+			draw_circle(c, 98.0 * k, Color(0.98, 0.78, 0.25, 0.78 * k))
+			draw_arc(c, 84.0 * k, 0, TAU, 36, Color(1.0, 0.96, 0.75, k), 7.0 * k, true)
+			_draw_star5(c, 48.0 * k, Color(1.0, 0.45, 0.62, k))
+			draw_string(font, c + Vector2(-360, 144), "Badge: " + _toast_text, HORIZONTAL_ALIGNMENT_CENTER, 720, 38, Color(1, 1, 1, k))
+		elif _toast_icon == "ride":
+			draw_circle(c, 95.0 * k, Color(0.32, 0.78, 0.96, 0.72 * k))
+			draw_arc(c, 52.0 * k, PI * 0.1, PI * 0.9, 18, Color(1, 1, 1, k), 10.0 * k, true)
+			draw_arc(c + Vector2(0, -16) * k, 36.0 * k, PI * 0.1, PI * 0.9, 16, Color(1, 1, 1, k), 8.0 * k, true)
+			draw_string(font, c + Vector2(-340, 144), _toast_text, HORIZONTAL_ALIGNMENT_CENTER, 680, 38, Color(1, 1, 1, k))
 		elif _toast_icon.begins_with("ability_"):
 			# A new island ability: a golden badge with its picture.
 			draw_circle(c, 95.0 * k, Color(1.0, 0.8, 0.35, 0.6 * k))
 			_draw_ability(c, (0.6 + 0.4 * k) * 1.6, _toast_icon, Color(1, 1, 1, k))
-			var font := get_theme_default_font()
 			draw_string(font, c + Vector2(-300, 140), _toast_text, HORIZONTAL_ALIGNMENT_CENTER, 600, 40, Color(1, 1, 1, k))
 		elif _toast_icon == "gift" and not _toast_item.is_empty():
 			var rc: Color = OutfitCatalog.RARITY_COLORS[_toast_item.rarity]
 			draw_circle(c, 95.0 * k, Color(rc.r, rc.g, rc.b, 0.55 * k))
 			_draw_item(c, 2.0 * (0.6 + 0.4 * k), _toast_item)
-			var font := get_theme_default_font()
 			draw_string(font, c + Vector2(-300, 140), str(_toast_item.name), HORIZONTAL_ALIGNMENT_CENTER, 600, 40, Color(1, 1, 1, k))
 		else:
 			draw_fish(c, s)
 
 
+func _draw_xp_bar() -> void:
+	var sc := 1.0 + _xp_bump * 0.18
+	var star_c := Vector2(56, 198)
+	_draw_star5(star_c, 24.0 * sc, Color(1.0, 0.84, 0.25))
+	var font := get_theme_default_font()
+	draw_string(font, star_c + Vector2(-20, 8), str(Game.level), HORIZONTAL_ALIGNMENT_CENTER, 40, 22, Color(0.28, 0.18, 0.3))
+	var bar := Rect2(Vector2(90, 186), Vector2(150, 22))
+	draw_rect(bar.grow(2), Color(0.25, 0.18, 0.35, 0.55))
+	draw_rect(bar, Color(1.0, 1.0, 1.0, 0.28))
+	var fill_w := bar.size.x * clampf(_xp_shown, 0.0, 1.0)
+	if fill_w > 2.0:
+		var segs := [Color(1.0, 0.52, 0.62), Color(1.0, 0.82, 0.32), Color(0.42, 0.88, 0.62), Color(0.45, 0.72, 1.0)]
+		var sw := bar.size.x / segs.size()
+		for i in segs.size():
+			var x0 := i * sw
+			var w := clampf(fill_w - x0, 0.0, sw)
+			if w > 0.5:
+				draw_rect(Rect2(Vector2(bar.position.x + x0, bar.position.y), Vector2(w, bar.size.y)), segs[i])
+
+
+func _draw_star5(c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		var a := TAU * i / 10.0 - PI * 0.5
+		pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.45))
+	draw_colored_polygon(pts, col)
+
+
 func _wardrobe_open() -> bool:
 	var p := get_tree().get_first_node_in_group("player") as KittenPlayer
-	return p != null and p.activity is WardrobeSpot
+	return p != null and (p.activity is WardrobeSpot or p._emote_wheel != null)
 
 
 func _draw_help(a: float) -> void:
 	var font := get_theme_default_font()
 	var fs := 20
 	var row := 28.0
-	var r := Rect2(Vector2(24, 186), Vector2(700, 20 + row * HELP_LINES.size()))
+	var r := Rect2(Vector2(24, 224), Vector2(700, 20 + row * HELP_LINES.size()))
 	draw_rect(r, Color(0.16, 0.12, 0.25, 0.55 * a))
 	for i in HELP_LINES.size():
 		var y := r.position.y + 30.0 + i * row

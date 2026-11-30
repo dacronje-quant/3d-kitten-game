@@ -19,7 +19,7 @@ extends Node3D
 
 signal rebuilt
 
-enum Anim { IDLE, WALK, RUN, SIT, LOAF, SLEEP, JUMP }
+enum Anim { IDLE, WALK, RUN, SIT, LOAF, SLEEP, JUMP, STRETCH, WAVE, ROLL, GROOM, DANCE, TRUMPET, MAGIC_SPELL, ROYAL_BOW }
 
 const FUR_BASE_SHADER := preload("res://kittens/shaders/kitten_fur_base.gdshader")
 const FUR_SHELL_SHADER := preload("res://kittens/shaders/kitten_fur_shell.gdshader")
@@ -408,6 +408,22 @@ func _pose(state: int, p: Pose) -> void:
 			_pose_loaf(p, true)
 		Anim.JUMP:
 			_pose_jump(p)
+		Anim.STRETCH:
+			_pose_stretch(p)
+		Anim.WAVE:
+			_pose_wave(p)
+		Anim.ROLL:
+			_pose_roll(p)
+		Anim.GROOM:
+			_pose_groom(p)
+		Anim.DANCE:
+			_pose_dance(p)
+		Anim.TRUMPET:
+			_pose_trumpet(p)
+		Anim.MAGIC_SPELL:
+			_pose_magic_spell(p)
+		Anim.ROYAL_BOW:
+			_pose_royal_bow(p)
 
 
 func _pose_idle(p: Pose) -> void:
@@ -528,6 +544,137 @@ func _pose_jump(p: Pose) -> void:
 	p.off[B.ROOT] = Vector3(0.0, 0.02, 0.0)
 	p.rot[B.EAR_L] = qx(0.25)
 	p.rot[B.EAR_R] = qx(0.25)
+
+
+func _pose_stretch(p: Pose) -> void:
+	# Cute play-bow: front chest dips low, front paws stretch out, hips & tail high.
+	p.off[B.HIPS] = Vector3(0.0, 0.01, 0.0)
+	p.rot[B.HIPS] = qx(0.35)
+	p.rot[B.SPINE] = qx(0.32)
+	p.rot[B.CHEST] = qx(-0.15)
+	p.rot[B.NECK] = qx(-0.55)
+	p.rot[B.HEAD] = qx(-0.2)
+	for leg in [0, 1]:
+		var i: int = B.FL_UPPER + leg * 3
+		p.rot[i] = qx(-1.15)
+		p.rot[i + 1] = qx(0.2)
+		p.rot[i + 2] = qx(0.35)
+	p.rot[B.TAIL_0] = qx(-0.55)
+	p.rot[B.TAIL_1] = qx(-0.35)
+
+
+func _pose_wave(p: Pose) -> void:
+	_pose_sit(p)
+	var w := sin(_t * 8.0)
+	p.rot[B.FR_UPPER] = qx(-1.35) * qz(-0.25 + w * 0.25)
+	p.rot[B.FR_LOWER] = qx(0.35)
+	p.rot[B.FR_PAW] = qz(w * 0.35)
+	p.rot[B.HEAD] = p.rot[B.HEAD] * qz(-0.12 + w * 0.08)
+
+
+func _pose_roll(p: Pose) -> void:
+	var w := sin(_t * 4.5)
+	p.off[B.ROOT] = Vector3(0.0, _loaf_drop * 0.72, 0.0)
+	p.rot[B.ROOT] = qz(2.15 + w * 0.42)
+	p.rot[B.FL_UPPER] = qx(-0.55 + w * 0.25)
+	p.rot[B.FR_UPPER] = qx(-0.55 - w * 0.25)
+	p.rot[B.RL_UPPER] = qx(0.45 - w * 0.2)
+	p.rot[B.RR_UPPER] = qx(0.45 + w * 0.2)
+	p.rot[B.HEAD] = qx(-0.2) * qz(-0.25 * w)
+
+
+func _pose_groom(p: Pose) -> void:
+	_pose_sit(p)
+	var g := sin(_t * 5.5)
+	p.rot[B.FL_UPPER] = qx(-1.55 + g * 0.18) * qz(0.35)
+	p.rot[B.FL_LOWER] = qx(1.15 - g * 0.22)
+	p.rot[B.HEAD] = p.rot[B.HEAD] * qy(0.25) * qx(0.18 + g * 0.08)
+
+
+func _pose_dance(p: Pose) -> void:
+	var beat := sin(_t * 8.5)
+	var hop := absf(sin(_t * 4.25))
+	p.off[B.ROOT] = Vector3(0.0, 0.045 * hop, 0.0)
+	p.rot[B.HIPS] = qz(0.16 * beat)
+	p.rot[B.CHEST] = qz(-0.18 * beat) * qy(0.16 * beat)
+	p.rot[B.HEAD] = qz(0.14 * beat) * qx(-0.12)
+	p.rot[B.FL_UPPER] = qx(-0.85 * maxf(0.0, beat))
+	p.rot[B.FR_UPPER] = qx(-0.85 * maxf(0.0, -beat))
+	p.rot[B.TAIL_0] = qx(-0.45) * qy(0.45 * beat)
+	p.rot[B.TAIL_1] = qy(0.35 * beat)
+
+
+func _pose_trumpet(p: Pose) -> void:
+	_pose_sit(p)
+	var toot := sin(_t * 7.5)
+	p.rot[B.CHEST] = p.rot[B.CHEST] * qx(-0.1 - 0.08 * toot)
+	p.rot[B.HEAD] = p.rot[B.HEAD] * qx(-0.22 - 0.1 * toot)
+	p.rot[B.FL_UPPER] = qx(-0.85) * qz(0.18)
+	p.rot[B.FR_UPPER] = qx(-0.85) * qz(-0.18)
+
+
+func _pose_magic_spell(p: Pose) -> void:
+	_pose_sit(p)
+	var sw := sin(_t * 6.0)
+	p.rot[B.FR_UPPER] = qx(-1.45) * qz(-0.15 + sw * 0.25)
+	p.rot[B.FR_LOWER] = qx(0.15)
+	p.rot[B.HEAD] = p.rot[B.HEAD] * qx(-0.18) * qy(0.12 * sw)
+	p.rot[B.TAIL_0] = p.rot[B.TAIL_0] * qx(-0.35)
+
+
+func _pose_royal_bow(p: Pose) -> void:
+	p.rot[B.HIPS] = qx(0.28)
+	p.rot[B.SPINE] = qx(0.32)
+	p.rot[B.NECK] = qx(0.28)
+	p.rot[B.HEAD] = qx(0.25)
+	p.rot[B.FL_UPPER] = qx(-1.0)
+	p.rot[B.FR_UPPER] = qx(-1.0)
+	p.rot[B.TAIL_0] = qx(-0.5) * qy(0.35)
+
+
+## Attaches or removes a temporary emote prop ("trumpet", "wand", or "").
+func set_emote_prop(prop_name: String) -> void:
+	if skeleton == null or info.is_empty():
+		return
+	for c in skeleton.get_children():
+		if c.has_meta("_emote_prop"):
+			skeleton.remove_child(c)
+			c.queue_free()
+	if prop_name == "":
+		return
+	var rh: float = info.get("head_radius", 0.08)
+	var hc: Vector3 = info.get("head_center", Vector3(0, 0.3, 0.1))
+	var bone := "head" if prop_name == "trumpet" else "front_paw_r"
+	var idx := skeleton.find_bone(bone)
+	if idx < 0:
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_name = bone
+	att.set_meta("_emote_prop", true)
+	skeleton.add_child(att)
+	var mk := MeshKit.new()
+	mk.jitter = 0.0
+	var gold := Color(1.0, 0.82, 0.26)
+	var mi := MeshInstance3D.new()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if prop_name == "trumpet":
+		# Mini golden trumpet pointing forward (+Z) from the muzzle.
+		var bz := Basis(Vector3.RIGHT, PI * 0.5)
+		mk.cylinder(Transform3D(bz, Vector3(0, 0, 0.2)), 0.09, 0.11, 1.0, 10, gold)
+		mk.cylinder(Transform3D(bz, Vector3(0, 0, 1.2)), 0.11, 0.42, 0.65, 14, gold.lightened(0.08))
+		for k in 3:
+			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.12, 0.5 + k * 0.18)), 0.045, 0.045, 0.16, 6, Color(1, 0.96, 0.8))
+		mi.mesh = mk.commit()
+		var rest := skeleton.get_bone_global_rest(idx).origin
+		mi.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * rh), hc + Vector3(0, -rh * 0.22, rh * 0.92) - rest)
+	else:
+		# Magic star wand held by front paw.
+		var stick := Color(0.56, 0.35, 0.85)
+		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0, 0)), 0.06, 0.045, 1.6, 8, stick)
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 1.65, 0)), 0.28, gold, 5, 10)
+		mi.mesh = mk.commit()
+		mi.transform = Transform3D(Basis(Vector3.RIGHT, 0.9).scaled(Vector3.ONE * rh), Vector3(0, 0, rh * 0.2))
+	att.add_child(mi)
 
 
 # ---------------------------------------------------------------------------

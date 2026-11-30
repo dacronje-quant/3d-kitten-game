@@ -489,6 +489,13 @@ func _build_activities() -> void:
 	bowl.prompt_height = 1.3
 	bowl.set_meta("_built", true)
 	add_child(bowl, false, Node.INTERNAL_MODE_BACK)
+	# Badge wall on the front-left interior wall above the food bowls.
+	var bw := BadgeWall.new()
+	bw.name = "BadgeWall"
+	bw.position = Vector3(-ix + 0.05, y0 + 1.95, iz - 0.85)
+	bw.rotation.y = PI * 0.5
+	bw.set_meta("_built", true)
+	add_child(bw, false, Node.INTERNAL_MODE_BACK)
 
 
 func _build_zones() -> void:

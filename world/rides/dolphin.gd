@@ -28,15 +28,31 @@ var _model: Node3D
 var _tail: Node3D
 var _spray: CPUParticles3D
 var _shore_t := 0.0
-## "dolphin", "turtle" or "whale".
+## "dolphin", "turtle", "whale", "orca", "seahorse", "narwhal" or "duck".
 var kind := "dolphin"
+var skin := "classic"
 var _saddle := Vector3(0, 0.62, -0.1)
 var _paddles: Array[Node3D] = []
 var _spout: CPUParticles3D
 var _spout_t := 3.0
+var _leaps := 0
 
 const KINDS := ["dolphin", "turtle", "whale"]
+const ALL_KINDS := ["dolphin", "turtle", "orca", "seahorse", "narwhal", "duck"]
+const SKIN_PALETTES := {
+	"classic": [],
+	"candy": [Color(1.0, 0.56, 0.78), Color(0.75, 0.96, 0.88)],
+	"rainbow": [Color(0.98, 0.52, 0.68), Color(0.55, 0.82, 1.0)],
+	"galaxy": [Color(0.20, 0.16, 0.48), Color(0.98, 0.88, 0.45)],
+	"golden": [Color(0.98, 0.78, 0.24), Color(1.0, 0.96, 0.72)],
+	"sapphire": [Color(0.16, 0.46, 0.95), Color(0.72, 0.90, 1.0)],
+	"emerald": [Color(0.16, 0.76, 0.48), Color(0.76, 0.98, 0.86)],
+	"ruby": [Color(0.90, 0.20, 0.36), Color(1.0, 0.78, 0.84)],
+	"amethyst": [Color(0.62, 0.32, 0.92), Color(0.90, 0.80, 1.0)],
+	"starlight": [Color(0.32, 0.38, 0.82), Color(1.0, 0.96, 0.76)],
+}
 static var _next_kind := 0
+static var _forced_kind := ""
 
 
 func _init() -> void:
@@ -59,7 +75,12 @@ static func summon(p: KittenPlayer) -> bool:
 	if not hit.is_empty() and (hit.position as Vector3).y > -0.8:
 		return false
 	var d := Dolphin.new()
-	d.kind = KINDS[_next_kind % KINDS.size()]
+	if _forced_kind != "":
+		d.kind = _forced_kind
+		_forced_kind = ""
+	else:
+		d.kind = Game.selected_ride if Game.selected_ride != "" else KINDS[_next_kind % KINDS.size()]
+	d.skin = Game.selected_ride_skin
 	_next_kind += 1
 	d.name = "SeaFriend"
 	p.get_tree().current_scene.add_child(d)
@@ -84,7 +105,7 @@ func begin(p: KittenPlayer) -> void:
 	_air = true
 	Sfx.play("splash", global_position)
 	if p.camera:
-		p.camera.ride_distance = 4.5 if kind == "whale" else 3.0
+		p.camera.ride_distance = 4.5 if kind in ["whale", "orca"] else 3.0
 	p.clear_checkpoint()
 
 
@@ -125,6 +146,7 @@ func drive(p: KittenPlayer, delta: float) -> void:
 		if _y <= SEA_Y and _vy < 0.0:
 			_y = SEA_Y
 			_air = false
+			_leaps = 0
 			Sfx.play("splash", global_position, randf_range(0.9, 1.1), -4.0)
 	var bob := sin(_t * 3.0) * 0.06 if not _air else 0.0
 
@@ -188,11 +210,16 @@ func _seabed(p: Vector3) -> float:
 
 
 func on_jump(_p: KittenPlayer) -> void:
-	if _air:
+	var max_leaps := 2 if kind == "seahorse" else 1
+	if _air and _leaps >= max_leaps:
 		return
 	_air = true
-	_vy = 8.5
-	Sfx.play("swoosh", global_position, 1.1)
+	_leaps += 1
+	_vy = 8.5 if _leaps == 1 else 7.6
+	if kind == "duck":
+		Sfx.play("quack", global_position, randf_range(0.95, 1.12))
+	else:
+		Sfx.play("swoosh", global_position, 1.1 + (_leaps - 1) * 0.25)
 
 
 func on_action(p: KittenPlayer) -> void:
@@ -220,6 +247,13 @@ func _hop_off(p: KittenPlayer, dir: Vector3, up := 8.0) -> void:
 	Sfx.play("splash", global_position, 1.2, -6.0)
 
 
+func _skin_colors(base_a: Color, base_b: Color) -> Array[Color]:
+	var pal: Array = SKIN_PALETTES.get(skin, [])
+	if pal.size() >= 2:
+		return [pal[0] as Color, pal[1] as Color]
+	return [base_a, base_b]
+
+
 func _build_model() -> void:
 	_model = Node3D.new()
 	add_child(_model, false, Node.INTERNAL_MODE_BACK)
@@ -228,14 +262,25 @@ func _build_model() -> void:
 			_build_turtle()
 		"whale":
 			_build_whale()
+		"orca":
+			_build_orca()
+		"seahorse":
+			_build_seahorse()
+		"narwhal":
+			_build_narwhal()
+		"duck":
+			_build_duck()
 		_:
 			_build_dolphin()
 	_build_spray()
+	if kind == "narwhal" or skin in ["rainbow", "galaxy", "golden", "sapphire", "emerald", "ruby", "amethyst", "starlight"]:
+		_build_sparkle_trail()
 
 
 func _build_dolphin() -> void:
-	var blue := Color(0.45, 0.62, 0.9)
-	var belly := Color(0.88, 0.93, 1.0)
+	var cols := _skin_colors(Color(0.45, 0.62, 0.9), Color(0.88, 0.93, 1.0))
+	var blue: Color = cols[0]
+	var belly: Color = cols[1]
 	var mk := MeshKit.new()
 	mk.jitter = 0.02
 	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.62, 0.55, 1.6)), Vector3(0, 0, 0.1)), 1.0, blue, 8, 14, 0.0, 0.0, 1.0, belly)
@@ -391,5 +436,174 @@ func _build_spray() -> void:
 	sm.albedo_color = Color(0.9, 0.97, 1.0)
 	qm.material = sm
 	_spray.mesh = qm
-	_spray.position = Vector3(0, 0.1, -2.6 if kind == "whale" else -1.6)
+	_spray.position = Vector3(0, 0.1, -2.6 if kind in ["whale", "orca"] else -1.6)
 	_model.add_child(_spray)
+
+
+func _build_orca() -> void:
+	_saddle = Vector3(0, 0.92, 0.25)
+	var cols := _skin_colors(Color(0.11, 0.12, 0.16), Color(0.96, 0.97, 0.99))
+	var dark: Color = cols[0]
+	var white: Color = cols[1]
+	var mk := MeshKit.new()
+	mk.jitter = 0.015
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.95, 0.85, 2.2)), Vector3(0, 0.0, 0.2)), 1.0, dark, 9, 16, 0.0, 0.0, 1.0, white)
+	mk.cylinder(Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(0, 0.72, -0.35)), 0.32, 0.04, 1.05, 7, dark)
+	for sx: float in [-1.0, 1.0]:
+		mk.sphere(Transform3D(Basis(Vector3.BACK, sx * 0.6).scaled(Vector3(0.7, 0.1, 0.36)), Vector3(sx * 1.05, -0.35, 0.8)), 1.0, dark, 4, 8)
+		mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.12, 0.14, 0.35)), Vector3(sx * 0.66, 0.16, 1.45)), 1.0, white, 4, 8)
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.72, 0.05, 1.78)), 0.08, Color(0.06, 0.06, 0.1), 4, 6)
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.75, 0.08, 1.82)), 0.025, Color.WHITE, 3, 4)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mk.commit()
+	_model.add_child(mi)
+	_tail = Node3D.new()
+	_tail.position = Vector3(0, 0.05, -1.85)
+	_model.add_child(_tail)
+	var tk := MeshKit.new()
+	tk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.3, 0.28, 0.85)), Vector3(0, 0, -0.55)), 1.0, dark, 5, 8)
+	for sx: float in [-1.0, 1.0]:
+		tk.tri(Vector3(0, 0, -1.15), Vector3(sx * 1.15, 0.08, -1.75), Vector3(sx * 0.22, 0, -1.6), dark, Vector3.UP)
+		tk.tri(Vector3(0, 0, -1.15), Vector3(sx * 0.22, 0, -1.6), Vector3(sx * 1.15, 0.08, -1.75), white, Vector3.DOWN)
+	var ti := MeshInstance3D.new()
+	ti.mesh = tk.commit()
+	_tail.add_child(ti)
+	_spout = CPUParticles3D.new()
+	_spout.emitting = false
+	_spout.one_shot = true
+	_spout.explosiveness = 0.6
+	_spout.amount = 36
+	_spout.lifetime = 1.0
+	_spout.direction = Vector3.UP
+	_spout.spread = 14.0
+	_spout.initial_velocity_min = 4.5
+	_spout.initial_velocity_max = 6.5
+	_spout.gravity = Vector3(0, -9, 0)
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.2, 0.2)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	sm.albedo_color = Color(0.92, 0.98, 1.0)
+	qm.material = sm
+	_spout.mesh = qm
+	_spout.position = Vector3(0, 0.88, 1.1)
+	_model.add_child(_spout)
+
+
+func _build_seahorse() -> void:
+	_saddle = Vector3(0, 0.72, -0.1)
+	var cols := _skin_colors(Color(1.0, 0.56, 0.42), Color(1.0, 0.88, 0.48))
+	var coral: Color = cols[0]
+	var belly: Color = cols[1]
+	var mk := MeshKit.new()
+	mk.jitter = 0.015
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.55, 0.62, 1.25)), Vector3(0, 0.05, 0.0)), 1.0, coral, 8, 14, 0.0, 0.0, 1.0, belly)
+	mk.cylinder(Transform3D(Basis(Vector3.RIGHT, 0.45), Vector3(0, 0.45, 0.9)), 0.28, 0.24, 0.75, 10, coral)
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.32, 0.34, 0.4)), Vector3(0, 0.85, 1.22)), 1.0, coral, 6, 10)
+	mk.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.82, 1.55)), 0.08, 0.11, 0.45, 8, coral.lightened(0.08))
+	for k in 5:
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 0.55 - k * 0.14, 0.65 - k * 0.26)), 0.14, belly, 3, 6)
+	for sx: float in [-1.0, 1.0]:
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.26, 0.92, 1.32)), 0.075, Color(0.1, 0.1, 0.14), 4, 6)
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.28, 0.95, 1.36)), 0.025, Color.WHITE, 3, 4)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mk.commit()
+	_model.add_child(mi)
+	_tail = Node3D.new()
+	_tail.position = Vector3(0, -0.05, -1.05)
+	_model.add_child(_tail)
+	var tk := MeshKit.new()
+	for k in 5:
+		var a := k * 0.62
+		tk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, -sin(a) * 0.32, -0.25 - k * 0.16)), 0.22 - k * 0.03, coral, 4, 8)
+	var ti := MeshInstance3D.new()
+	ti.mesh = tk.commit()
+	_tail.add_child(ti)
+
+
+func _build_narwhal() -> void:
+	_saddle = Vector3(0, 0.68, -0.08)
+	var cols := _skin_colors(Color(0.72, 0.86, 0.98), Color(0.96, 0.98, 1.0))
+	var body: Color = cols[0]
+	var belly: Color = cols[1]
+	var mk := MeshKit.new()
+	mk.jitter = 0.015
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.68, 0.60, 1.65)), Vector3(0, 0, 0.1)), 1.0, body, 8, 14, 0.0, 0.0, 1.0, belly)
+	# Golden spiral horn!
+	mk.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5 - 0.12), Vector3(0, 0.12, 1.75)), 0.11, 0.015, 1.45, 8, Color(1.0, 0.88, 0.42))
+	for sx: float in [-1.0, 1.0]:
+		mk.cylinder(Transform3D(Basis(Vector3.BACK, sx * 1.9) * Basis(Vector3.RIGHT, 0.5), Vector3(sx * 0.55, -0.22, 0.45)), 0.2, 0.02, 0.65, 5, body.darkened(0.08))
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.36, 0.14, 1.38)), 0.08, Color(0.1, 0.1, 0.16), 4, 6)
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.38, 0.17, 1.42)), 0.025, Color.WHITE, 3, 4)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mk.commit()
+	_model.add_child(mi)
+	_tail = Node3D.new()
+	_tail.position = Vector3(0, 0.05, -1.35)
+	_model.add_child(_tail)
+	var tk := MeshKit.new()
+	tk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.24, 0.22, 0.72)), Vector3(0, 0, -0.45)), 1.0, body, 5, 8)
+	for sx: float in [-1.0, 1.0]:
+		tk.tri(Vector3(0, 0, -0.95), Vector3(sx * 0.82, 0.05, -1.38), Vector3(sx * 0.16, 0, -1.26), body.darkened(0.08), Vector3.UP)
+		tk.tri(Vector3(0, 0, -0.95), Vector3(sx * 0.16, 0, -1.26), Vector3(sx * 0.82, 0.05, -1.38), belly, Vector3.DOWN)
+	var ti := MeshInstance3D.new()
+	ti.mesh = tk.commit()
+	_tail.add_child(ti)
+
+
+func _build_duck() -> void:
+	_model.position.y = 0.24
+	_saddle = Vector3(0, 0.84, -0.12)
+	var cols := _skin_colors(Color(1.0, 0.86, 0.18), Color(1.0, 0.52, 0.14))
+	var yellow: Color = cols[0]
+	var bill: Color = cols[1]
+	var mk := MeshKit.new()
+	mk.jitter = 0.01
+	# Plump rubber duck body.
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.95, 0.68, 1.25)), Vector3(0, 0.05, 0)), 1.0, yellow, 8, 16)
+	# Rounded wings on each side.
+	for sx: float in [-1.0, 1.0]:
+		mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.22, 0.34, 0.65)), Vector3(sx * 0.9, 0.12, -0.05)), 1.0, yellow.darkened(0.05), 5, 10)
+	# Big cheerful duck head + orange bill + cute tuft.
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.54, 0.54, 0.56)), Vector3(0, 0.82, 0.92)), 1.0, yellow, 8, 14)
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.32, 0.14, 0.38)), Vector3(0, 0.72, 1.48)), 1.0, bill, 5, 10)
+	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.12, 0.18, 0.2)), Vector3(0, 1.34, 0.85)), 1.0, yellow.lightened(0.08), 4, 6)
+	for sx: float in [-1.0, 1.0]:
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.28, 0.95, 1.32)), 0.09, Color(0.08, 0.08, 0.12), 4, 8)
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * 0.30, 0.99, 1.38)), 0.03, Color.WHITE, 3, 4)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mk.commit()
+	_model.add_child(mi)
+	# Little upturned duck tail.
+	_tail = Node3D.new()
+	_tail.position = Vector3(0, 0.3, -1.05)
+	_model.add_child(_tail)
+	var tk := MeshKit.new()
+	tk.cylinder(Transform3D(Basis(Vector3.RIGHT, -0.85), Vector3(0, 0, -0.1)), 0.28, 0.04, 0.55, 8, yellow)
+	var ti := MeshInstance3D.new()
+	ti.mesh = tk.commit()
+	_tail.add_child(ti)
+
+
+func _build_sparkle_trail() -> void:
+	var sp := CPUParticles3D.new()
+	sp.emitting = true
+	sp.amount = 24
+	sp.lifetime = 0.85
+	sp.direction = Vector3(0, 0.4, -1)
+	sp.spread = 35.0
+	sp.initial_velocity_min = 0.8
+	sp.initial_velocity_max = 2.0
+	sp.gravity = Vector3(0, 0.4, 0)
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.18, 0.18)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	var cols := _skin_colors(Color(1.0, 0.95, 0.65), Color(0.75, 0.95, 1.0))
+	sm.albedo_color = cols[1]
+	qm.material = sm
+	sp.mesh = qm
+	sp.position = Vector3(0, 0.35, -1.4)
+	_model.add_child(sp)

@@ -10,17 +10,31 @@ signal island_changed(island: String)
 signal outfit_changed
 ## A new outfit item was won (the HUD shows it).
 signal item_unlocked(id: String)
+signal xp_changed(total_xp: int, level: int, in_level: int, need: int)
+signal level_up(new_level: int)
+signal badge_unlocked(badge_id: String, title: String, subtitle: String)
+signal ride_changed
 
 const SAVE_PATH := "user://save.json"
 
 var coins := 0
 var yarn := 0
+var xp := 0
+var level := 1
 var collected: Dictionary = {}
 var flags: Dictionary = {}
 var yarn_ids: Dictionary = {}
 ## Outfit items she owns (id -> true) and what she's wearing (slot name -> id).
 var owned: Dictionary = {}
 var equipped: Dictionary = {}
+## Rescued hidden kittens & Roblox-style badges.
+var badges: Dictionary = {}
+var rescued: Dictionary = {}
+## Sea rides and skins she has unlocked + currently chosen ride.
+var unlocked_rides: Dictionary = {"dolphin": true}
+var unlocked_ride_skins: Dictionary = {"classic": true}
+var selected_ride := "dolphin"
+var selected_ride_skin := "classic"
 ## The island she is on (scene name, e.g. "beach_bay"); the HUD counts its yarn.
 var current_island := "home_meadow":
 	set(v):
@@ -87,6 +101,7 @@ func collect_coin(id: String, amount := 1) -> void:
 	collected[id] = true
 	coins += amount
 	coins_changed.emit(coins)
+	add_xp(5 * amount)
 	_mark_dirty(1.5)
 
 
@@ -95,6 +110,7 @@ func add_coins(amount: int) -> void:
 	coins += amount
 	coins_changed.emit(coins)
 	Sfx.play("coin")
+	add_xp(5 * clampi(amount, 1, 4))
 	_mark_dirty(1.5)
 
 
@@ -139,6 +155,9 @@ func collect_yarn(id: String, notify := true) -> void:
 	yarn_changed.emit(yarn)
 	if notify:
 		toast.emit("yarn", "Golden Yarn Ball!")
+	add_xp(50)
+	if yarn >= 15:
+		unlock_ride("narwhal", true)
 	_mark_dirty(0.0)
 
 
@@ -151,6 +170,7 @@ func unlock_item(id: String, wear := true, notify := true) -> bool:
 	if fresh_item:
 		if notify:
 			item_unlocked.emit(id)
+		add_xp(25)
 		_mark_dirty(0.0)
 	return fresh_item
 
@@ -172,11 +192,147 @@ func unequip(slot: String) -> void:
 
 func set_flag(flag: String, value: Variant = true) -> void:
 	flags[flag] = value
+	if value:
+		match flag:
+			"ride_turtle":
+				unlock_ride("turtle", false)
+			"ability_wallclimb":
+				unlock_ride("seahorse", true)
+			"ability_glide":
+				unlock_ride("orca", true)
+			"ability_dash":
+				unlock_ride_skin("candy", true)
 	_mark_dirty(0.0)
 
 
 func has_flag(flag: String) -> bool:
 	return flags.get(flag, false)
+
+
+# ---------------------------------------------------------------------------
+# XP, Levels, Badges, Rescues & Sea Rides
+# ---------------------------------------------------------------------------
+
+static func xp_for_level(lv: int) -> int:
+	return 40 + (maxi(lv, 1) - 1) * 20
+
+
+func xp_progress() -> Vector2i:
+	var spent := 0
+	for l in range(1, level):
+		spent += xp_for_level(l)
+	var need := xp_for_level(level)
+	return Vector2i(clampi(xp - spent, 0, need), need)
+
+
+func add_xp(amount: int) -> void:
+	if amount <= 0:
+		return
+	xp += amount
+	var prog := xp_progress()
+	while prog.x >= prog.y:
+		level += 1
+		_on_level_reached(level)
+		level_up.emit(level)
+		prog = xp_progress()
+	xp_changed.emit(xp, level, prog.x, prog.y)
+	_mark_dirty(1.0)
+
+
+func _on_level_reached(lv: int) -> void:
+	Sfx.play("badge", null, 1.15, -4.0)
+	match lv:
+		2:
+			flags["emote_tier_1"] = true
+			toast.emit("level", "Level 2 · Cozy Emotes!")
+		3:
+			flags["emote_dance"] = true
+			toast.emit("level", "Level 3 · Happy Dance!")
+		4:
+			unlock_ride("duck", false)
+			toast.emit("level", "Level 4 · Rubber Duck Ride!")
+		5:
+			flags["emote_trumpet"] = true
+			unlock_ride_skin("sapphire", false)
+			toast.emit("level", "Level 5 · Trumpet & Sapphire!")
+		8:
+			for id in ["antlers_cherry", "antlers_sky", "antlers_mint", "antlers_sunny"]:
+				owned[id] = true
+			unlock_ride_skin("emerald", false)
+			toast.emit("level", "Level 8 · Neon Antlers & Emerald!")
+		12:
+			unlock_ride_skin("ruby", false)
+			unlock_ride_skin("amethyst", false)
+			unlock_ride_skin("rainbow", false)
+			toast.emit("level", "Level 12 · Ruby, Amethyst & Rainbow!")
+		16:
+			unlock_ride_skin("galaxy", false)
+			unlock_ride_skin("golden", false)
+			unlock_ride_skin("starlight", false)
+			toast.emit("level", "Level 16 · Starlight Dolphin!")
+		20:
+			owned["crown_golden"] = true
+			owned["coat_sparkle"] = true
+			toast.emit("level", "Level 20 · Grand Royal Crown!")
+		_:
+			toast.emit("level", "Level %d!" % lv)
+
+
+func unlock_ride(kind: String, notify := true) -> bool:
+	var fresh_r := not unlocked_rides.has(kind)
+	unlocked_rides[kind] = true
+	if fresh_r:
+		ride_changed.emit()
+		if notify:
+			var titles := {"dolphin": "Dolphin", "turtle": "Sea Turtle", "orca": "Orca",
+				"seahorse": "Seahorse", "narwhal": "Narwhal", "duck": "Giant Rubber Duck"}
+			toast.emit("ride", "%s Unlocked!" % titles.get(kind, kind.capitalize()))
+		_mark_dirty(0.0)
+	return fresh_r
+
+
+func unlock_ride_skin(skin_id: String, notify := true) -> bool:
+	var fresh_s := not unlocked_ride_skins.has(skin_id)
+	unlocked_ride_skins[skin_id] = true
+	if fresh_s:
+		ride_changed.emit()
+		if notify:
+			toast.emit("ride", "%s Ride Skin!" % skin_id.capitalize())
+		_mark_dirty(0.0)
+	return fresh_s
+
+
+func select_ride(kind: String, skin_id := "") -> void:
+	if unlocked_rides.has(kind):
+		selected_ride = kind
+	if skin_id != "" and unlocked_ride_skins.has(skin_id):
+		selected_ride_skin = skin_id
+	ride_changed.emit()
+	_mark_dirty(0.5)
+
+
+func unlock_badge(badge_id: String, title: String, subtitle := "") -> bool:
+	var fresh_b := not badges.has(badge_id)
+	badges[badge_id] = true
+	if fresh_b:
+		badge_unlocked.emit(badge_id, title, subtitle)
+		var label := title if subtitle.is_empty() else "%s · %s" % [title, subtitle]
+		toast.emit("badge", label)
+		_mark_dirty(0.0)
+	return fresh_b
+
+
+func rescue_kitten(rescue_id: String, badge_id: String, badge_title: String, kitten_name: String) -> bool:
+	if rescued.has(rescue_id):
+		return false
+	rescued[rescue_id] = true
+	unlock_badge(badge_id, badge_title, kitten_name)
+	add_coins(15)
+	add_xp(75)
+	if rescued.size() >= 3:
+		unlock_ride("narwhal", true)
+	_mark_dirty(0.0)
+	return true
 
 
 func _mark_dirty(delay: float) -> void:
@@ -189,14 +345,22 @@ func save_game() -> void:
 	if fresh:
 		return
 	var data := {
-		"version": 1,
+		"version": 2,
 		"coins": coins,
 		"yarn": yarn,
+		"xp": xp,
+		"level": level,
 		"collected": collected,
 		"flags": flags,
 		"yarn_ids": yarn_ids,
 		"owned": owned,
 		"equipped": equipped,
+		"badges": badges,
+		"rescued": rescued,
+		"unlocked_rides": unlocked_rides,
+		"unlocked_ride_skins": unlocked_ride_skins,
+		"selected_ride": selected_ride,
+		"selected_ride_skin": selected_ride_skin,
 		"player_breed": player_breed,
 		"custom_breed": custom_breed,
 	}
@@ -221,11 +385,29 @@ func load_game() -> void:
 		if data is Dictionary:
 			coins = int(data.get("coins", 0))
 			yarn = int(data.get("yarn", 0))
+			xp = int(data.get("xp", 0))
+			level = maxi(1, int(data.get("level", 1)))
 			collected = data.get("collected", {})
 			flags = data.get("flags", {})
 			yarn_ids = data.get("yarn_ids", {})
 			owned = data.get("owned", {})
 			equipped = data.get("equipped", {})
+			var bg: Variant = data.get("badges", {})
+			badges = bg if bg is Dictionary else {}
+			var rs: Variant = data.get("rescued", {})
+			rescued = rs if rs is Dictionary else {}
+			var ur: Variant = data.get("unlocked_rides", {"dolphin": true})
+			unlocked_rides = ur if ur is Dictionary else {"dolphin": true}
+			unlocked_rides["dolphin"] = true
+			var us: Variant = data.get("unlocked_ride_skins", {"classic": true})
+			unlocked_ride_skins = us if us is Dictionary else {"classic": true}
+			unlocked_ride_skins["classic"] = true
+			selected_ride = str(data.get("selected_ride", "dolphin"))
+			if not unlocked_rides.has(selected_ride):
+				selected_ride = "dolphin"
+			selected_ride_skin = str(data.get("selected_ride_skin", "classic"))
+			if not unlocked_ride_skins.has(selected_ride_skin):
+				selected_ride_skin = "classic"
 			player_breed = data.get("player_breed", player_breed)
 			var cb: Variant = data.get("custom_breed", {})
 			custom_breed = cb if cb is Dictionary else {}
