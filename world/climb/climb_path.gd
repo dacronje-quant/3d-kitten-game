@@ -51,6 +51,10 @@ var _need_all_yarn := true
 @export var floor_looks: PackedInt32Array = PackedInt32Array()
 ## Re-roll the whole climb with a new random seed every time the island loads.
 @export var regenerate_on_load := false
+## Scales every landing pad (books, bottles, crystals, blocks...) for an easier
+## climb. Gaps stay the same edge to edge, so the jumps do not get longer.
+## Bridges, ladders, sweeper arms and checkpoints keep their size.
+@export_range(0.8, 1.6, 0.05) var pad_scale := 1.0
 ## How many platform types each floor mixes in besides plain pads. One of
 ## them is always an obstacle (spikes, a laser sweeper or a laser gate).
 @export var floor_mix := 3
@@ -419,6 +423,13 @@ func _pick_style(t: float, last: int, since_cp: int) -> int:
 
 
 func _style_radius(style: int, t: float) -> float:
+	var r := _base_radius(style, t)
+	if style in [P.BRIDGE, P.LADDER, P.SWEEPER, P.CHECKPOINT]:
+		return r
+	return r * pad_scale
+
+
+func _base_radius(style: int, t: float) -> float:
 	match style:
 		P.PAD:
 			return lerpf(1.3, 1.0, t) * _rng.randf_range(0.95, 1.1)
