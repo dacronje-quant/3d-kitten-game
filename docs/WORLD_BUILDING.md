@@ -185,6 +185,15 @@ so she stands about 1 m tall and the physics works in sensible units.
   stands (not in the air or on a ride). Out of doors the camera swings round
   to her face; jump, the X or the hanger again closes it. The cottage
   wardrobe still works too.
+- **Real item pictures.** Every wardrobe card (and the "NEW OUTFIT!" pop-up)
+  shows the actual 3D item, photographed by `OutfitIcons` in a small
+  off-screen studio: sixteen to a sheet, a few milliseconds of mesh building
+  per frame, kept for the session. Soft garments are shot in their worn shape,
+  and the special coats on a copy of her own kitten (re-shot if she changes
+  breed). Headless runs, which render nothing, fall back to the old 2D shapes.
+- **Backpacks lie flat** along her back like a pack on a cat, not upright like
+  a person's: pocket facing the sky, lid and handle at the head end, side
+  pockets down her flanks and straps round her chest.
 
 ![Climbing](images/climb_gameplay.png)
 
@@ -287,7 +296,8 @@ world/
   npc/         npc_kitten.gd (friends who wander, swing, dance and meow back)
   outfits/     outfit_catalog.gd (152 items), outfit_builder.gd + outfit_mesh.gd (3D garments),
                outfit_material.gdshader + outfit_translucent.gdshader, chest_trio.gd,
-               capsule_machine.gd, reward_pop.gd, wardrobe_ui.gd, wardrobe_spot.gd
+               capsule_machine.gd, reward_pop.gd, wardrobe_ui.gd, wardrobe_spot.gd,
+               outfit_icons.gd (the wardrobe's real item pictures)
   rides/       dolphin.gd, cannon.gd
   move_metrics.gd, kitten_moves.tres   the shared movement ruler
   game_state.gd                        autoload "Game": coins, yarn, flags, crash-safe save
@@ -347,6 +357,12 @@ godot --headless --path . --script res://tools/test_outfits.gd
 
 # Open and close the wardrobe out in the meadow
 godot --headless --path . --fixed-fps 60 -- --fresh --wardrobetest
+
+# Contact sheet of every wardrobe picture (windowed; --slot=3 for one tab, bigger)
+godot --path . res://tools/icon_sheet.tscn -- --fresh --shot=sheet.png
+
+# Screenshot the wardrobe owning every item, on a chosen tab (0 hats ... 4 coats)
+godot --path . -- --fresh --allitems --wardrobe --wardrobe-slot=3 --shot=w.png --frames=200
 
 # Start-of-game Cat Creator (breed, sliders, colors, starter accessory, save round-trip)
 godot --headless --path . --fixed-fps 60 -- --fresh --creatortest

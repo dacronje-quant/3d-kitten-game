@@ -34,6 +34,10 @@ const BLEND_TIME := 0.28
 const SIT_SPINE_SHARE := 0.9
 ## Extra upward bend of the chest when sitting (does not change shoulder height).
 const SIT_CHEST_LIFT := 0.35
+## How many built kitten shapes rebuild() keeps for reuse.
+const BUILD_CACHE := 12
+
+static var _built: Dictionary = {}
 
 @export var breed: KittenBreed:
 	set(value):
@@ -135,7 +139,16 @@ func get_breed() -> KittenBreed:
 ## Rebuilds the skeleton, mesh and materials from the current breed.
 func rebuild() -> void:
 	var br := get_breed()
-	var res := KittenBuilder.new(br).build()
+	# KittenBuilder only reads the shape settings, so kittens that differ just in
+	# colours or coat (her coat changes, the wardrobe's coat pictures, look-alike
+	# crowd kittens) share one built mesh instead of building it again.
+	var gh := br.geometry_hash()
+	var res: KittenBuilder.Result = _built.get(gh)
+	if res == null:
+		res = KittenBuilder.new(br).build()
+		if _built.size() >= BUILD_CACHE:
+			_built.clear()
+		_built[gh] = res
 	if model == null:
 		model = Node3D.new()
 		model.name = "Model"

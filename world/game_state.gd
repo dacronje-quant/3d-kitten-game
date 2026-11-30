@@ -64,6 +64,10 @@ func _ready() -> void:
 			_cli_breed = true
 	if not fresh:
 		load_game()
+	if fresh and "--allitems" in OS.get_cmdline_user_args():
+		# Screenshots and icon checks: own every outfit (never saved, --fresh only).
+		for it in OutfitCatalog.items():
+			owned[it.id] = true
 
 
 func _process(delta: float) -> void:

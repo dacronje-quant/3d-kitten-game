@@ -106,7 +106,9 @@ static func _attach_rigid(kitten: Kitten, item: Dictionary, fit: Dictionary) -> 
 
 ## Builds a standalone (un-skinned) outfit mesh in normalized item units.
 ## Used both for rigid BoneAttachment3D items and for RewardPop previews.
-static func make_mesh(item: Dictionary, params := {}) -> ArrayMesh:
+## With `keep` false a newly built mesh is not cached (one-off uses such as the
+## wardrobe pictures, which would otherwise keep every item in memory).
+static func make_mesh(item: Dictionary, params := {}, keep := true) -> ArrayMesh:
 	var norm := _normalize_params(int(item.get("slot", 0)), params)
 	var key := "%s|%s" % [item.get("id", ""), str(norm)]
 	if _cache.has(key):
@@ -129,10 +131,20 @@ static func make_mesh(item: Dictionary, params := {}) -> ArrayMesh:
 			om.set_style(M.GEM_PEARL, P.NONE, 6.0, b, 0.35)
 			om.star3d(Transform3D.IDENTITY, 0.55, 0.25, 0.22, 5, a)
 	var mesh := om.commit(null, false)
+	if not keep:
+		return mesh
 	if _cache.size() >= MAX_CACHE:
 		_cache.clear()
 	_cache[key] = mesh
 	return mesh
+
+
+## A soft garment (SKINNED_SHAPES) in the exact shape it takes on `kitten`,
+## in her rest pose and model space. Used for the wardrobe pictures.
+static func garment_mesh(item: Dictionary, kitten: Kitten) -> ArrayMesh:
+	if kitten == null or kitten.info.is_empty():
+		return make_mesh(item)
+	return _build_skinned_garment(item, kitten, _measure_kitten(kitten))
 
 
 # ---------------------------------------------------------------------------
@@ -320,6 +332,8 @@ static func _normalize_params(slot: int, p: Dictionary) -> Dictionary:
 				"body_rx": _q(float(p.get("body_rx", 1.02))),
 				"body_len": _q(float(p.get("body_len", 3.3))),
 				"fur_b": _q(float(p.get("fur_b", 0.14))),
+				# Wardrobe pictures leave off the straps that loop round her chest.
+				"icon": bool(p.get("icon", false)),
 			}
 	return {}
 
@@ -1388,11 +1402,12 @@ static func _build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Di
 	var X := Transform3D.IDENTITY
 	var brx: float = float(p.body_rx)
 	var gold := Color(1.0, 0.84, 0.32)
+	var straps := not bool(p.get("icon", false))
 
 	match shape:
 		"fairy_wings":
 			# Curved jeweled back brooch + delicate shoulder ribbons + iridescent veined gossamer wings!
-			_add_wing_harness(om, brx, a, b, gold)
+			_add_wing_harness(om, brx, a, b, gold, straps)
 			for sx: float in [-1.0, 1.0]:
 				# Upper sweeping gossamer wing blade.
 				var up_grid: Array = []
@@ -1432,7 +1447,7 @@ static func _build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Di
 
 		"butterfly_wings":
 			# Velvet thorax clasp + scalloped monarch/swallowtail wings with velvety border & eyespots!
-			_add_wing_harness(om, brx, a.darkened(0.45), b, gold)
+			_add_wing_harness(om, brx, a.darkened(0.45), b, gold, straps)
 			var dark_edge := a.darkened(0.65)
 			for sx: float in [-1.0, 1.0]:
 				# Upper forewing.
@@ -1478,7 +1493,7 @@ static func _build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Di
 
 		"angel_wings":
 			# Majestic 3-tier sculpted feathered angel wings with individual tapered curved feathers!
-			_add_wing_harness(om, brx, a, b, gold)
+			_add_wing_harness(om, brx, a, b, gold, straps)
 			om.set_style(M.FEATHER_HORN, P.NONE, 7.0, b.lightened(0.2), 0.06)
 			for sx: float in [-1.0, 1.0]:
 				# 3 overlapping tiers: primary (long), secondary (mid), covert (upper fluff).
@@ -1513,7 +1528,7 @@ static func _build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Di
 
 		"bat_wings":
 			# Stitched leather harness + articulated wing-arms & 4 fanning bone spars + scalloped membranes!
-			_add_wing_harness(om, brx, a, b, a.lightened(0.15))
+			_add_wing_harness(om, brx, a, b, a.lightened(0.15), straps)
 			for sx: float in [-1.0, 1.0]:
 				var sh := Vector3(sx * 0.16, 0.08, -0.08)
 				var elbow := Vector3(sx * 0.72, 0.42, -0.18)
@@ -1555,41 +1570,64 @@ static func _build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Di
 						om.wing_sheet(m_grid, a, b, true, 0.020, 0.82, a.darkened(0.18))
 
 		"backpack":
-			# Crafted explorer's cat backpack: beveled pack, domed top lid, zippered pocket,
-			# top carry loop, enamel badge, side pockets & curved leather shoulder straps!
+			# A cat wears her backpack lying FLAT along her back (not standing up like a
+			# person's): the pack's back panel rests on her spine, its zippered front pocket
+			# faces the sky, the lid and carry handle sit at the head end, side pockets hang
+			# down her flanks and the straps loop round her chest. The whole pack tips a
+			# little so its tail end follows the dip of her back behind the shoulders.
+			var tilt := Transform3D(Basis(Vector3.RIGHT, -0.07), Vector3(0.0, -0.04, 0.0))
+			var pk := func(pos: Vector3) -> Transform3D:
+				return tilt * Transform3D(Basis.IDENTITY, pos)
+			var strap := b.darkened(0.18)
+			# Main pack, a long low cushion lying along her spine.
 			om.set_style(M.CLOTH, P.STITCHING, 6.0, b)
-			om.rounded_box(X.translated(Vector3(0.0, 0.44, -0.36)), Vector3(1.12, 0.84, 0.68), 0.18, a, 2)
-			# Domed top flap lid.
+			om.rounded_box(pk.call(Vector3(0.0, 0.17, -0.80)), Vector3(1.08, 0.42, 1.50), 0.18, a, 2)
+			# Rounded lid capping the head end, with its flap folded over the top.
 			om.set_style(M.CLOTH, P.STITCHING, 6.0, b)
-			om.ellipsoid(X.translated(Vector3(0.0, 0.82, -0.36)), Vector3(0.56, 0.22, 0.35), a.darkened(0.06), 7, 14)
-			# Recessed front zippered pocket.
+			om.ellipsoid(pk.call(Vector3(0.0, 0.19, -0.06)), Vector3(0.54, 0.22, 0.13), a.darkened(0.06), 7, 14)
+			om.rounded_box(pk.call(Vector3(0.0, 0.39, -0.18)), Vector3(1.06, 0.08, 0.34), 0.035, a.darkened(0.06), 2)
+			# Front pocket, now on top facing the sky.
 			om.set_style(M.CLOTH, P.STITCHING, 7.0, a)
-			om.rounded_box(X.translated(Vector3(0.0, 0.30, -0.72)), Vector3(0.76, 0.42, 0.18), 0.07, b, 2)
-			# Metallic zipper track & dangling pull tab + front star badge!
+			om.rounded_box(pk.call(Vector3(0.0, 0.42, -0.92)), Vector3(0.80, 0.14, 0.78), 0.06, b, 2)
+			# Two lid straps with gold buckles running back onto the pocket.
+			om.set_style(M.LEATHER, P.STITCHING, 7.0, strap.lightened(0.3))
+			for sx: float in [-1.0, 1.0]:
+				om.rounded_box(pk.call(Vector3(sx * 0.24, 0.435, -0.42)), Vector3(0.10, 0.03, 0.36), 0.012, strap)
 			om.set_style(M.METAL, P.NONE, 6.0, gold, 0.10)
-			om.tube_path(PackedVector3Array([Vector3(-0.34, 0.48, -0.80), Vector3(0.34, 0.48, -0.80)]), PackedFloat32Array([0.022, 0.022]), 6, gold)
-			om.rounded_box(X.translated(Vector3(0.24, 0.40, -0.83)), Vector3(0.06, 0.14, 0.03), 0.01, gold)
-			om.star3d(X.translated(Vector3(0.0, 0.72, -0.72)), 0.14, 0.06, 0.04, 5, gold)
-			# Top carry handle loop.
+			for sx: float in [-1.0, 1.0]:
+				om.rounded_box(pk.call(Vector3(sx * 0.24, 0.46, -0.56)), Vector3(0.14, 0.035, 0.08), 0.01, gold)
+			# Zipper across the pocket (with its pull tab lying flat) and a star badge.
+			var z0: Vector3 = tilt * Vector3(-0.34, 0.495, -1.22)
+			var z1: Vector3 = tilt * Vector3(0.34, 0.495, -1.22)
+			om.tube_path(PackedVector3Array([z0, z1]), PackedFloat32Array([0.02, 0.02]), 6, gold)
+			om.rounded_box(pk.call(Vector3(0.18, 0.505, -1.27)), Vector3(0.06, 0.025, 0.12), 0.01, gold)
+			om.star3d(tilt * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.50, -0.90)), 0.14, 0.06, 0.04, 5, gold)
+			# Carry handle arching up off the lid.
 			om.set_style(M.LEATHER, P.NONE, 7.0, b)
-			om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.96, -0.36)), 0.20, 0.038, 16, 8, b.darkened(0.15), 0.0, PI)
-			# Side bottle pockets.
+			om.torus(tilt * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.42, -0.14)), 0.18, 0.035, 16, 8, strap, 0.0, PI)
+			# Puffy side bottle pockets hanging down her flanks.
 			om.set_style(M.CLOTH, P.NONE, 7.0, b)
 			for sx: float in [-1.0, 1.0]:
-				om.rounded_box(X.translated(Vector3(sx * 0.58, 0.28, -0.36)), Vector3(0.12, 0.34, 0.34), 0.04, b.darkened(0.06))
-			# Curved padded leather shoulder harness straps hugging snugly around the cat's chest!
-			_add_chest_straps(om, brx, b.darkened(0.18), gold)
+				om.rounded_box(tilt * Transform3D(Basis(Vector3.BACK, sx * 0.22), Vector3(sx * 0.58, 0.06, -0.90)), Vector3(0.16, 0.30, 0.56), 0.075, b.darkened(0.06))
+			# Padded straps looping forward round her chest to a front buckle.
+			if straps:
+				_add_chest_straps(om, brx, strap, gold)
 
 		"jetpack":
-			# Retro-futuristic twin rocket jetpack with metallic bands, fins, gauge, exhaust bells & plasma glow!
+			# Retro twin rocket jetpack, worn the cat way like the backpack: the two
+			# rockets lie FLAT along her back on either side of her spine, noses toward
+			# her head and exhaust bells (with their glowing flames) toward her tail.
+			var jtilt := Transform3D(Basis(Vector3.RIGHT, -0.07), Vector3(0.0, -0.04, 0.0))
+			# Harness plate along her spine, under the rockets.
 			om.set_style(M.METAL, P.NONE, 6.0, Color(0.75, 0.78, 0.84))
-			om.rounded_box(X.translated(Vector3(0.0, 0.32, -0.38)), Vector3(0.74, 0.54, 0.22), 0.06, Color(0.52, 0.56, 0.64))
-			# Pressure gauge dial on center bridge.
+			om.rounded_box(jtilt * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.10, -0.52)), Vector3(0.78, 0.20, 0.80), 0.06, Color(0.52, 0.56, 0.64))
+			# Pressure gauge dial facing the sky, in the valley between the rockets.
 			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, Color.WHITE)
-			om.ellipsoid(X.translated(Vector3(0.0, 0.40, -0.50)), Vector3(0.13, 0.13, 0.05), Color(0.95, 0.98, 1.0), 6, 12)
+			om.ellipsoid(jtilt * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.28, -0.50)), Vector3(0.11, 0.04, 0.11), Color(0.95, 0.98, 1.0), 6, 12)
 			for sx: float in [-1.0, 1.0]:
-				var tc := Vector3(sx * 0.38, 0.06, -0.44)
-				var t_xf := Transform3D(Basis(Vector3.RIGHT, -0.22), tc)
+				# Each rocket's own +Y (base to nose) points along her back toward her head.
+				var tc := Vector3(sx * 0.32, 0.22, -1.08)
+				var t_xf := jtilt * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), tc)
 				# Glossy rocket tank body + ogive nose cone.
 				om.set_style(M.GLOSS_ENAMEL, P.STRIPES, 4.0, b)
 				var tank_prof := [
@@ -1614,7 +1652,8 @@ static func _build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Di
 				# Glowing translucent plasma thruster flame cone!
 				om.set_style(T.HALO_AURA, P.NONE, 4.0, Color(1.0, 0.95, 0.55), 1.4, 0.0, true)
 				om.lathe(t_xf, [Vector2(0.02, -0.58), Vector2(0.14, -0.32), Vector2(0.16, -0.20)], 12, Color(1.0, 0.55, 0.18))
-			_add_chest_straps(om, brx, Color(0.28, 0.24, 0.24), gold)
+			if straps:
+				_add_chest_straps(om, brx, Color(0.28, 0.24, 0.24), gold)
 
 		"cape":
 			# Standalone RewardPop preview of royal velvet cape.
@@ -1673,13 +1712,15 @@ static func _build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Di
 			om.ellipsoid(X, Vector3(0.5, 0.5, 0.5), a)
 
 
-static func _add_wing_harness(om: OutfitMesh, brx: float, a: Color, b: Color, gold: Color) -> void:
+static func _add_wing_harness(om: OutfitMesh, brx: float, a: Color, b: Color, gold: Color, straps := true) -> void:
 	# Cute curved jeweled clasp resting on shoulder blades + delicate shoulder straps hugging chest sides.
 	om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
 	om.rounded_box(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.04, -0.08)), Vector3(0.46, 0.14, 0.36), 0.05, a)
 	om.set_style(M.METAL, P.NONE, 6.0, gold, 0.12)
 	om.gem(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.13, -0.08)), 0.11, 0.06, 6, b)
 	# Soft ribbon loops curving down around shoulder flanks.
+	if not straps:
+		return
 	om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
 	for sx: float in [-1.0, 1.0]:
 		var pts := PackedVector3Array()

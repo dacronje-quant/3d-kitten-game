@@ -141,6 +141,7 @@ func _on_toast(icon: String, text: String) -> void:
 
 
 func _on_item_unlocked(id: String) -> void:
+	OutfitIcons.request(id, true)
 	_push_toast({"icon": "gift", "item": OutfitCatalog.get_item(id), "len": 2.8})
 
 
@@ -400,7 +401,7 @@ func _draw_toast_card() -> void:
 	elif _toast_icon.begins_with("ability_"):
 		_draw_ability(ic, 0.72, _toast_icon, Color(1, 1, 1, a))
 	elif _toast_icon == "gift" and not _toast_item.is_empty():
-		_draw_item(ic, 1.15, _toast_item)
+		_draw_item(ic, 1.15, _toast_item, a)
 	else:
 		draw_fish(ic, 1.35)
 
@@ -480,9 +481,16 @@ func draw_yarn(c: Vector2, s: float) -> void:
 	draw_line(c + Vector2(15, 15) * s, c + Vector2(28, 25) * s, line, 2.5 * s, true)
 
 
-func _draw_item(c: Vector2, k: float, item: Dictionary) -> void:
+func _draw_item(c: Vector2, k: float, item: Dictionary, alpha := 1.0) -> void:
 	draw_set_transform_matrix(_card_xf * Transform2D(0.0, Vector2.ONE * k, 0.0, c))
-	_draw_slot(item)
+	# A picture of the real item (OutfitIcons), faded in the moment it's ready
+	# (the simple shape only where nothing renders at all).
+	var id := str(item.get("id", ""))
+	var pic := OutfitIcons.icon(id)
+	if pic:
+		draw_texture_rect(pic, Rect2(Vector2(-48, -48), Vector2(96, 96)), false, Color(1, 1, 1, alpha * OutfitIcons.fade(id)))
+	elif not OutfitIcons.enabled():
+		_draw_slot(item)
 	draw_set_transform_matrix(_card_xf)
 
 

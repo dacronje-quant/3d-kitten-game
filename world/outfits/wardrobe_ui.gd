@@ -22,6 +22,7 @@ var _drag_start := Vector2.ZERO
 var _dragging := false
 var _moved := 0.0
 var _grid_clip: _WardrobeGridClip
+var _icon_version := -1
 
 
 func _ready() -> void:
@@ -31,8 +32,14 @@ func _ready() -> void:
 	_grid_clip.owner_ui = self
 	_grid_clip.clip_contents = true
 	_grid_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The item pictures are drawn a little smaller than they are rendered.
+	_grid_clip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_grid_clip)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--wardrobe-slot="):
+			slot = clampi(int(a.substr(16)), 0, 4)
 	_fit()
+	_prefetch_icons()
 	get_viewport().size_changed.connect(_fit)
 	Game.outfit_changed.connect(_on_outfit_changed)
 
@@ -96,6 +103,12 @@ func _columns() -> int:
 	return maxi(1, int((_grid_rect().size.x - 12.0) / (CHIP + GAP)))
 
 
+## Queues pictures for everything in this tab, so they are ready as she scrolls.
+func _prefetch_icons() -> void:
+	for id in _slot_items():
+		OutfitIcons.request(id)
+
+
 func _slot_items() -> Array[String]:
 	var out: Array[String] = [""]
 	for it in OutfitCatalog.items():
@@ -126,6 +139,9 @@ func _process(delta: float) -> void:
 		_scroll_vel *= exp(-delta * 8.5)
 		if _scroll <= 0.0 or _scroll >= _max_scroll():
 			_scroll_vel = 0.0
+		dirty = true
+	if OutfitIcons.version != _icon_version or OutfitIcons.fading():
+		_icon_version = OutfitIcons.version
 		dirty = true
 	if dirty:
 		_sync_clip_rect()
@@ -199,6 +215,7 @@ func _tap(p: Vector2) -> void:
 			slot = i
 			_scroll = 0.0
 			_scroll_vel = 0.0
+			_prefetch_icons()
 			Sfx.play("click", null, 1.2)
 			queue_redraw()
 			if _grid_clip:
@@ -294,7 +311,16 @@ func _draw_grid_contents(canvas: CanvasItem) -> void:
 			UiTheme.draw_glass_rect(canvas, cr, bg, rc, 18, 5, 3)
 			# Subtle top highlight band.
 			canvas.draw_rect(Rect2(cr.position + Vector2(12, 5), Vector2(cr.size.x - 24, 14)), Color(1, 1, 1, 0.28))
-			draw_slot_icon(canvas, slot, cr.get_center(), 1.06, item.colors, str(item.shape))
+			# A picture of the real item, faded in over a soft placeholder while
+			# it is made (simple silhouettes only where nothing renders at all).
+			var pic := OutfitIcons.icon(id)
+			var f := OutfitIcons.fade(id) if pic else 0.0
+			if f < 1.0 and OutfitIcons.enabled():
+				canvas.draw_circle(cr.get_center(), CHIP * 0.24, Color(1, 1, 1, 0.45 * (1.0 - f)))
+			if pic:
+				canvas.draw_texture_rect(pic, cr.grow(-3.0), false, Color(1, 1, 1, f))
+			elif not OutfitIcons.enabled():
+				draw_slot_icon(canvas, slot, cr.get_center(), 1.06, item.colors, str(item.shape))
 		if worn:
 			UiTheme.draw_glass_rect(canvas, cr.grow(2), Color(0, 0, 0, 0), UiTheme.GOLD, 20, 0, 5)
 			canvas.draw_circle(cr.end - Vector2(14, 14), 13.0, UiTheme.MINT)
