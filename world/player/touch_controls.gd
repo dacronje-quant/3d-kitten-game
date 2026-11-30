@@ -1,36 +1,32 @@
 class_name TouchControls
 extends Control
-## Tab S9 landscape touch layout (icons only, no reading needed):
-##   left side   floating thumbstick that appears wherever the thumb lands
-##   right side  drag to orbit the camera, pinch to zoom, double-tap to swing
-##               the camera back behind her
-##   bottom right  big paw = Jump, small cat face = Meow, and above them the
-##                 action button, which only appears (with the activity's
-##                 icon) when there is something to do nearby
-##   top right     mute, and the hanger (the wardrobe, any time)
-## With a mouse (desktop testing) the same layout works by clicking, holding
-## the right button orbits the camera anywhere, and the scroll wheel zooms.
+## Tab S9 landscape touch layout (glossy Storybook Glass buttons, zero idle redraws):
+##   left side    floating thumbstick that appears wherever the thumb lands
+##   right side   drag to orbit camera, pinch to zoom, double-tap to recenter
+##   bottom right big coral paw = Jump, sky cat face = Meow, gold pulsing Action
+##   top right    quick-action dock: Emotes, Wardrobe, Map, Day/Night, Mute
 
-enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, WARDROBE, EMOTE }
+enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE }
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 92.0
 const MEOW_RADIUS := 54.0
 const ACTION_RADIUS := 72.0
-const MUTE_RADIUS := 36.0
-const WARDROBE_RADIUS := 40.0
-const EMOTE_RADIUS := 40.0
+const TOP_RADIUS := 36.0
+const TOP_GAP := 18.0
 const DOUBLE_TAP := 0.35
 const I := Interactable.Icon
 
 var move := Vector2.ZERO
 var jump_held := false
-## Interactable.Icon to show on the action button, or -1 to hide it.
-var action_icon := -1
-## Screen area owned by a menu (the wardrobe): touches there are ignored here.
+var action_icon := -1:
+	set(v):
+		if v != action_icon:
+			action_icon = v
+			queue_redraw()
 var block_rect := Rect2()
 
-var _touches: Dictionary = {}   # index -> {role, start, pos}
+var _touches: Dictionary = {}
 var _look := Vector2.ZERO
 var _zoom := 1.0
 var _pinch_last := 0.0
@@ -41,17 +37,24 @@ var _stick_center := Vector2.ZERO
 var _use_mouse := true
 var _wardrobe := false
 var _emote := false
+var _map := false
+var _day_night := false
 var _recenter := false
 var _rmb := false
 var _last_cam_tap := -10.0
+
+# Smooth press-squash springs (1.0 = resting, ~0.88 = pressed).
+var _jump_s := 1.0
+var _meow_s := 1.0
+var _action_s := 1.0
+var _redraws_this_frame := false
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Mouse always works (touch laptops, DeX); touches' emulated mouse events
-	# are skipped in _input instead.
 	_use_mouse = true
+	queue_redraw()
 
 
 func jump_center() -> Vector2:
@@ -60,6 +63,30 @@ func jump_center() -> Vector2:
 
 func meow_center() -> Vector2:
 	return jump_center() + Vector2(-JUMP_RADIUS - MEOW_RADIUS - 30.0, -JUMP_RADIUS * 0.35)
+
+
+func action_center() -> Vector2:
+	return jump_center() + Vector2(-26.0, -JUMP_RADIUS - ACTION_RADIUS - 34.0)
+
+
+func mute_center() -> Vector2:
+	return Vector2(size.x - 56.0, 56.0)
+
+
+func day_night_center() -> Vector2:
+	return mute_center() + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
+
+
+func map_center() -> Vector2:
+	return day_night_center() + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
+
+
+func wardrobe_center() -> Vector2:
+	return map_center() + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
+
+
+func emote_center() -> Vector2:
+	return wardrobe_center() + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
 
 
 func consume_look() -> Vector2:
@@ -74,22 +101,6 @@ func consume_zoom() -> float:
 	return z
 
 
-func action_center() -> Vector2:
-	return jump_center() + Vector2(-26.0, -JUMP_RADIUS - ACTION_RADIUS - 34.0)
-
-
-func mute_center() -> Vector2:
-	return Vector2(size.x - 64.0, 64.0)
-
-
-func wardrobe_center() -> Vector2:
-	return mute_center() + Vector2(-MUTE_RADIUS - WARDROBE_RADIUS - 30.0, 0.0)
-
-
-func emote_center() -> Vector2:
-	return wardrobe_center() + Vector2(-WARDROBE_RADIUS - EMOTE_RADIUS - 26.0, 0.0)
-
-
 func consume_wardrobe() -> bool:
 	var w := _wardrobe
 	_wardrobe = false
@@ -100,6 +111,18 @@ func consume_emote() -> bool:
 	var e := _emote
 	_emote = false
 	return e
+
+
+func consume_map() -> bool:
+	var m := _map
+	_map = false
+	return m
+
+
+func consume_day_night() -> bool:
+	var d := _day_night
+	_day_night = false
+	return d
 
 
 func consume_recenter() -> bool:
@@ -120,16 +143,29 @@ func consume_meow() -> bool:
 	return m
 
 
+func _needs_redraw() -> bool:
+	if action_icon >= 0 or _action_flash > 0.005:
+		return true
+	var j_tgt := 0.89 if jump_held else 1.0
+	var m_tgt := 0.88 if _count_role(Role.MEOW) > 0 else 1.0
+	var a_tgt := 0.88 if _count_role(Role.ACTION) > 0 else 1.0
+	return absf(_jump_s - j_tgt) > 0.004 or absf(_meow_s - m_tgt) > 0.004 or absf(_action_s - a_tgt) > 0.004
+
+
 func _role_at(p: Vector2) -> Role:
 	if block_rect.has_area() and block_rect.has_point(p):
 		return Role.NONE
 	if action_icon >= 0 and p.distance_to(action_center()) < ACTION_RADIUS * 1.2:
 		return Role.ACTION
-	if p.distance_to(mute_center()) < MUTE_RADIUS * 1.5:
+	if p.distance_to(mute_center()) < TOP_RADIUS * 1.35:
 		return Role.MUTE
-	if p.distance_to(wardrobe_center()) < WARDROBE_RADIUS * 1.3:
+	if p.distance_to(day_night_center()) < TOP_RADIUS * 1.3:
+		return Role.DAY_NIGHT
+	if p.distance_to(map_center()) < TOP_RADIUS * 1.3:
+		return Role.MAP
+	if p.distance_to(wardrobe_center()) < TOP_RADIUS * 1.3:
 		return Role.WARDROBE
-	if p.distance_to(emote_center()) < EMOTE_RADIUS * 1.3:
+	if p.distance_to(emote_center()) < TOP_RADIUS * 1.3:
 		return Role.EMOTE
 	if p.distance_to(jump_center()) < JUMP_RADIUS * 1.25:
 		return Role.JUMP
@@ -151,7 +187,6 @@ func _input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_touch(100, event.position, event.pressed)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			# Right-drag orbits the camera from anywhere (like most PC games).
 			_rmb = event.pressed
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			if not (block_rect.has_area() and block_rect.has_point(event.position)):
@@ -182,6 +217,10 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 				_action_flash = 1.0
 			Role.MUTE:
 				Sfx.toggle_mute()
+			Role.DAY_NIGHT:
+				_day_night = true
+			Role.MAP:
+				_map = true
 			Role.WARDROBE:
 				_wardrobe = true
 			Role.EMOTE:
@@ -191,7 +230,6 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 			var role: Role = _touches[index].role
 			var t: Dictionary = _touches[index]
 			if role == Role.CAMERA and (t.pos as Vector2).distance_to(t.start) < 24.0:
-				# A tap (not a drag) on the camera side: two quick ones recenter.
 				var now := Time.get_ticks_msec() * 0.001
 				if now - _last_cam_tap < DOUBLE_TAP:
 					_recenter = true
@@ -216,12 +254,12 @@ func _drag(index: int, pos: Vector2, rel: Vector2) -> void:
 		Role.STICK:
 			var d := pos - _stick_center
 			if d.length() > STICK_RADIUS:
-				# Let the stick follow the thumb so it never runs out of room.
 				_stick_center += d - d.normalized() * STICK_RADIUS
 				d = pos - _stick_center
 			move = d / STICK_RADIUS
 			if move.length() < 0.12:
 				move = Vector2.ZERO
+			queue_redraw()
 		Role.CAMERA:
 			var cams := _positions(Role.CAMERA)
 			if cams.size() >= 2:
@@ -231,7 +269,6 @@ func _drag(index: int, pos: Vector2, rel: Vector2) -> void:
 				_pinch_last = dist
 			else:
 				_look += rel
-	queue_redraw()
 
 
 func _count_role(role: Role) -> int:
@@ -251,66 +288,89 @@ func _positions(role: Role) -> Array[Vector2]:
 
 
 # ---------------------------------------------------------------------------
-# Drawing
+# Drawing (event-driven: 0 redraws per frame when idle!)
 # ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_redraws_this_frame = false
+	var j_tgt := 0.89 if jump_held else 1.0
+	var m_tgt := 0.88 if _count_role(Role.MEOW) > 0 else 1.0
+	var a_tgt := 0.88 if _count_role(Role.ACTION) > 0 else 1.0
+	var k := 1.0 - exp(-delta * 18.0)
+	var dirty := _needs_redraw()
 	_action_flash = maxf(0.0, _action_flash - delta * 4.0)
-	queue_redraw()
+	_jump_s = lerpf(_jump_s, j_tgt, k)
+	_meow_s = lerpf(_meow_s, m_tgt, k)
+	_action_s = lerpf(_action_s, a_tgt, k)
+	if dirty:
+		_redraws_this_frame = true
+		queue_redraw()
 
 
 func _draw() -> void:
-	var white := Color(1, 1, 1, 0.85)
-	var soft := Color(1, 1, 1, 0.22)
+	var white := Color(1, 1, 1, 0.90)
+	# Floating left thumbstick.
 	if _count_role(Role.STICK) > 0:
-		draw_circle(_stick_center, STICK_RADIUS, soft)
-		draw_arc(_stick_center, STICK_RADIUS, 0, TAU, 48, Color(1, 1, 1, 0.5), 3.0, true)
-		draw_circle(_stick_center + move * STICK_RADIUS, 46.0, white)
+		draw_circle(_stick_center, STICK_RADIUS, Color(0.16, 0.12, 0.28, 0.24))
+		draw_arc(_stick_center, STICK_RADIUS, 0, TAU, 48, Color(1, 1, 1, 0.58), 3.0, true)
+		var knob := _stick_center + move * STICK_RADIUS
+		UiTheme.draw_gloss_circle(self, knob, 44.0, Color(1, 1, 1, 0.82), white, false)
 	else:
-		# A faint hint of where the stick lives.
-		var hint := Vector2(200.0, size.y - 200.0)
-		draw_arc(hint, STICK_RADIUS * 0.7, 0, TAU, 40, Color(1, 1, 1, 0.18), 3.0, true)
-		draw_circle(hint, 30.0, Color(1, 1, 1, 0.18))
+		var hint := Vector2(188.0, size.y - 188.0)
+		draw_circle(hint, STICK_RADIUS * 0.68, Color(0.16, 0.12, 0.28, 0.14))
+		draw_arc(hint, STICK_RADIUS * 0.68, 0, TAU, 40, Color(1, 1, 1, 0.26), 2.5, true)
+		draw_circle(hint, 28.0, Color(1, 1, 1, 0.24))
 
+	# Bottom-right Jump (blush coral), Meow (sky blue), and Action (sunny gold).
 	var jc := jump_center()
-	var pressed := jump_held
-	draw_circle(jc, JUMP_RADIUS, Color(1.0, 0.62, 0.7, 0.75 if pressed else 0.55))
-	draw_arc(jc, JUMP_RADIUS, 0, TAU, 48, white, 4.0, true)
-	_draw_paw(jc + Vector2(0, 6), 1.0 if not pressed else 0.9)
+	var jr := JUMP_RADIUS * _jump_s
+	UiTheme.draw_gloss_circle(self, jc, jr, Color(0.98, 0.50, 0.60, 0.84 if jump_held else 0.72), white, jump_held)
+	_draw_paw(jc + Vector2(0, 5), _jump_s)
 
 	var mc := meow_center()
-	draw_circle(mc, MEOW_RADIUS, Color(0.6, 0.75, 1.0, 0.5))
-	draw_arc(mc, MEOW_RADIUS, 0, TAU, 40, white, 3.0, true)
-	_draw_cat_face(mc)
+	var mr := MEOW_RADIUS * _meow_s
+	UiTheme.draw_gloss_circle(self, mc, mr, Color(0.38, 0.70, 0.98, 0.72), white, _meow_s < 0.95)
+	_draw_cat_face(mc, _meow_s)
 
 	if action_icon >= 0:
 		var ac := action_center()
 		var t := Time.get_ticks_msec() * 0.001
-		var r := ACTION_RADIUS * (1.0 + 0.04 * sin(t * 5.0) - 0.08 * _action_flash)
-		draw_circle(ac, r + 8.0, Color(1, 1, 1, 0.18 + 0.1 * sin(t * 5.0)))
-		draw_circle(ac, r, Color(1.0, 0.78, 0.3, 0.8))
-		draw_arc(ac, r, 0, TAU, 48, white, 4.0, true)
-		draw_icon(action_icon, ac, r / 72.0)
+		var pulse := 1.0 + 0.04 * sin(t * 5.0) - 0.07 * _action_flash
+		var ar := ACTION_RADIUS * _action_s * pulse
+		UiTheme.draw_gloss_circle(self, ac, ar, Color(1.0, 0.76, 0.24, 0.88), white, _action_s < 0.95, 0.65 + 0.3 * sin(t * 5.0))
+		draw_icon(action_icon, ac, ar / 72.0)
+
+	# Top-right Quick-Action Dock (glass backing pill + 5 glossy icons).
+	var dock_l := emote_center().x - TOP_RADIUS - 14.0
+	var dock_r := mute_center().x + TOP_RADIUS + 14.0
+	var dock_rect := Rect2(Vector2(dock_l, 12.0), Vector2(dock_r - dock_l, TOP_RADIUS * 2.0 + 16.0))
+	UiTheme.draw_glass_rect(self, dock_rect, UiTheme.GLASS_DARK, Color(1, 1, 1, 0.45), 42, 10, 2)
 
 	var muted := Game.has_flag("muted")
 	var uc := mute_center()
-	draw_circle(uc, MUTE_RADIUS, Color(0.3, 0.3, 0.45, 0.35))
-	draw_arc(uc, MUTE_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.6), 2.5, true)
+	UiTheme.draw_gloss_circle(self, uc, TOP_RADIUS, Color(0.42, 0.44, 0.58, 0.82), Color(1, 1, 1, 0.78))
 	_draw_speaker(uc, muted)
 
+	var is_night := Game.has_flag("night")
+	var dc := day_night_center()
+	UiTheme.draw_gloss_circle(self, dc, TOP_RADIUS, Color(0.32, 0.34, 0.72, 0.88) if is_night else Color(1.0, 0.76, 0.28, 0.88), Color(1, 1, 1, 0.82))
+	_draw_day_night(dc, is_night)
+
+	var mapc := map_center()
+	UiTheme.draw_gloss_circle(self, mapc, TOP_RADIUS, Color(0.24, 0.74, 0.94, 0.86), Color(1, 1, 1, 0.82))
+	_draw_compass(mapc)
+
 	var wc := wardrobe_center()
-	draw_circle(wc, WARDROBE_RADIUS, Color(1.0, 0.62, 0.78, 0.5))
-	draw_arc(wc, WARDROBE_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.7), 2.5, true)
-	draw_icon(I.HANGER, wc + Vector2(0, 4), 0.62)
+	UiTheme.draw_gloss_circle(self, wc, TOP_RADIUS, Color(0.98, 0.56, 0.74, 0.86), Color(1, 1, 1, 0.82))
+	draw_icon(I.HANGER, wc + Vector2(0, 3), 0.56)
 
 	var ec := emote_center()
-	draw_circle(ec, EMOTE_RADIUS, Color(0.68, 0.56, 1.0, 0.52))
-	draw_arc(ec, EMOTE_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.7), 2.5, true)
-	_star(ec, 20.0, Color(1, 1, 1, 0.95))
+	UiTheme.draw_gloss_circle(self, ec, TOP_RADIUS, Color(0.64, 0.50, 0.98, 0.86), Color(1, 1, 1, 0.82))
+	_star(ec, 19.0, Color(1, 1, 1, 0.96))
 
 
 func _draw_paw(c: Vector2, s: float) -> void:
-	var w := Color(1, 1, 1, 0.95)
+	var w := Color(1, 1, 1, 0.96)
 	draw_circle(c + Vector2(0, 14) * s, 26.0 * s, w)
 	for i in 4:
 		var a := lerpf(-2.45, -0.69, float(i) / 3.0)
@@ -318,34 +378,54 @@ func _draw_paw(c: Vector2, s: float) -> void:
 		draw_circle(c + Vector2(cos(a), sin(a)) * r * s + Vector2(0, 10) * s, 12.0 * s, w)
 
 
-func _draw_cat_face(c: Vector2) -> void:
-	var w := Color(1, 1, 1, 0.95)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-26, -8), c + Vector2(-20, -32), c + Vector2(-6, -18)]), w)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(26, -8), c + Vector2(20, -32), c + Vector2(6, -18)]), w)
-	draw_circle(c + Vector2(0, 2), 25.0, w)
-	var ink := Color(0.35, 0.4, 0.6)
-	draw_circle(c + Vector2(-9, -2), 3.5, ink)
-	draw_circle(c + Vector2(9, -2), 3.5, ink)
-	draw_arc(c + Vector2(-5, 8), 5.0, 0.2, PI - 0.2, 8, ink, 2.0)
-	draw_arc(c + Vector2(5, 8), 5.0, 0.2, PI - 0.2, 8, ink, 2.0)
+func _draw_cat_face(c: Vector2, s := 1.0) -> void:
+	var w := Color(1, 1, 1, 0.96)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-24, -7) * s, c + Vector2(-19, -30) * s, c + Vector2(-6, -16) * s]), w)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(24, -7) * s, c + Vector2(19, -30) * s, c + Vector2(6, -16) * s]), w)
+	draw_circle(c + Vector2(0, 2) * s, 23.0 * s, w)
+	var ink := Color(0.26, 0.34, 0.58)
+	draw_circle(c + Vector2(-8, -2) * s, 3.2 * s, ink)
+	draw_circle(c + Vector2(8, -2) * s, 3.2 * s, ink)
+	draw_arc(c + Vector2(-4.5, 7) * s, 4.5 * s, 0.2, PI - 0.2, 8, ink, 2.0 * s, true)
+	draw_arc(c + Vector2(4.5, 7) * s, 4.5 * s, 0.2, PI - 0.2, 8, ink, 2.0 * s, true)
 
 
 func _draw_speaker(c: Vector2, muted: bool) -> void:
-	var w := Color(1, 1, 1, 0.9)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -7), c + Vector2(-7, -7), c + Vector2(3, -16),
-		c + Vector2(3, 16), c + Vector2(-7, 7), c + Vector2(-16, 7)]), w)
+	var w := Color(1, 1, 1, 0.94)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -6), c + Vector2(-6, -6), c + Vector2(3, -14),
+		c + Vector2(3, 14), c + Vector2(-6, 6), c + Vector2(-15, 6)]), w)
 	if muted:
-		draw_line(c + Vector2(8, -8), c + Vector2(20, 8), Color(1, 0.5, 0.5), 4.0, true)
-		draw_line(c + Vector2(8, 8), c + Vector2(20, -8), Color(1, 0.5, 0.5), 4.0, true)
+		draw_line(c + Vector2(7, -7), c + Vector2(18, 7), Color(1, 0.52, 0.56), 3.6, true)
+		draw_line(c + Vector2(7, 7), c + Vector2(18, -7), Color(1, 0.52, 0.56), 3.6, true)
 	else:
-		draw_arc(c + Vector2(4, 0), 9.0, -0.9, 0.9, 8, w, 3.0, true)
-		draw_arc(c + Vector2(4, 0), 16.0, -0.9, 0.9, 10, w, 3.0, true)
+		draw_arc(c + Vector2(4, 0), 8.0, -0.9, 0.9, 8, w, 2.8, true)
+		draw_arc(c + Vector2(4, 0), 14.5, -0.9, 0.9, 10, w, 2.8, true)
 
 
-## Big friendly white icons for the action button (scale 1 = 72 px radius).
+func _draw_day_night(c: Vector2, night: bool) -> void:
+	var w := Color(1, 1, 1, 0.96)
+	if night:
+		draw_circle(c + Vector2(-2, 1), 13.0, w)
+		draw_circle(c + Vector2(5, -4), 11.0, Color(0.32, 0.34, 0.72))
+		_star(c + Vector2(11, -11), 5.0, Color(1.0, 0.95, 0.65))
+	else:
+		draw_circle(c, 10.5, w)
+		for k in 8:
+			var a := TAU * k / 8.0
+			draw_line(c + Vector2(cos(a), sin(a)) * 14.5, c + Vector2(cos(a), sin(a)) * 20.0, w, 3.0, true)
+
+
+func _draw_compass(c: Vector2) -> void:
+	var w := Color(1, 1, 1, 0.95)
+	draw_arc(c, 17.0, 0.0, TAU, 24, w, 2.6, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(8, -11), c + Vector2(4, 4), c + Vector2(-4, -4)]), Color(1.0, 0.48, 0.54))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 11), c + Vector2(-4, -4), c + Vector2(4, 4)]), w)
+	draw_circle(c, 3.0, Color(0.24, 0.74, 0.94))
+
+
 func draw_icon(icon: int, c: Vector2, s: float) -> void:
 	var w := Color(1, 1, 1, 0.97)
-	var gold := Color(1.0, 0.78, 0.3)
+	var gold := Color(1.0, 0.76, 0.24)
 	match icon:
 		I.SWING:
 			draw_line(_p(c, s, -34, -30), _p(c, s, 34, -30), w, 7.0 * s, true)
@@ -427,7 +507,6 @@ func draw_icon(icon: int, c: Vector2, s: float) -> void:
 			draw_colored_polygon(PackedVector2Array([_p(c, s, -32, -18), _p(c, s, -2, -12), _p(c, s, -2, 24), _p(c, s, -32, 18)]), w)
 			draw_colored_polygon(PackedVector2Array([_p(c, s, 32, -18), _p(c, s, 2, -12), _p(c, s, 2, 24), _p(c, s, 32, 18)]), w)
 		I.LANTERN:
-			# A glowing lantern with an "up" arrow: go back to the lantern.
 			draw_circle(_p(c, s, -8, 8), 22.0 * s, Color(1.0, 0.9, 0.55, 0.55))
 			draw_rect(Rect2(_p(c, s, -22, -8), Vector2(28, 32) * s), w)
 			draw_rect(Rect2(_p(c, s, -16, -2), Vector2(16, 20) * s), gold)
@@ -436,7 +515,6 @@ func draw_icon(icon: int, c: Vector2, s: float) -> void:
 			draw_colored_polygon(PackedVector2Array([_p(c, s, 26, -32), _p(c, s, 42, -10), _p(c, s, 10, -10)]), w)
 			draw_line(_p(c, s, 26, -12), _p(c, s, 26, 24), w, 8.0 * s, true)
 		I.DASH:
-			# A paw with speed lines.
 			for k in 3:
 				draw_line(_p(c, s, -40, -14 + k * 14), _p(c, s, -14, -14 + k * 14), w, 5.0 * s, true)
 			_draw_paw(c + Vector2(14, 4) * s, 0.6 * s)

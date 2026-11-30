@@ -1,6 +1,7 @@
 shader_type sky;
-// Whisker Isles sky: a soft gradient, the sun (or moon) disc from the first
-// DirectionalLight3D, and twinkly stars that fade in at night.
+// Whisker Isles sky: soft gradient, sun/moon disc with golden horizon warmth,
+// gentle high-altitude cirrus clouds, twinkly stars, and a soft northern aurora
+// at night. Dynamic elements skip AT_CUBEMAP_PASS so radiance never re-bakes.
 
 uniform vec3 top_color : source_color = vec3(0.36, 0.6, 0.95);
 uniform vec3 horizon_color : source_color = vec3(0.86, 0.9, 0.98);
@@ -16,6 +17,21 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash(i);
+	float b = hash(i + vec2(1.0, 0.0));
+	float c = hash(i + vec2(0.0, 1.0));
+	float d = hash(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm2(vec2 p) {
+	return vnoise(p) * 0.65 + vnoise(p * 2.13 + vec2(5.2, 1.3)) * 0.35;
+}
+
 void sky() {
 	vec3 d = EYEDIR;
 	float v_angle = acos(clamp(d.y, -1.0, 1.0));
@@ -27,29 +43,53 @@ void sky() {
 		float c = (v_angle - PI * 0.5) / (PI * 0.5);
 		col = mix(horizon_color, ground_color, clamp(1.0 - pow(max(1.0 - c, 0.0), 50.0), 0.0, 1.0));
 	}
+
 	if (LIGHT0_ENABLED) {
-		float ang = acos(clamp(dot(d, LIGHT0_DIRECTION), -1.0, 1.0));
+		float sun_dot = clamp(dot(d, LIGHT0_DIRECTION), -1.0, 1.0);
+		float ang = acos(sun_dot);
 		float disc = 1.0 - smoothstep(disc_size * 0.85, disc_size, ang);
-		// A crescent shadow makes the night disc read as a moon.
 		vec3 off = normalize(LIGHT0_DIRECTION + vec3(0.03, 0.02, 0.0));
 		float bite = 1.0 - smoothstep(disc_size * 0.75, disc_size * 0.9, acos(clamp(dot(d, off), -1.0, 1.0)));
 		disc *= 1.0 - bite * moon * 0.85;
-		col += disc_color * disc * mix(1.6, 1.0, moon);
-		col += disc_color * exp(-ang * 5.0) * glow;
+		col += disc_color * disc * mix(1.6, 1.05, moon);
+		col += disc_color * exp(-ang * 4.6) * glow;
+		// Warm atmospheric horizon band around the sun (extra cozy at sunset).
+		float horiz_warm = exp(-abs(d.y) * 7.5) * pow(max(sun_dot * 0.5 + 0.5, 0.0), 3.0);
+		col += disc_color * horiz_warm * glow * (1.0 - moon * 0.75) * 0.45;
 	}
-	// Stars: skipped when baking the radiance map (nothing reflects them),
-	// a whole number of cells round the sky (no seam), faded near the top.
+
+	// Wispy high-altitude cirrus clouds (skipped in cubemap pass).
+	if (d.y > 0.03 && !AT_CUBEMAP_PASS) {
+		vec2 sky_uv = d.xz / (d.y + 0.24) * 1.45;
+		float n = fbm2(sky_uv + vec2(TIME * 0.008, -TIME * 0.004));
+		float wisps = smoothstep(0.54, 0.84, n) * smoothstep(0.03, 0.22, d.y) * smoothstep(0.92, 0.35, d.y);
+		vec3 cloud_col = mix(vec3(1.0, 0.99, 0.97), horizon_color * 1.12, 0.45);
+		col = mix(col, cloud_col, wisps * mix(0.28, 0.07, stars));
+	}
+
+	// Soft pastel northern aurora ribbon at night.
+	if (stars > 0.25 && d.y > 0.05 && d.y < 0.58 && !AT_CUBEMAP_PASS) {
+		float north = smoothstep(0.05, 0.75, -d.z);
+		float wave_y = 0.22 + 0.08 * sin(d.x * 5.2 + TIME * 0.18) + 0.04 * cos(d.x * 9.5 - TIME * 0.25);
+		float band = exp(-abs(d.y - wave_y) * 18.0);
+		float curtain = 0.55 + 0.45 * sin(d.x * 16.0 + TIME * 0.42 + sin(d.y * 12.0));
+		vec3 aur_col = mix(vec3(0.26, 0.95, 0.78), vec3(0.62, 0.48, 1.0), smoothstep(0.14, 0.38, d.y));
+		col += aur_col * band * curtain * north * smoothstep(0.25, 0.95, stars) * 0.24;
+	}
+
+	// Stars: skipped when baking the radiance map, seamless round the sky.
 	if (stars > 0.0 && d.y > 0.0 && d.y < 0.97 && !AT_CUBEMAP_PASS) {
 		vec2 uv = vec2(atan(d.x, d.z) / PI * 240.0, d.y * 114.0);
 		vec2 cell = floor(uv);
 		vec2 f = fract(uv) - 0.5;
 		float r = hash(cell);
-		if (r > 0.9) {
+		if (r > 0.89) {
 			vec2 o = vec2(hash(cell + 1.7), hash(cell + 3.1)) - 0.5;
-			float s = smoothstep(0.16, 0.0, length(f - o * 0.6));
-			// (No TIME here: a static sky keeps the radiance map from re-rendering every frame.)
+			float sz = mix(0.14, 0.21, smoothstep(0.95, 0.995, r));
+			float s = smoothstep(sz, 0.0, length(f - o * 0.58));
 			float bright = 0.55 + 0.45 * hash(cell + 5.3);
-			col += vec3(1.0, 0.96, 0.85) * s * stars * bright * smoothstep(0.0, 0.25, d.y) * smoothstep(0.97, 0.9, d.y);
+			vec3 tint = mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 0.94, 0.82), hash(cell + 9.1));
+			col += tint * s * stars * bright * smoothstep(0.0, 0.22, d.y) * smoothstep(0.97, 0.9, d.y);
 		}
 	}
 	COLOR = col;

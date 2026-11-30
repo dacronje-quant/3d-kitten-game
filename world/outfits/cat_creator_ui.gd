@@ -154,6 +154,8 @@ func _ready() -> void:
 	_detect_initial_starter()
 	_build_ui()
 	_sync_mode()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if player and player.kitten:
 		_apply_live_breed(true)
 
@@ -994,16 +996,14 @@ func _make_grabber_texture() -> ImageTexture:
 
 func _make_theme() -> Theme:
 	var t := Theme.new()
+	t.default_font = UiTheme.font_regular()
 	t.default_font_size = 18
+	t.set_font("font", "Button", UiTheme.font_bold())
+	t.set_font("font", "Label", UiTheme.font_bold())
+	t.set_font("font", "LineEdit", UiTheme.font_bold())
 
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = CREAM
-	panel.set_corner_radius_all(24)
-	panel.set_content_margin_all(18)
-	panel.set_border_width_all(3)
-	panel.border_color = Color(1, 1, 1, 0.75)
-	panel.shadow_color = Color(0.28, 0.18, 0.24, 0.2)
-	panel.shadow_size = 14
+	var panel := UiTheme.make_stylebox(UiTheme.CREAM, Color(1, 1, 1, 0.85), 28, 3, 18)
+	panel.set_content_margin_all(20)
 	t.set_stylebox("panel", "PanelContainer", panel)
 
 	var btn := StyleBoxFlat.new()

@@ -70,9 +70,17 @@ func _ready() -> void:
 	var clouds := SkyClouds.new()
 	clouds.name = "SkyClouds"
 	add_child(clouds)
+	var atmo := BiomeAtmosphere.new()
+	atmo.name = "BiomeAtmosphere"
+	atmo.island_id = "home_meadow"
+	atmo.active_radius = HOME_RADIUS
+	add_child(atmo)
 	streamer = IslandStreamer.new()
 	streamer.name = "IslandStreamer"
 	add_child(streamer)
+	var sea_life := SeaLife.new()
+	sea_life.name = "SeaLife"
+	add_child(sea_life)
 	player.water_rescue = Dolphin.summon
 	var hub_landing := $HubLanding as Node3D
 	hub_landing.add_to_group("hub_landing")
@@ -156,6 +164,8 @@ func _apply_args() -> void:
 		_creator_test()
 	if args.has("wave1test"):
 		_wave1_test()
+	if args.has("polish234test"):
+		_polish234_test()
 	if args.has("ride"):
 		_start_ride(str(args.ride))
 	if args.has("wardrobe"):
@@ -164,6 +174,9 @@ func _apply_args() -> void:
 	if args.has("emotewheel"):
 		await get_tree().create_timer(0.4).timeout
 		player.toggle_emote_wheel()
+	if args.has("worldmap"):
+		await get_tree().create_timer(0.4).timeout
+		player.toggle_world_map()
 	if args.has("ridepicker"):
 		await get_tree().create_timer(0.4).timeout
 		var rp := get_node_or_null("Wave1Props/RidePicker") as RidePicker
@@ -181,8 +194,8 @@ func _apply_args() -> void:
 
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
-		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "towertest",
-		"emotewheel", "ridepicker", "ride", "wardrobe", "skip-creator", "noui"]:
+		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
+		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui"]:
 		if args.has(k):
 			return true
 	return false
@@ -371,9 +384,9 @@ func _fixed_camera(preset: String) -> void:
 			_shot_cam.look_at(Vector3(18, 3.5, 3))
 		"inside":
 			var c := $Cottage as Node3D
-			_shot_cam.global_position = c.global_transform * Vector3(2.4, 2.9, 2.2)
-			_shot_cam.look_at(c.global_transform * Vector3(-1.2, 1.0, -1.2))
-			_shot_cam.fov = 75.0
+			_shot_cam.global_position = c.global_transform * Vector3(1.5, 2.35, 2.1)
+			_shot_cam.look_at(c.global_transform * Vector3(-1.3, 1.1, -1.0))
+			_shot_cam.fov = 72.0
 		"campfire":
 			_shot_cam.position = Vector3(-8.5, 6.5, 22)
 			_shot_cam.look_at(Vector3(-2, 3.4, 14))
@@ -1287,4 +1300,113 @@ func _wave1_test() -> void:
 		all_ok = all_ok and r[1]
 		print("WAVE1 %-16s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
 	print("WAVE1TEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Automated verification of Sections 2 (Sea Life), 3 (Visuals), and 4 (UI Overhaul).
+func _polish234_test() -> void:
+	var results: Array = []
+	await _wait(0.4)
+
+	# 1. SeaLife hub reefs, kelp, fish schools, open-ocean wildlife & Beach Bay reef.
+	var sl := get_node_or_null("SeaLife") as SeaLife
+	var bb := streamer.ensure_loaded("beach_bay")
+	var bb_reef := bb.get_node_or_null("IslandSeaLife") if bb else null
+	var ok_sea := sl != null and sl.has_node("CoralReef") and sl.has_node("KelpForest") \
+		and sl.has_node("FishSchools") and sl.has_node("Jellyfish") and sl.has_node("MantaRays") \
+		and sl.has_node("Seagulls") and bb_reef != null and bb_reef.has_node("CoralReef")
+	results.append(["sea_life", ok_sea, "hub=%s bb_reef=%s" % [sl != null, bb_reef != null]])
+
+	# 2. BiomeAtmosphere on Home Meadow & Snowy Peaks.
+	var sp := streamer.ensure_loaded("snowy_peaks")
+	var hm_atmo := get_node_or_null("BiomeAtmosphere") as BiomeAtmosphere
+	var sp_atmo := sp.get_node_or_null("BiomeAtmosphere") as BiomeAtmosphere if sp else null
+	var ok_atmo := hm_atmo != null and hm_atmo.has_node("Butterflies") and sp_atmo != null and sp_atmo.has_node("WeatherParticles")
+	results.append(["biome_atmo", ok_atmo, "hm=%s sp=%s" % [hm_atmo != null, sp_atmo != null]])
+
+	# 3. Ocean shader synced by DayNight + Stylized MeshKit material.
+	var oc := $Ocean as MeshInstance3D
+	var oc_mat := oc.material_override as ShaderMaterial
+	var ok_shaders := oc_mat != null and oc_mat.get_shader_parameter("sky_reflect_color") != null \
+		and MeshKit.material() is ShaderMaterial and MeshKit.foliage_material() is ShaderMaterial
+	results.append(["shaders", ok_shaders, "ocean=%s world=%s" % [oc_mat != null, MeshKit.material() is ShaderMaterial]])
+
+	# 4. Dolphin V-wake visible when swimming, hidden when airborne.
+	var end := dock.global_transform * Vector3(0, 0, -dock.length - 6.0)
+	player.place_at(Vector3(end.x, -1.2, end.z))
+	await get_tree().physics_frame
+	Dolphin.summon(player)
+	await _wait(0.15)
+	var ride := player.activity as Dolphin
+	var ok_wake := false
+	if ride and ride._wake:
+		ride._air = false
+		ride._y = Dolphin.SEA_Y
+		ride.speed = 10.0
+		ride.drive(player, 0.05)
+		var vis_water := ride._wake.visible
+		ride._air = true
+		ride._y = 2.5
+		ride._vy = 5.0
+		ride.drive(player, 0.05)
+		var hid_air := not ride._wake.visible
+		ok_wake = vis_water and hid_air
+		player.end_activity()
+	await _wait(0.2)
+	results.append(["dolphin_wake", ok_wake, "ok=%s" % ok_wake])
+
+	# 5. TouchControls zero idle redraws when resting.
+	player.place_at($HubLanding.global_position + Vector3.UP * 0.2)
+	controls.action_icon = -1
+	controls._action_flash = 0.0
+	await _wait(0.3)
+	var ok_idle := not controls._needs_redraw() and not controls._redraws_this_frame
+	results.append(["touch_idle_0", ok_idle, "needs=%s drew=%s" % [controls._needs_redraw(), controls._redraws_this_frame]])
+
+	# 6. WorldMapUI opens, fits all 9 islands inside ocean rect, and closes cleanly.
+	player.toggle_world_map()
+	await _wait(0.35)
+	var map_ui := player._map_ui
+	var ok_map := false
+	if map_ui:
+		var pos_map := map_ui.island_screen_positions()
+		var oc_r := map_ui._ocean_rect()
+		var all_inside := pos_map.size() == 9
+		for id in pos_map:
+			if not oc_r.has_point(pos_map[id]):
+				all_inside = false
+		ok_map = all_inside
+	player.close_world_map()
+	await _wait(0.1)
+	ok_map = ok_map and player._map_ui == null
+	results.append(["world_map_9", ok_map, "ok=%s" % ok_map])
+
+	# 7. RidePicker in-place selection update (does NOT destroy _panel).
+	var rp := get_node_or_null("Wave1Props/RidePicker") as RidePicker
+	var ok_rp := false
+	if rp:
+		Game.unlock_ride("turtle", false)
+		player.start_activity(rp, true)
+		await _wait(0.15)
+		var panel_before := rp._panel
+		Game.select_ride("turtle", "classic")
+		rp._refresh_styles()
+		ok_rp = panel_before != null and is_instance_valid(panel_before) and rp._panel == panel_before
+		player.end_activity()
+		await _wait(0.15)
+	results.append(["ride_inplace", ok_rp, "ok=%s" % ok_rp])
+
+	# 8. DayNight HUD toggle switches cleanly.
+	var was_night := day_night.is_night()
+	day_night.toggle()
+	await _wait(0.1)
+	var ok_dn := Game.has_flag("night") != was_night
+	day_night.set_night(was_night, 0.01)
+	results.append(["day_night_hud", ok_dn, "toggled=%s" % ok_dn])
+
+	var all_ok := true
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("POLISH234 %-14s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	print("POLISH234TEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)

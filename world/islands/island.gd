@@ -51,6 +51,14 @@ func _ready() -> void:
 		# Re-rolling climbs (Wizard's Tower) build a fresh chest after this.
 		(climb as ClimbPath).generated.connect(_bind_climb.bind(climb))
 	_spawn_rescue_kitten(terrain)
+	var atmo := BiomeAtmosphere.new()
+	atmo.name = "BiomeAtmosphere"
+	atmo.island_id = island_id
+	atmo.active_radius = radius * 1.25
+	atmo.position.y = ground_y
+	add_child(atmo)
+	if not floating and terrain:
+		SeaLife.build_island_reef(self, terrain)
 
 
 func _spawn_rescue_kitten(terrain: IslandTerrain) -> void:

@@ -72,6 +72,7 @@ var _safe_timer := 0.0
 var _land_squash := 0.0
 var _yaw := 0.0
 var _shadow: MeshInstance3D
+var _wade_ripple: MeshInstance3D
 var _sparkle: CPUParticles3D
 var _celebrate := 0.0
 var _nearby: Array[Interactable] = []
@@ -89,6 +90,8 @@ var _size_tween: Tween
 var active_emote := ""
 var _emote_layer: CanvasLayer
 var _emote_wheel: EmoteWheel
+var _map_layer: CanvasLayer
+var _map_ui: WorldMapUI
 var _emote_hearts: CPUParticles3D
 
 
@@ -129,6 +132,7 @@ func _ready() -> void:
 	kitten.rotation.y = _yaw
 
 	_build_shadow()
+	_build_wade_ripple()
 	_build_sparkle()
 	_build_prompt()
 	_emote_hearts = Seat.make_hearts()
@@ -154,6 +158,8 @@ static func setup_input_actions() -> void:
 		"interact": [KEY_F, KEY_ENTER, {"pad": JOY_BUTTON_X}],
 		"wardrobe": [KEY_TAB, KEY_B, {"pad": JOY_BUTTON_BACK}],
 		"emote": [KEY_G],
+		"map": [KEY_I],
+		"day_night": [KEY_T],
 		"help": [KEY_H, KEY_F1],
 		"walk": [KEY_SHIFT],
 	}
@@ -211,12 +217,24 @@ func _physics_process(delta: float) -> void:
 	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
 	if _wardrobe_input():
 		close_emote_wheel()
+		close_world_map()
 		if activity is WardrobeSpot:
 			end_activity()
 		else:
 			open_wardrobe()
 	if _emote_input() and activity == null:
+		close_world_map()
 		toggle_emote_wheel()
+	if _map_input() and activity == null:
+		close_emote_wheel()
+		toggle_world_map()
+	if _day_night_input():
+		var dn := get_tree().get_first_node_in_group("day_night") as DayNight
+		if dn:
+			dn.toggle()
+			Sfx.play("chime", global_position, 1.25, -4.0)
+			if controls:
+				controls.queue_redraw()
 	if _size_timer > 0.0:
 		_size_timer -= delta
 		if _size_timer <= 0.0 and absf(_scale - 1.0) > 0.02:
@@ -319,6 +337,7 @@ func _physics_process(delta: float) -> void:
 	_safety(delta)
 	_animate(delta, wish)
 	_update_shadow()
+	_update_wade_ripple()
 	_update_prompt()
 	_auto_start()
 
@@ -680,6 +699,43 @@ func _update_shadow() -> void:
 	sm.set_shader_parameter("arrow", 1.0 if activity == null else 0.0)
 
 
+func _build_wade_ripple() -> void:
+	_wade_ripple = MeshInstance3D.new()
+	_wade_ripple.name = "WadeRipple"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2.2, 2.2)
+	_wade_ripple.mesh = pm
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+void fragment() {
+	float d = length(UV * 2.0 - 1.0);
+	float ring1 = 1.0 - smoothstep(0.03, 0.08, abs(d - fract(TIME * 0.85)));
+	float ring2 = 1.0 - smoothstep(0.03, 0.08, abs(d - fract(TIME * 0.85 + 0.5)));
+	float mask = (1.0 - smoothstep(0.65, 1.0, d)) * smoothstep(0.12, 0.25, d);
+	ALBEDO = vec3(0.95, 0.99, 1.0);
+	ALPHA = clamp((ring1 + ring2) * mask * 0.65, 0.0, 0.7);
+}
+"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	_wade_ripple.material_override = sm
+	_wade_ripple.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wade_ripple.top_level = true
+	_wade_ripple.visible = false
+	add_child(_wade_ripple)
+
+
+func _update_wade_ripple() -> void:
+	if _wade_ripple == null:
+		return
+	var wading := activity == null and global_position.y < sea_level + 0.22 and global_position.y > sea_level - 0.65
+	_wade_ripple.visible = wading
+	if wading:
+		_wade_ripple.global_position = Vector3(global_position.x, sea_level + 0.04, global_position.z)
+
+
 func _build_sparkle() -> void:
 	_sparkle = CPUParticles3D.new()
 	_sparkle.emitting = false
@@ -813,7 +869,51 @@ func close_emote_wheel() -> void:
 		_emote_layer.queue_free()
 	_emote_layer = null
 	_emote_wheel = null
-	if controls and activity == null:
+	if controls and activity == null and _map_ui == null:
+		controls.block_rect = Rect2()
+
+
+func _map_input() -> bool:
+	if ai_active:
+		return false
+	var pressed := Input.is_action_just_pressed("map")
+	if controls and controls.consume_map():
+		pressed = true
+	return pressed
+
+
+func _day_night_input() -> bool:
+	if ai_active:
+		return false
+	var pressed := Input.is_action_just_pressed("day_night")
+	if controls and controls.consume_day_night():
+		pressed = true
+	return pressed
+
+
+func toggle_world_map() -> void:
+	if _map_layer and is_instance_valid(_map_layer):
+		close_world_map()
+		return
+	if activity != null:
+		return
+	_map_layer = CanvasLayer.new()
+	_map_layer.layer = 5
+	get_tree().current_scene.add_child(_map_layer)
+	_map_ui = WorldMapUI.new()
+	_map_layer.add_child(_map_ui)
+	_map_ui.closed.connect(close_world_map)
+	if controls:
+		controls.block_rect = Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	Sfx.play("click")
+
+
+func close_world_map() -> void:
+	if _map_layer and is_instance_valid(_map_layer):
+		_map_layer.queue_free()
+	_map_layer = null
+	_map_ui = null
+	if controls and activity == null and _emote_wheel == null:
 		controls.block_rect = Rect2()
 
 
@@ -896,6 +996,7 @@ func start_activity(a: Interactable, force := false) -> bool:
 	if activity or a == null or not a.can_use(self) or (_activity_cooldown > 0.0 and not force):
 		return false
 	close_emote_wheel()
+	close_world_map()
 	clear_emote()
 	activity = a
 	a.rider = self

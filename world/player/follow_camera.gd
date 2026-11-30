@@ -149,7 +149,7 @@ func _process(delta: float) -> void:
 func _apply() -> void:
 	rotation = Vector3(pitch, yaw, 0.0)
 	if _vista_timer <= 0.0:
-		var want := minf(distance, 3.4) if indoor > 0 else distance + ride_distance
+		var want := minf(distance, 2.85) if indoor > 0 else distance + ride_distance
 		if showcase:
 			want = showcase_distance
 		var dt := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()

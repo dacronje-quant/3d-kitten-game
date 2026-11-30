@@ -1,48 +1,85 @@
 class_name WardrobeUI
 extends Control
-## The wardrobe screen: five big tabs (hats, glasses, neck, back, coats) and a
-## grid of every item she has won in that slot. Tap a chip to wear it (she
-## changes instantly, the camera is looking at her), tap the empty chip to take
-## that slot off, tap the big X (or jump) to close. Icons only, no reading.
+## Crisp Storybook Glass Wardrobe screen:
+## - Frosted rounded cream panel with smooth slide-in entrance
+## - Glossy circular category tabs with active glow halo
+## - Pixel-perfect clipped grid with smooth inertia scrolling & scroll indicator
+## - Rounded rarity cards, golden equipped ring, item name footer & Edit Cat pill.
 
 signal closed
 signal edit_cat_requested
 
-const TAB_R := 40.0
+const TAB_R := 38.0
 const CHIP := 112.0
 const GAP := 14.0
-const FOOTER_H := 44.0
+const FOOTER_H := 56.0
 
 var slot := 0
 var _scroll := 0.0
+var _scroll_vel := 0.0
+var _open_t := 0.0
 var _drag_start := Vector2.ZERO
 var _dragging := false
 var _moved := 0.0
+var _grid_clip: _WardrobeGridClip
 
 
 func _ready() -> void:
-	# It lives on its own CanvasLayer, where full-rect anchors left it 0 x 0:
-	# size it to the screen directly (and again if the window changes).
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_grid_clip = _WardrobeGridClip.new()
+	_grid_clip.owner_ui = self
+	_grid_clip.clip_contents = true
+	_grid_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_grid_clip)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
-	Game.outfit_changed.connect(queue_redraw)
+	Game.outfit_changed.connect(_on_outfit_changed)
+
+
+func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_fit):
+		get_viewport().size_changed.disconnect(_fit)
+	if is_instance_valid(Game) and Game.outfit_changed.is_connected(_on_outfit_changed):
+		Game.outfit_changed.disconnect(_on_outfit_changed)
+
+
+func _on_outfit_changed() -> void:
+	queue_redraw()
+	if _grid_clip:
+		_grid_clip.queue_redraw()
 
 
 func _fit() -> void:
 	position = Vector2.ZERO
 	size = get_viewport().get_visible_rect().size
+	_sync_clip_rect()
 	queue_redraw()
+	if _grid_clip:
+		_grid_clip.queue_redraw()
 
 
 func panel_rect() -> Rect2:
-	return Rect2(Vector2(24, 80), Vector2(maxf(size.x * 0.42, 560.0), size.y - 110.0))
+	return Rect2(Vector2(24, 72), Vector2(maxf(size.x * 0.42, 560.0), size.y - 100.0))
+
+
+func _grid_rect() -> Rect2:
+	var r := panel_rect()
+	return Rect2(r.position + Vector2(22, 114), Vector2(r.size.x - 44, r.size.y - 114 - FOOTER_H - 10))
+
+
+func _sync_clip_rect() -> void:
+	if _grid_clip == null:
+		return
+	var gr := _grid_rect()
+	var slide := (1.0 - UiTheme.ease_out_back(_open_t)) * -42.0
+	_grid_clip.position = gr.position + Vector2(slide, 0.0)
+	_grid_clip.size = gr.size
 
 
 func _tab_center(i: int) -> Vector2:
 	var r := panel_rect()
-	return r.position + Vector2(56 + i * (TAB_R * 2.0 + 18.0), 56)
+	return r.position + Vector2(58 + i * (TAB_R * 2.0 + 16.0), 56)
 
 
 func _close_center() -> Vector2:
@@ -50,21 +87,13 @@ func _close_center() -> Vector2:
 	return Vector2(r.end.x - 46, r.position.y + 46)
 
 
-func _grid_origin() -> Vector2:
-	return panel_rect().position + Vector2(28, 118)
-
-
-func _grid_bottom() -> float:
-	return panel_rect().end.y - FOOTER_H - 12.0
-
-
 func _edit_cat_rect() -> Rect2:
 	var r := panel_rect()
-	return Rect2(Vector2(r.end.x - 196.0, r.end.y - 48.0), Vector2(174.0, 40.0))
+	return Rect2(Vector2(r.end.x - 192.0, r.end.y - 54.0), Vector2(168.0, 42.0))
 
 
 func _columns() -> int:
-	return maxi(1, int((panel_rect().size.x - 40.0) / (CHIP + GAP)))
+	return maxi(1, int((_grid_rect().size.x - 12.0) / (CHIP + GAP)))
 
 
 func _slot_items() -> Array[String]:
@@ -75,17 +104,39 @@ func _slot_items() -> Array[String]:
 	return out
 
 
-func _chip_rect(i: int) -> Rect2:
+func _chip_local_rect(i: int) -> Rect2:
 	var cols := _columns()
-	var o := _grid_origin() + Vector2((i % cols) * (CHIP + GAP), (i / cols) * (CHIP + GAP) - _scroll)
+	var o := Vector2(8.0 + (i % cols) * (CHIP + GAP), 8.0 + (i / cols) * (CHIP + GAP) - _scroll)
 	return Rect2(o, Vector2(CHIP, CHIP))
+
+
+func _max_scroll() -> float:
+	var rows := ceili(float(_slot_items().size()) / _columns())
+	var view_h := _grid_rect().size.y
+	return maxf(0.0, 16.0 + rows * (CHIP + GAP) - view_h)
+
+
+func _process(delta: float) -> void:
+	var dirty := false
+	if _open_t < 1.0:
+		_open_t = minf(1.0, _open_t + delta / 0.22)
+		dirty = true
+	if not _dragging and absf(_scroll_vel) > 1.0:
+		_scroll = clampf(_scroll + _scroll_vel * delta, 0.0, _max_scroll())
+		_scroll_vel *= exp(-delta * 8.5)
+		if _scroll <= 0.0 or _scroll >= _max_scroll():
+			_scroll_vel = 0.0
+		dirty = true
+	if dirty:
+		_sync_clip_rect()
+		queue_redraw()
+		if _grid_clip:
+			_grid_clip.queue_redraw()
 
 
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	# Touchscreens also send emulated mouse events for every touch: skip
-	# those or every tap counts twice and drags scroll at double speed.
 	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	var pos := Vector2.INF
@@ -101,16 +152,22 @@ func _input(event: InputEvent) -> void:
 		released = not event.pressed
 	elif event is InputEventMouseButton and event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		if panel_rect().has_point(event.position):
-			var step := (CHIP + GAP) * 0.5
+			var step := (CHIP + GAP) * 0.55
 			_scroll = clampf(_scroll + (-step if event.button_index == MOUSE_BUTTON_WHEEL_UP else step), 0.0, _max_scroll())
+			_scroll_vel = 0.0
 			queue_redraw()
+			if _grid_clip:
+				_grid_clip.queue_redraw()
 			get_viewport().set_input_as_handled()
 		return
 	elif (event is InputEventScreenDrag or event is InputEventMouseMotion) and _dragging:
 		var rel: Vector2 = event.relative
 		_scroll = clampf(_scroll - rel.y, 0.0, _max_scroll())
+		_scroll_vel = clampf(-rel.y * 28.0, -2400.0, 2400.0)
 		_moved += rel.length()
 		queue_redraw()
+		if _grid_clip:
+			_grid_clip.queue_redraw()
 		return
 	if released and not panel_rect().has_point(pos):
 		_dragging = false
@@ -119,6 +176,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if pressed:
 		_dragging = true
+		_scroll_vel = 0.0
 		_moved = 0.0
 		_drag_start = pos
 	elif released:
@@ -127,14 +185,8 @@ func _input(event: InputEvent) -> void:
 			_tap(pos)
 
 
-func _max_scroll() -> float:
-	var rows := ceili(float(_slot_items().size()) / _columns())
-	var view_h := _grid_bottom() - _grid_origin().y
-	return maxf(0.0, rows * (CHIP + GAP) - view_h)
-
-
 func _tap(p: Vector2) -> void:
-	if p.distance_to(_close_center()) < 40.0:
+	if p.distance_to(_close_center()) < 38.0:
 		Sfx.play("click")
 		closed.emit()
 		return
@@ -146,125 +198,161 @@ func _tap(p: Vector2) -> void:
 		if p.distance_to(_tab_center(i)) < TAB_R * 1.15:
 			slot = i
 			_scroll = 0.0
+			_scroll_vel = 0.0
 			Sfx.play("click", null, 1.2)
 			queue_redraw()
+			if _grid_clip:
+				_grid_clip.queue_redraw()
 			return
+	var gr := _grid_rect()
+	if not gr.has_point(p):
+		return
+	var local_p := p - gr.position
 	var list := _slot_items()
-	var bottom := _grid_bottom()
 	for i in list.size():
-		var r := _chip_rect(i)
-		if r.position.y < _grid_origin().y - 4.0 or r.end.y > bottom:
-			continue
-		if r.has_point(p):
+		if _chip_local_rect(i).has_point(local_p):
 			if list[i] == "":
 				Game.unequip(OutfitCatalog.SLOT_NAMES[slot])
 			else:
 				Game.equip(list[i])
 			Sfx.play("sparkle", null, 1.2, -6.0)
 			queue_redraw()
+			if _grid_clip:
+				_grid_clip.queue_redraw()
 			return
 
 
 func _draw() -> void:
+	var slide := (1.0 - UiTheme.ease_out_back(_open_t)) * -42.0
+	draw_set_transform(Vector2(slide, 0.0), 0.0, Vector2.ONE)
 	var r := panel_rect()
-	draw_rect(r.grow(6), Color(1, 1, 1, 0.25))
-	draw_rect(r, Color(0.98, 0.9, 0.95, 0.92))
+	UiTheme.draw_glass_rect(self, r, Color(0.99, 0.94, 0.97, 0.94), Color(1, 1, 1, 0.90), 28, 16, 3)
+
+	# Category tabs.
 	for i in 5:
 		var c := _tab_center(i)
-		draw_circle(c, TAB_R, Color(1.0, 0.75, 0.85) if i == slot else Color(1, 1, 1))
-		draw_arc(c, TAB_R, 0, TAU, 32, Color(0.75, 0.5, 0.65), 3.0, true)
-		draw_slot_icon(i, c, 0.85, [Color(0.7, 0.45, 0.62), Color(1, 1, 1)], "coat" if i == 4 else "")
+		var active := i == slot
+		var fill := Color(1.0, 0.68, 0.80) if active else Color(1.0, 1.0, 1.0, 0.95)
+		var rim := Color.WHITE if active else Color(0.84, 0.72, 0.80)
+		UiTheme.draw_gloss_circle(self, c, TAB_R, fill, rim, false, 0.6 if active else 0.0)
+		draw_slot_icon(self, i, c, 0.80, [Color(0.54, 0.28, 0.48) if not active else Color.WHITE, Color(1, 1, 1)], "coat" if i == 4 else "")
+
+	# Close X button.
 	var cc := _close_center()
-	draw_circle(cc, 34.0, Color(1.0, 0.55, 0.6))
-	draw_line(cc + Vector2(-14, -14), cc + Vector2(14, 14), Color(1, 1, 1), 6.0, true)
-	draw_line(cc + Vector2(14, -14), cc + Vector2(-14, 14), Color(1, 1, 1), 6.0, true)
+	UiTheme.draw_gloss_circle(self, cc, 30.0, UiTheme.CORAL, Color.WHITE)
+	draw_line(cc + Vector2(-12, -12), cc + Vector2(12, 12), Color.WHITE, 5.0, true)
+	draw_line(cc + Vector2(12, -12), cc + Vector2(-12, 12), Color.WHITE, 5.0, true)
+
+	# Subtle recessed grid backdrop.
+	var gr := _grid_rect()
+	UiTheme.draw_glass_rect(self, gr, Color(0.95, 0.88, 0.93, 0.52), Color(1, 1, 1, 0.55), 18, 0, 2)
+
+	# Thin scrollbar thumb if scrollable.
+	var max_s := _max_scroll()
+	if max_s > 4.0:
+		var thumb_h := clampf(gr.size.y * (gr.size.y / (gr.size.y + max_s)), 36.0, gr.size.y - 24.0)
+		var ty := gr.position.y + 8.0 + (_scroll / max_s) * (gr.size.y - thumb_h - 16.0)
+		UiTheme.draw_glass_rect(self, Rect2(Vector2(gr.end.x - 10.0, ty), Vector2(6.0, thumb_h)), Color(0.75, 0.55, 0.68, 0.55), Color(0, 0, 0, 0), 3, 0, 0)
+
+	# Footer: owned count + currently equipped item name + Edit Cat pill.
+	var fb := UiTheme.font_bold()
+	var fr := UiTheme.font_regular()
+	var worn_id := str(Game.equipped.get(OutfitCatalog.SLOT_NAMES[slot], ""))
+	var worn_name := ""
+	if worn_id != "":
+		var it := OutfitCatalog.get_item(worn_id)
+		worn_name = str(it.get("name", ""))
+	var count_txt := "%d / %d" % [Game.owned.size(), OutfitCatalog.count()]
+	draw_string(fb, Vector2(r.position.x + 26, r.end.y - 22), count_txt, HORIZONTAL_ALIGNMENT_LEFT, 140, 24, Color(0.52, 0.34, 0.48))
+	if worn_name != "":
+		draw_string(fr, Vector2(r.position.x + 150, r.end.y - 24), worn_name, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 355, 19, UiTheme.INK)
+
+	var er := _edit_cat_rect()
+	UiTheme.draw_glass_rect(self, er, UiTheme.CORAL, Color(1, 1, 1, 0.92), 21, 8, 2)
+	draw_string(fb, Vector2(er.position.x, er.position.y + 28), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 20, Color.WHITE)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_grid_contents(canvas: CanvasItem) -> void:
 	var list := _slot_items()
-	var top := _grid_origin().y - 4.0
-	var bottom := _grid_bottom()
+	var view_h := _grid_rect().size.y
 	for i in list.size():
-		var cr := _chip_rect(i)
-		# Only whole chips (half-hidden ones would draw over the tabs or footer).
-		if cr.position.y < top - 1.0 or cr.end.y > bottom:
+		var cr := _chip_local_rect(i)
+		if cr.end.y < -10.0 or cr.position.y > view_h + 10.0:
 			continue
 		var id := list[i]
 		var worn: bool = Game.equipped.get(OutfitCatalog.SLOT_NAMES[slot], "") == id
 		if id == "":
 			worn = not Game.equipped.has(OutfitCatalog.SLOT_NAMES[slot])
-			draw_rect(cr, Color(1, 1, 1, 0.9))
-			draw_arc(cr.get_center(), 30.0, 0, TAU, 24, Color(0.75, 0.6, 0.7), 5.0, true)
-			draw_line(cr.get_center() + Vector2(-21, 21), cr.get_center() + Vector2(21, -21), Color(0.75, 0.6, 0.7), 5.0, true)
+			UiTheme.draw_glass_rect(canvas, cr, Color(1, 1, 1, 0.92), Color(0.84, 0.74, 0.82), 18, 4, 2)
+			canvas.draw_arc(cr.get_center(), 26.0, 0, TAU, 24, Color(0.72, 0.56, 0.68), 4.5, true)
+			canvas.draw_line(cr.get_center() + Vector2(-18, 18), cr.get_center() + Vector2(18, -18), Color(0.72, 0.56, 0.68), 4.5, true)
 		else:
 			var item := OutfitCatalog.get_item(id)
 			var rc: Color = OutfitCatalog.RARITY_COLORS[item.rarity]
-			draw_rect(cr, rc.lerp(Color(1, 1, 1), 0.55))
-			draw_rect(cr, rc, false, 4.0)
-			draw_slot_icon(slot, cr.get_center(), 1.1, item.colors, str(item.shape))
+			var bg := rc.lerp(Color.WHITE, 0.62)
+			UiTheme.draw_glass_rect(canvas, cr, bg, rc, 18, 5, 3)
+			# Subtle top highlight band.
+			canvas.draw_rect(Rect2(cr.position + Vector2(12, 5), Vector2(cr.size.x - 24, 14)), Color(1, 1, 1, 0.28))
+			draw_slot_icon(canvas, slot, cr.get_center(), 1.06, item.colors, str(item.shape))
 		if worn:
-			draw_rect(cr.grow(3), Color(1.0, 0.8, 0.3), false, 6.0)
-			draw_circle(cr.end - Vector2(14, 14), 13.0, Color(0.4, 0.8, 0.45))
-			draw_polyline(PackedVector2Array([cr.end - Vector2(20, 14), cr.end - Vector2(14, 8), cr.end - Vector2(7, 20)]), Color(1, 1, 1), 3.5, true)
-	# How many she has found, as two big numbers, plus an "Edit Cat" pill.
-	var font := get_theme_default_font()
-	var txt := "%d / %d" % [Game.owned.size(), OutfitCatalog.count()]
-	draw_string(font, Vector2(r.position.x + 28, r.end.y - 16), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(0.6, 0.4, 0.55))
-	var er := _edit_cat_rect()
-	draw_rect(er, Color(0.96, 0.50, 0.48))
-	draw_rect(er, Color(1, 1, 1, 0.85), false, 3.0)
-	draw_string(font, Vector2(er.position.x, er.position.y + 28), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 22, Color.WHITE)
+			UiTheme.draw_glass_rect(canvas, cr.grow(2), Color(0, 0, 0, 0), UiTheme.GOLD, 20, 0, 5)
+			canvas.draw_circle(cr.end - Vector2(14, 14), 13.0, UiTheme.MINT)
+			canvas.draw_arc(cr.end - Vector2(14, 14), 13.0, 0, TAU, 18, Color.WHITE, 2.0, true)
+			canvas.draw_polyline(PackedVector2Array([cr.end - Vector2(20, 14), cr.end - Vector2(14, 8), cr.end - Vector2(7, 19)]), Color.WHITE, 3.2, true)
 
 
 ## Simple, readable silhouettes per slot (and per hat family), in the item's colours.
-func draw_slot_icon(s: int, c: Vector2, k: float, colors: Array, shape: String) -> void:
+static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, colors: Array, shape: String) -> void:
 	var a: Color = colors[0]
 	var b: Color = colors[1]
 	match s:
 		0:
 			if shape in ["party_hat", "wizard_hat", "witch_hat", "santa_hat"]:
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-26, 22) * k, c + Vector2(26, 22) * k, c + Vector2(0, -32) * k]), a)
-				draw_rect(Rect2(c + Vector2(-32, 18) * k, Vector2(64, 8) * k), b)
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-26, 22) * k, c + Vector2(26, 22) * k, c + Vector2(0, -32) * k]), a)
+				canvas.draw_rect(Rect2(c + Vector2(-32, 18) * k, Vector2(64, 8) * k), b)
 			elif shape in ["crown", "tiara"]:
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-28, 18) * k, c + Vector2(28, 18) * k, c + Vector2(28, -16) * k, c + Vector2(14, 0) * k, c + Vector2(0, -22) * k, c + Vector2(-14, 0) * k, c + Vector2(-28, -16) * k]), a)
-				draw_circle(c + Vector2(0, 8) * k, 6.0 * k, b)
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-28, 18) * k, c + Vector2(28, 18) * k, c + Vector2(28, -16) * k, c + Vector2(14, 0) * k, c + Vector2(0, -22) * k, c + Vector2(-14, 0) * k, c + Vector2(-28, -16) * k]), a)
+				canvas.draw_circle(c + Vector2(0, 8) * k, 6.0 * k, b)
 			elif shape in ["bunny_ears", "antlers", "headphones", "halo", "bow"]:
-				draw_circle(c + Vector2(-16, -4) * k, 15.0 * k, a)
-				draw_circle(c + Vector2(16, -4) * k, 15.0 * k, a)
-				draw_circle(c + Vector2(0, 2) * k, 7.0 * k, b)
+				canvas.draw_circle(c + Vector2(-16, -4) * k, 15.0 * k, a)
+				canvas.draw_circle(c + Vector2(16, -4) * k, 15.0 * k, a)
+				canvas.draw_circle(c + Vector2(0, 2) * k, 7.0 * k, b)
 			elif shape in ["top_hat", "chef_hat"]:
-				draw_rect(Rect2(c + Vector2(-18, -28) * k, Vector2(36, 44) * k), a)
-				draw_rect(Rect2(c + Vector2(-30, 14) * k, Vector2(60, 9) * k), a)
-				draw_rect(Rect2(c + Vector2(-18, 4) * k, Vector2(36, 8) * k), b)
+				canvas.draw_rect(Rect2(c + Vector2(-18, -28) * k, Vector2(36, 44) * k), a)
+				canvas.draw_rect(Rect2(c + Vector2(-30, 14) * k, Vector2(60, 9) * k), a)
+				canvas.draw_rect(Rect2(c + Vector2(-18, 4) * k, Vector2(36, 8) * k), b)
 			elif shape in ["flower_crown"]:
 				for i in 5:
-					draw_circle(c + Vector2(-28 + i * 14, 4 - absf(i - 2.0) * -3.0) * k, 9.0 * k, a if i % 2 == 0 else b)
+					canvas.draw_circle(c + Vector2(-28 + i * 14, 4 - absf(i - 2.0) * -3.0) * k, 9.0 * k, a if i % 2 == 0 else b)
 			else:
 				var pts := PackedVector2Array()
 				for i in 13:
 					var ang := PI + PI * i / 12.0
 					pts.append(c + Vector2(cos(ang) * 28.0, sin(ang) * 26.0 + 12.0) * k)
-				draw_colored_polygon(pts, a)
-				draw_rect(Rect2(c + Vector2(-32, 10) * k, Vector2(64, 8) * k), b)
+				canvas.draw_colored_polygon(pts, a)
+				canvas.draw_rect(Rect2(c + Vector2(-32, 10) * k, Vector2(64, 8) * k), b)
 		1:
 			if shape == "eye_patch":
-				draw_line(c + Vector2(-30, -14) * k, c + Vector2(30, 6) * k, a.lightened(0.2), 4.0 * k, true)
-				draw_circle(c + Vector2(12, 4) * k, 14.0 * k, a)
+				canvas.draw_line(c + Vector2(-30, -14) * k, c + Vector2(30, 6) * k, a.lightened(0.2), 4.0 * k, true)
+				canvas.draw_circle(c + Vector2(12, 4) * k, 14.0 * k, a)
 			else:
 				for sx: float in [-1.0, 1.0]:
-					draw_circle(c + Vector2(sx * 16, 0) * k, 13.0 * k, a)
-					draw_circle(c + Vector2(sx * 16, 0) * k, 8.0 * k, Color(0.75, 0.9, 1.0) if shape != "sunglasses" else Color(0.15, 0.15, 0.2))
-				draw_line(c + Vector2(-4, -2) * k, c + Vector2(4, -2) * k, a, 4.0 * k)
+					canvas.draw_circle(c + Vector2(sx * 16, 0) * k, 13.0 * k, a)
+					canvas.draw_circle(c + Vector2(sx * 16, 0) * k, 8.0 * k, Color(0.75, 0.9, 1.0) if shape != "sunglasses" else Color(0.15, 0.15, 0.2))
+				canvas.draw_line(c + Vector2(-4, -2) * k, c + Vector2(4, -2) * k, a, 4.0 * k)
 		2:
-			draw_arc(c + Vector2(0, -6) * k, 24.0 * k, 0.2, PI - 0.2, 14, a, 12.0 * k, true)
-			draw_rect(Rect2(c + Vector2(6, 8) * k, Vector2(12, 22) * k), b)
+			canvas.draw_arc(c + Vector2(0, -6) * k, 24.0 * k, 0.2, PI - 0.2, 14, a, 12.0 * k, true)
+			canvas.draw_rect(Rect2(c + Vector2(6, 8) * k, Vector2(12, 22) * k), b)
 		3:
 			for sx: float in [-1.0, 1.0]:
 				var pts := PackedVector2Array([c + Vector2(sx * 4, 4) * k, c + Vector2(sx * 34, -22) * k, c + Vector2(sx * 30, 14) * k])
-				draw_colored_polygon(pts, a)
-				draw_circle(c + Vector2(sx * 22, -2) * k, 6.0 * k, b)
+				canvas.draw_colored_polygon(pts, a)
+				canvas.draw_circle(c + Vector2(sx * 22, -2) * k, 6.0 * k, b)
 		4:
-			draw_coat_icon(self, c, k, colors, shape)
+			draw_coat_icon(canvas, c, k, colors, shape)
 
 
-## Distinct, icon-only artwork for each special coat (and the Coat tab icon).
 static func draw_coat_icon(canvas: CanvasItem, c: Vector2, k: float, colors: Array, shape: String) -> void:
 	var a: Color = colors[0]
 	var b: Color = colors[1]
@@ -315,3 +403,10 @@ static func _draw_star4(canvas: CanvasItem, c: Vector2, r: float, col: Color) ->
 		var ang := TAU * i / 8.0 - PI * 0.5
 		pts.append(c + Vector2(cos(ang), sin(ang)) * (r if i % 2 == 0 else r * 0.32))
 	canvas.draw_colored_polygon(pts, col)
+
+
+class _WardrobeGridClip extends Control:
+	var owner_ui: WardrobeUI
+	func _draw() -> void:
+		if owner_ui:
+			owner_ui._draw_grid_contents(self)

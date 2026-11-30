@@ -110,8 +110,11 @@ func build() -> void:
 		var q := cluster + Vector3(rng.randf_range(-1.4, 1.4), 0.0, rng.randf_range(-1.4, 1.4))
 		q.y = terrain.height_at(q.x, q.z)
 		var stem := rng.randf_range(0.18, 0.32)
-		small.cylinder(Transform3D(Basis.IDENTITY, q), 0.025, 0.02, stem, 3, Color(0.35, 0.6, 0.28), false)
-		small.sphere(Transform3D(Basis.IDENTITY, q + Vector3.UP * stem), 0.075, fcol, 2, 5, 0.0, 0.0, 0.6, Color(1.0, 0.9, 0.4))
+		var stem_base := Color(0.35, 0.6, 0.28, 0.0)
+		var stem_top := Color(0.38, 0.65, 0.3, 0.85)
+		small.cylinder(Transform3D(Basis.IDENTITY, q), 0.025, 0.02, stem, 3, stem_base, false, 1, stem_top)
+		var head_col := Color(fcol.r, fcol.g, fcol.b, 1.0)
+		small.sphere(Transform3D(Basis.IDENTITY, q + Vector3.UP * stem), 0.075, head_col, 2, 5, 0.0, 0.0, 0.6, Color(1.0, 0.9, 0.4, 0.9))
 
 	small.jitter = 0.1
 	for i in tufts:
@@ -119,14 +122,19 @@ func build() -> void:
 		if p == Vector3.INF:
 			continue
 		var g := prof.grass_color.lerp(prof.grass_color_2, rng.randf()).darkened(0.08)
+		var g_base := Color(g.r, g.g, g.b, 0.0)
+		var g_tip := g.lightened(0.25)
+		g_tip.a = 1.0
 		for k in 3:
 			var o := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
 			var tilt := Basis(Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized(), rng.randf_range(0.05, 0.3))
-			small.cylinder(Transform3D(tilt, p + o), 0.06, 0.0, rng.randf_range(0.25, 0.45), 3, g, false, 1, g.lightened(0.25))
+			small.cylinder(Transform3D(tilt, p + o), 0.06, 0.0, rng.randf_range(0.25, 0.45), 3, g_base, false, 1, g_tip)
 
 	var mi := mk.make_instance(self, "Decor")
 	mi.set_meta("_built", true)
 	var si := small.make_instance(self, "Grass", false)
+	if si.mesh and si.mesh.get_surface_count() > 0:
+		si.mesh.surface_set_material(0, MeshKit.foliage_material())
 	si.set_meta("_built", true)
 	si.visibility_range_end = 95.0
 	si.visibility_range_end_margin = 10.0

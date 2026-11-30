@@ -11,22 +11,35 @@ var indices := PackedInt32Array()
 ## Per-vertex colour noise (0 = flat colour). Gives surfaces a hand-painted wobble.
 var jitter := 0.06
 
-static var _material: StandardMaterial3D
+const WORLD_SHADER := preload("res://world/props/stylized_world.gdshader")
+const FOLIAGE_SHADER := preload("res://world/props/foliage_sway.gdshader")
+
+static var _material: Material
 static var _material_cull_off: StandardMaterial3D
+static var _foliage_mat: ShaderMaterial
 
 
-static func material(double_sided := false) -> StandardMaterial3D:
+static func material(double_sided := false) -> Material:
 	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
-		_material.roughness = 0.88
-		_material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
-		_material.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-		_material.metallic_specular = 0.25
-		_material_cull_off = _material.duplicate()
+		var sm := ShaderMaterial.new()
+		sm.shader = WORLD_SHADER
+		_material = sm
+		_material_cull_off = StandardMaterial3D.new()
+		_material_cull_off.vertex_color_use_as_albedo = true
+		_material_cull_off.vertex_color_is_srgb = true
+		_material_cull_off.roughness = 0.84
+		_material_cull_off.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+		_material_cull_off.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+		_material_cull_off.metallic_specular = 0.28
 		_material_cull_off.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return _material_cull_off if double_sided else _material
+
+
+static func foliage_material() -> ShaderMaterial:
+	if _foliage_mat == null:
+		_foliage_mat = ShaderMaterial.new()
+		_foliage_mat.shader = FOLIAGE_SHADER
+	return _foliage_mat
 
 
 static func hash3(p: Vector3) -> float:

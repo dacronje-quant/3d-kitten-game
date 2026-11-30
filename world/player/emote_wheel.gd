@@ -1,37 +1,45 @@
 class_name EmoteWheel
 extends Control
-## Radial icon-only emote wheel (no reading required). Opens from the top-right
-## smiley-star button or G key; tapping a petal plays the emote and closes.
+## Radial Storybook Glass Emote Wheel with staggered spring-bloom open
+## animation, glossy petals, and a crisp frosted center label pill.
 
 signal emote_chosen(id: String)
 signal closed
 
-const WHEEL_R := 215.0
-const PETAL_R := 52.0
+const WHEEL_R := 220.0
+const PETAL_R := 54.0
 const CLOSE_R := 46.0
 
-## [id, title, color]
 const EMOTES := [
-	["sit", "Sit", Color(0.55, 0.78, 1.0)],
-	["loaf", "Loaf", Color(1.0, 0.74, 0.52)],
-	["stretch", "Stretch", Color(0.52, 0.86, 0.65)],
-	["wave", "Wave", Color(1.0, 0.65, 0.78)],
-	["roll", "Roll Over", Color(0.76, 0.64, 1.0)],
-	["purr", "Purr", Color(1.0, 0.52, 0.66)],
-	["follow", "Follow Me!", Color(0.45, 0.85, 0.88)],
-	["dance", "Happy Dance", Color(1.0, 0.80, 0.32)],
-	["trumpet", "Trumpet", Color(0.98, 0.68, 0.28)],
-	["magic", "Magic Spell", Color(0.68, 0.48, 0.98)],
+	["sit", "Sit", Color(0.42, 0.72, 1.0)],
+	["loaf", "Loaf", Color(1.0, 0.68, 0.44)],
+	["stretch", "Stretch", Color(0.38, 0.84, 0.58)],
+	["wave", "Wave", Color(1.0, 0.56, 0.72)],
+	["roll", "Roll Over", Color(0.72, 0.56, 1.0)],
+	["purr", "Purr", Color(1.0, 0.44, 0.62)],
+	["follow", "Follow Me!", Color(0.30, 0.82, 0.88)],
+	["dance", "Happy Dance", Color(1.0, 0.78, 0.24)],
+	["trumpet", "Trumpet", Color(0.98, 0.62, 0.24)],
+	["magic", "Magic Spell", Color(0.64, 0.44, 0.98)],
 ]
 
 var _hover := -1
+var _open_t := 0.0
+var _hover_scales: PackedFloat32Array = PackedFloat32Array()
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_hover_scales.resize(EMOTES.size())
+	_hover_scales.fill(1.0)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
+
+
+func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_fit):
+		get_viewport().size_changed.disconnect(_fit)
 
 
 func _fit() -> void:
@@ -68,9 +76,24 @@ func _center() -> Vector2:
 	return size * 0.5
 
 
-func _petal_center(i: int) -> Vector2:
+func _petal_center(i: int, radius := WHEEL_R) -> Vector2:
 	var a := TAU * i / float(EMOTES.size()) - PI * 0.5
-	return _center() + Vector2(cos(a), sin(a)) * WHEEL_R
+	return _center() + Vector2(cos(a), sin(a)) * radius
+
+
+func _process(delta: float) -> void:
+	var dirty := false
+	if _open_t < 1.0:
+		_open_t = minf(1.0, _open_t + delta / 0.28)
+		dirty = true
+	var k := 1.0 - exp(-delta * 16.0)
+	for i in EMOTES.size():
+		var tgt := 1.14 if (i == _hover and is_unlocked(EMOTES[i][0])) else 1.0
+		if absf(_hover_scales[i] - tgt) > 0.004:
+			_hover_scales[i] = lerpf(_hover_scales[i], tgt, k)
+			dirty = true
+	if dirty:
+		queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -102,47 +125,64 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			Sfx.play("click", null, 0.7)
 		return
-	# Tapped outside the wheel: close.
 	closed.emit()
 
 
 func _hit_petal(p: Vector2) -> int:
 	for i in EMOTES.size():
-		if p.distance_to(_petal_center(i)) <= PETAL_R * 1.12:
+		if p.distance_to(_petal_center(i)) <= PETAL_R * 1.14:
 			return i
 	return -1
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.14, 0.1, 0.22, 0.32))
+	var fade := clampf(_open_t * 1.6, 0.0, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.08, 0.20, 0.42 * fade))
 	var c := _center()
-	draw_arc(c, WHEEL_R, 0, TAU, 64, Color(1, 1, 1, 0.28), 4.0, true)
 
-	# Center close X.
-	draw_circle(c, CLOSE_R, Color(1.0, 0.55, 0.6, 0.92))
-	draw_arc(c, CLOSE_R, 0, TAU, 36, Color.WHITE, 4.0, true)
-	draw_line(c + Vector2(-16, -16), c + Vector2(16, 16), Color.WHITE, 6.0, true)
-	draw_line(c + Vector2(16, -16), c + Vector2(-16, 16), Color.WHITE, 6.0, true)
+	# Soft frosted outer halo ring.
+	var ring_k := UiTheme.ease_out_back(clampf(_open_t * 1.25, 0.0, 1.0))
+	draw_circle(c, WHEEL_R * ring_k + 26.0, Color(0.18, 0.14, 0.30, 0.22 * fade))
+	draw_arc(c, WHEEL_R * ring_k, 0, TAU, 64, Color(1, 1, 1, 0.35 * fade), 4.0, true)
 
-	var font := get_theme_default_font()
+	# Center glossy close X.
+	var close_r := CLOSE_R * ring_k
+	UiTheme.draw_gloss_circle(self, c, close_r, UiTheme.CORAL, Color.WHITE)
+	var xlen := 15.0 * ring_k
+	draw_line(c + Vector2(-xlen, -xlen), c + Vector2(xlen, xlen), Color.WHITE, 5.5, true)
+	draw_line(c + Vector2(xlen, -xlen), c + Vector2(-xlen, xlen), Color.WHITE, 5.5, true)
+
+	var fb := UiTheme.font_bold()
 	for i in EMOTES.size():
 		var id: String = EMOTES[i][0]
 		var col: Color = EMOTES[i][2]
 		var ok := is_unlocked(id)
-		var pc := _petal_center(i)
-		var r := PETAL_R * (1.1 if i == _hover and ok else 1.0)
-		var bg := col if ok else Color(0.45, 0.42, 0.52, 0.72)
-		draw_circle(pc, r, Color(bg.r, bg.g, bg.b, 0.92))
-		draw_arc(pc, r, 0, TAU, 36, Color.WHITE if ok else Color(1, 1, 1, 0.45), 3.5, true)
-		_draw_emote_icon(id, pc, 0.85 if ok else 0.75, Color.WHITE if ok else Color(1, 1, 1, 0.5))
+		var delay := float(i) * 0.025
+		var local_t := clampf((_open_t - delay) / (1.0 - delay * 0.5), 0.0, 1.0)
+		var pop := UiTheme.ease_out_back(local_t)
+		if pop < 0.15:
+			continue
+		var pc := _petal_center(i, WHEEL_R * lerpf(0.35, 1.0, pop))
+		var sc := _hover_scales[i] * maxf(0.01, pop)
+		var r := PETAL_R * sc
+		var bg := Color(col.r, col.g, col.b, 0.94) if ok else Color(0.42, 0.40, 0.50, 0.78)
+		var rim := Color.WHITE if ok else Color(1, 1, 1, 0.48)
+		UiTheme.draw_gloss_circle(self, pc, r, bg, rim, false, 0.55 if (i == _hover and ok) else 0.0)
+		_draw_emote_icon(id, pc, (0.85 if ok else 0.72) * sc, Color.WHITE if ok else Color(1, 1, 1, 0.55))
 		if not ok:
-			draw_string(font, pc + Vector2(-34, 34), unlock_hint(id), HORIZONTAL_ALIGNMENT_CENTER, 68, 16, Color(1, 0.95, 0.7))
+			var pill := Rect2(pc + Vector2(-28, 20), Vector2(56, 22))
+			UiTheme.draw_glass_rect(self, pill, Color(0.16, 0.12, 0.24, 0.85), Color(1, 0.88, 0.48, 0.75), 10, 0, 1)
+			draw_string(fb, pill.position + Vector2(0, 16), unlock_hint(id), HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 14, Color(1, 0.94, 0.68))
 
+	# Center frosted label pill showing hovered emote (or "Emotes" hint).
+	var lbl := "Tap an Emote!"
 	if _hover >= 0:
-		var lbl: String = EMOTES[_hover][1]
+		lbl = EMOTES[_hover][1]
 		if not is_unlocked(EMOTES[_hover][0]):
-			lbl += " (" + unlock_hint(EMOTES[_hover][0]) + ")"
-		draw_string(font, c + Vector2(-140, CLOSE_R + 36), lbl, HORIZONTAL_ALIGNMENT_CENTER, 280, 26, Color.WHITE)
+			lbl += " · " + unlock_hint(EMOTES[_hover][0])
+	var pill_r := Rect2(c + Vector2(-128, CLOSE_R + 20), Vector2(256, 40))
+	UiTheme.draw_glass_rect(self, pill_r, Color(0.14, 0.10, 0.24, 0.78 * fade), Color(1, 1, 1, 0.65 * fade), 20, 8, 2)
+	draw_string(fb, pill_r.position + Vector2(0, 27), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x, 20, Color(1, 1, 1, fade))
 
 
 func _draw_emote_icon(id: String, c: Vector2, s: float, col: Color) -> void:

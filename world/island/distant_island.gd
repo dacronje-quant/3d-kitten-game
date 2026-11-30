@@ -123,6 +123,10 @@ func build() -> void:
 		beacon.light_color = Color(1.0, 0.85, 0.5)
 		beacon.light_energy = 3.0
 		beacon.omni_range = 18.0
+		beacon.distance_fade_enabled = true
+		beacon.distance_fade_begin = 110.0
+		beacon.distance_fade_length = 30.0
+		beacon.add_to_group("night_lights")
 		beacon.set_meta("_built", true)
 		add_child(beacon)
 

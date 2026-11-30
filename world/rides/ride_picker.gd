@@ -1,9 +1,9 @@
 @tool
 class_name RidePicker
 extends Interactable
-## Beach signboard beside the Home Meadow dock. Tapping opens a big-icon panel
-## to pick any unlocked Sea Friend (Dolphin, Sea Turtle, Orca, Seahorse,
-## Narwhal, Giant Rubber Duck) and Gemstone / Special Ride Skin.
+## Beach signboard beside the Home Meadow dock. Tapping opens a Storybook Glass
+## panel with illustrated Sea Friend icons, glowing Gemstone Skin swatches, and
+## instant in-place selection updates (no UI rebuild flicker).
 
 const RIDES := [
 	["dolphin", "Dolphin", "Starter"],
@@ -15,8 +15,8 @@ const RIDES := [
 ]
 
 const SKINS := [
-	["classic", "Classic", Color(0.45, 0.68, 0.92), "Starter"],
-	["candy", "Candy", Color(1.0, 0.56, 0.78), "Candy Clouds"],
+	["classic", "Classic", Color(0.42, 0.68, 0.94), "Starter"],
+	["candy", "Candy", Color(1.0, 0.54, 0.78), "Candy Clouds"],
 	["sapphire", "Sapphire", Color(0.18, 0.48, 0.96), "Level 5"],
 	["emerald", "Emerald", Color(0.18, 0.78, 0.50), "Level 8"],
 	["ruby", "Ruby", Color(0.92, 0.22, 0.38), "Level 12"],
@@ -30,6 +30,8 @@ const SKINS := [
 var _layer: CanvasLayer
 var root_ctrl: Control
 var _panel: PanelContainer
+var _ride_buttons: Dictionary = {}   # id -> Button
+var _skin_buttons: Dictionary = {}   # id -> {btn: Button, col: Color}
 
 
 func _init() -> void:
@@ -84,6 +86,8 @@ func finish(p: KittenPlayer) -> void:
 		_layer = null
 		root_ctrl = null
 		_panel = null
+		_ride_buttons.clear()
+		_skin_buttons.clear()
 
 
 func _exit_tree() -> void:
@@ -102,6 +106,8 @@ func _fit_root() -> void:
 
 
 func _build_ui(p: KittenPlayer) -> void:
+	_ride_buttons.clear()
+	_skin_buttons.clear()
 	root_ctrl = Control.new()
 	root_ctrl.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	root_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -112,7 +118,7 @@ func _build_ui(p: KittenPlayer) -> void:
 
 	var bg_dim := ColorRect.new()
 	bg_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg_dim.color = Color(0.08, 0.12, 0.22, 0.42)
+	bg_dim.color = Color(0.08, 0.12, 0.24, 0.46)
 	bg_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ctrl.add_child(bg_dim)
 
@@ -120,16 +126,13 @@ func _build_ui(p: KittenPlayer) -> void:
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_panel.custom_minimum_size = Vector2(780, 480)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.97, 0.96, 1.0, 0.96)
-	sb.set_corner_radius_all(24)
-	sb.set_content_margin_all(22)
-	sb.set_border_width_all(3)
-	sb.border_color = Color(0.45, 0.78, 0.98)
+	_panel.custom_minimum_size = Vector2(820, 520)
+	var sb := UiTheme.make_stylebox(Color(0.98, 0.97, 1.0, 0.96), Color(0.42, 0.80, 0.98), 28, 3, 18)
+	sb.set_content_margin_all(24)
 	_panel.add_theme_stylebox_override("panel", sb)
 	root_ctrl.add_child(_panel)
 
+	var fb := UiTheme.font_bold()
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
 	_panel.add_child(vbox)
@@ -139,13 +142,22 @@ func _build_ui(p: KittenPlayer) -> void:
 	var title := Label.new()
 	title.text = "Choose Your Sea Friend & Skin"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", Color(0.18, 0.35, 0.56))
+	title.add_theme_font_override("font", fb)
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color(0.16, 0.34, 0.56))
 	hdr.add_child(title)
 	var close_btn := Button.new()
 	close_btn.text = "Done"
-	close_btn.custom_minimum_size = Vector2(110, 48)
+	close_btn.custom_minimum_size = Vector2(118, 48)
+	close_btn.add_theme_font_override("font", fb)
 	close_btn.add_theme_font_size_override("font_size", 20)
+	var done_sb := UiTheme.make_stylebox(UiTheme.MINT, Color.WHITE, 20, 2, 6)
+	close_btn.add_theme_stylebox_override("normal", done_sb)
+	close_btn.add_theme_stylebox_override("hover", done_sb)
+	close_btn.add_theme_stylebox_override("pressed", done_sb)
+	close_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	close_btn.add_theme_color_override("font_color", Color.WHITE)
+	close_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	close_btn.pressed.connect(func() -> void:
 		Sfx.play("click")
 		p.end_activity())
@@ -153,86 +165,193 @@ func _build_ui(p: KittenPlayer) -> void:
 
 	var r_lbl := Label.new()
 	r_lbl.text = "Sea Friends"
+	r_lbl.add_theme_font_override("font", fb)
 	r_lbl.add_theme_font_size_override("font_size", 20)
-	r_lbl.add_theme_color_override("font_color", Color(0.28, 0.42, 0.62))
+	r_lbl.add_theme_color_override("font_color", Color(0.28, 0.44, 0.64))
 	vbox.add_child(r_lbl)
 
 	var rgrid := GridContainer.new()
 	rgrid.columns = 3
-	rgrid.add_theme_constant_override("h_separation", 10)
-	rgrid.add_theme_constant_override("v_separation", 10)
+	rgrid.add_theme_constant_override("h_separation", 12)
+	rgrid.add_theme_constant_override("v_separation", 12)
 	vbox.add_child(rgrid)
 	for entry in RIDES:
 		var id: String = entry[0]
 		var unlocked: bool = Game.unlocked_rides.has(id)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(220, 62)
+		b.custom_minimum_size = Vector2(236, 70)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 18)
-		b.text = entry[1] if unlocked else "%s (%s)" % [entry[1], entry[2]]
+		b.text = ""
 		b.disabled = not unlocked
-		_style_chip(b, Color(0.32, 0.76, 0.96) if Game.selected_ride == id else Color.WHITE, Game.selected_ride == id)
 		b.pressed.connect(func() -> void:
 			Game.select_ride(id, Game.selected_ride_skin)
 			Sfx.play("quack" if id == "duck" else "sparkle")
-			_rebuild(p))
+			_refresh_styles())
+		var row := HBoxContainer.new()
+		row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 10
+		row.offset_right = -10
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 10)
+		b.add_child(row)
+		var ic := _RideIcon.new()
+		ic.kind = id
+		ic.unlocked = unlocked
+		ic.custom_minimum_size = Vector2(46, 46)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(ic)
+		var lb := Label.new()
+		lb.name = "Lbl"
+		lb.text = entry[1] if unlocked else "%s\n(%s)" % [entry[1], entry[2]]
+		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lb.add_theme_font_override("font", fb)
+		lb.add_theme_font_size_override("font_size", 17 if unlocked else 14)
+		row.add_child(lb)
 		rgrid.add_child(b)
+		_ride_buttons[id] = b
 
 	var s_lbl := Label.new()
 	s_lbl.text = "Ride Skins & Gemstone Dolphins"
+	s_lbl.add_theme_font_override("font", fb)
 	s_lbl.add_theme_font_size_override("font_size", 20)
-	s_lbl.add_theme_color_override("font_color", Color(0.28, 0.42, 0.62))
+	s_lbl.add_theme_color_override("font_color", Color(0.28, 0.44, 0.64))
 	vbox.add_child(s_lbl)
 
 	var sgrid := GridContainer.new()
 	sgrid.columns = 5
-	sgrid.add_theme_constant_override("h_separation", 8)
-	sgrid.add_theme_constant_override("v_separation", 8)
+	sgrid.add_theme_constant_override("h_separation", 10)
+	sgrid.add_theme_constant_override("v_separation", 10)
 	vbox.add_child(sgrid)
 	for entry in SKINS:
 		var sid: String = entry[0]
 		var ok: bool = Game.unlocked_ride_skins.has(sid)
+		var col: Color = entry[2] if ok else Color(0.72, 0.74, 0.80)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(130, 56)
+		b.custom_minimum_size = Vector2(142, 62)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 16)
-		b.text = entry[1] if ok else "%s (%s)" % [entry[1], entry[3]]
+		b.text = ""
 		b.disabled = not ok
-		var col: Color = entry[2] if ok else Color(0.72, 0.72, 0.76)
-		_style_chip(b, col, Game.selected_ride_skin == sid)
 		b.pressed.connect(func() -> void:
 			Game.select_ride(Game.selected_ride, sid)
 			Sfx.play("sparkle", null, 1.2)
-			_rebuild(p))
+			_refresh_styles())
+		var row := HBoxContainer.new()
+		row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 8
+		row.offset_right = -6
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 6)
+		b.add_child(row)
+		var gem := _GemSwatch.new()
+		gem.gem_color = col
+		gem.unlocked = ok
+		gem.custom_minimum_size = Vector2(28, 28)
+		gem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(gem)
+		var lb := Label.new()
+		lb.name = "Lbl"
+		lb.text = entry[1] if ok else "%s\n%s" % [entry[1], entry[3]]
+		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lb.add_theme_font_override("font", fb)
+		lb.add_theme_font_size_override("font_size", 15 if ok else 12)
+		row.add_child(lb)
 		sgrid.add_child(b)
+		_skin_buttons[sid] = {"btn": b, "col": col, "ok": ok}
+
+	_refresh_styles()
+	# Smooth pop-in animation.
+	_panel.modulate.a = 0.0
+	var tw := _panel.create_tween()
+	tw.tween_property(_panel, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func _rebuild(p: KittenPlayer) -> void:
-	if _layer:
-		for c in _layer.get_children():
-			c.queue_free()
-		_build_ui(p)
+func _refresh_styles() -> void:
+	for id in _ride_buttons:
+		var b: Button = _ride_buttons[id]
+		var sel: bool = Game.selected_ride == str(id)
+		var bg := UiTheme.AQUA if sel else Color.WHITE
+		_style_chip(b, bg, sel)
+	for sid in _skin_buttons:
+		var info: Dictionary = _skin_buttons[sid]
+		var b: Button = info.btn
+		var sel: bool = Game.selected_ride_skin == str(sid)
+		var bg: Color = (info.col as Color).lerp(Color.WHITE, 0.72) if bool(info.ok) else Color(0.86, 0.88, 0.92)
+		_style_chip(b, bg, sel)
 
 
 func _style_chip(b: Button, bg: Color, selected: bool) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(14)
-	sb.set_border_width_all(4 if selected else 2)
-	sb.border_color = Color(1.0, 0.82, 0.25) if selected else Color(0.75, 0.82, 0.9)
-	var dis := StyleBoxFlat.new()
-	dis.bg_color = Color(0.84, 0.86, 0.90, 0.9)
-	dis.set_corner_radius_all(14)
-	dis.set_border_width_all(2)
-	dis.border_color = Color(0.7, 0.74, 0.8)
+	var sb := UiTheme.make_stylebox(bg, UiTheme.GOLD if selected else Color(0.76, 0.84, 0.92), 16, 4 if selected else 2, 6 if selected else 2)
+	var dis := UiTheme.make_stylebox(Color(0.86, 0.88, 0.92, 0.92), Color(0.74, 0.78, 0.84), 16, 2, 0)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", sb)
 	b.add_theme_stylebox_override("pressed", sb)
 	b.add_theme_stylebox_override("disabled", dis)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var dark_bg := bg.get_luminance() < 0.55
-	var fg := Color.WHITE if dark_bg else Color(0.2, 0.22, 0.3)
-	b.add_theme_color_override("font_color", fg)
-	b.add_theme_color_override("font_hover_color", fg)
-	b.add_theme_color_override("font_pressed_color", fg)
-	b.add_theme_color_override("font_disabled_color", Color(0.42, 0.46, 0.54))
+	var dark_bg := bg.get_luminance() < 0.52
+	var fg := Color.WHITE if dark_bg else UiTheme.INK
+	var lb := b.find_child("Lbl", true, false) as Label
+	if lb:
+		lb.add_theme_color_override("font_color", fg if not b.disabled else Color(0.45, 0.48, 0.56))
+
+
+class _RideIcon extends Control:
+	var kind := "dolphin"
+	var unlocked := true
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var col := Color(0.24, 0.56, 0.88) if unlocked else Color(0.55, 0.58, 0.65)
+		match kind:
+			"turtle":
+				col = Color(0.28, 0.68, 0.36) if unlocked else col
+				draw_circle(c, 15.0, col)
+				draw_circle(c + Vector2(15, 0), 6.0, col.lightened(0.2))
+				for sx in [-1, 1]:
+					for sy in [-1, 1]:
+						draw_circle(c + Vector2(sx * 11, sy * 13), 4.5, col.lightened(0.18))
+			"orca":
+				col = Color(0.14, 0.16, 0.22) if unlocked else col
+				draw_circle(c, 14.0, col)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -10), c + Vector2(2, -22), c + Vector2(8, -10)]), col)
+				draw_circle(c + Vector2(6, -3), 4.0, Color.WHITE)
+			"seahorse":
+				col = Color(1.0, 0.52, 0.38) if unlocked else col
+				draw_arc(c + Vector2(0, 6), 10.0, -0.3, PI + 0.5, 16, col, 6.0, true)
+				draw_circle(c + Vector2(2, -10), 8.0, col)
+				draw_line(c + Vector2(8, -10), c + Vector2(17, -8), col, 4.0, true)
+			"narwhal":
+				col = Color(0.56, 0.78, 0.96) if unlocked else col
+				draw_circle(c + Vector2(-4, 2), 13.0, col)
+				draw_line(c + Vector2(6, -2), c + Vector2(22, -14), UiTheme.GOLD, 4.0, true)
+			"duck":
+				col = Color(1.0, 0.82, 0.16) if unlocked else col
+				draw_circle(c + Vector2(-3, 6), 12.0, col)
+				draw_circle(c + Vector2(6, -6), 9.0, col)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(13, -7), c + Vector2(22, -4), c + Vector2(13, -1)]), Color(1.0, 0.48, 0.14))
+			_:
+				# Dolphin silhouette.
+				draw_arc(c + Vector2(0, 4), 13.0, PI * 1.1, TAU - 0.1, 16, col, 8.0, true)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -8), c + Vector2(-6, -18), c + Vector2(4, -9)]), col)
+				draw_circle(c + Vector2(10, -2), 2.2, Color.WHITE)
+
+
+class _GemSwatch extends Control:
+	var gem_color := Color.CORNFLOWER_BLUE
+	var unlocked := true
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.46
+		var pts := PackedVector2Array()
+		for i in 6:
+			var a := TAU * float(i) / 6.0 - PI * 0.5
+			pts.append(c + Vector2(cos(a), sin(a)) * r)
+		draw_colored_polygon(pts, gem_color)
+		draw_polyline(pts + PackedVector2Array([pts[0]]), Color.WHITE, 2.0, true)
+		if unlocked:
+			draw_circle(c + Vector2(-r * 0.25, -r * 0.28), r * 0.24, Color(1, 1, 1, 0.55))

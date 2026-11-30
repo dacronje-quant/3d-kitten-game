@@ -14,9 +14,11 @@ const SHADER := preload("res://world/ocean/ocean.gdshader")
 
 
 func _ready() -> void:
+	add_to_group("ocean")
 	mesh = _build_mesh()
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER
+	mat.set_shader_parameter("ocean_size", size)
 	material_override = mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	position.y = sea_level

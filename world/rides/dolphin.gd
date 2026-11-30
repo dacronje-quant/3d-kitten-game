@@ -27,6 +27,8 @@ var _t := 0.0
 var _model: Node3D
 var _tail: Node3D
 var _spray: CPUParticles3D
+var _wake: MeshInstance3D
+var _wake_mat: ShaderMaterial
 var _shore_t := 0.0
 ## "dolphin", "turtle", "whale", "orca", "seahorse", "narwhal" or "duck".
 var kind := "dolphin"
@@ -148,7 +150,16 @@ func drive(p: KittenPlayer, delta: float) -> void:
 			_air = false
 			_leaps = 0
 			Sfx.play("splash", global_position, randf_range(0.9, 1.1), -4.0)
+			if _spray:
+				_spray.restart()
+				_spray.emitting = true
 	var bob := sin(_t * 3.0) * 0.06 if not _air else 0.0
+	if _wake:
+		_wake.visible = not _air and speed > 0.6
+		if _wake.visible and _wake_mat:
+			_wake.rotation.y = heading
+			_wake.position = -_fwd() * 2.1 + Vector3(0.0, 0.36 - bob, 0.0)
+			_wake_mat.set_shader_parameter("intensity", clampf(speed / BOOST, 0.15, 1.0))
 
 	# Shallow water ahead? Hop off onto the land.
 	var next := global_position + _fwd() * speed * delta
@@ -274,6 +285,7 @@ func _build_model() -> void:
 		_:
 			_build_dolphin()
 	_build_spray()
+	_build_wake()
 	if kind == "narwhal" or skin in ["rainbow", "galaxy", "golden", "sapphire", "emerald", "ruby", "amethyst", "starlight"]:
 		_build_sparkle_trail()
 
@@ -441,6 +453,39 @@ func _build_spray() -> void:
 	_spray.mesh = qm
 	_spray.position = Vector3(0, 0.1, -2.6 if kind in ["whale", "orca"] else -1.6)
 	_model.add_child(_spray)
+
+
+func _build_wake() -> void:
+	_wake = MeshInstance3D.new()
+	_wake.name = "WaterWake"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(3.8, 5.4)
+	_wake.mesh = pm
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float intensity = 0.6;
+void fragment() {
+	// UV.y = 0 at bow (+Z), 1 at stern (-Z); UV.x centered at 0.5.
+	float y = UV.y;
+	float x = abs(UV.x - 0.5) * 2.0;
+	float spread = 0.14 + y * 0.72;
+	float v_arm = 1.0 - smoothstep(0.03, 0.16, abs(x - spread));
+	float ripples = 0.55 + 0.45 * sin((y * 22.0 - TIME * (6.0 + intensity * 6.0)) + x * 4.0);
+	float center_foam = (1.0 - smoothstep(0.0, 0.24 + y * 0.18, x)) * (1.0 - y) * 0.65;
+	float fade = smoothstep(0.02, 0.14, y) * (1.0 - smoothstep(0.65, 1.0, y));
+	float a = clamp((v_arm * ripples * 0.85 + center_foam) * fade * intensity, 0.0, 0.85);
+	ALBEDO = vec3(0.95, 0.99, 1.0);
+	ALPHA = a;
+}
+"""
+	_wake_mat = ShaderMaterial.new()
+	_wake_mat.shader = sh
+	_wake.material_override = _wake_mat
+	_wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wake.visible = false
+	add_child(_wake, false, Node.INTERNAL_MODE_BACK)
 
 
 func _build_orca() -> void:

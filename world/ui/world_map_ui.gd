@@ -1,0 +1,276 @@
+class_name WorldMapUI
+extends Control
+## Interactive Archipelago Map showing all 9 Whisker Isles auto-fitted inside a
+## storybook nautical glass frame, with live player position/facing arrow,
+## Golden Yarn counts, rescue heart markers, and tap-to-inspect details.
+
+signal closed
+
+const BIOME_COLORS := {
+	"home_meadow": Color(0.46, 0.80, 0.42),
+	"beach_bay": Color(0.98, 0.84, 0.50),
+	"mushroom_forest": Color(0.86, 0.38, 0.52),
+	"candy_clouds": Color(1.0, 0.68, 0.84),
+	"snowy_peaks": Color(0.84, 0.94, 1.0),
+	"wizards_tower": Color(0.62, 0.48, 0.96),
+	"fairy_ballet": Color(1.0, 0.76, 0.90),
+	"jungle_forest": Color(0.32, 0.68, 0.36),
+	"sky_castle": Color(1.0, 0.86, 0.38),
+}
+
+const TITLES := {
+	"home_meadow": "Home Meadow",
+	"beach_bay": "Beach Bay",
+	"mushroom_forest": "Mushroom Forest",
+	"candy_clouds": "Candy Clouds",
+	"snowy_peaks": "Snowy Peaks",
+	"wizards_tower": "Wizard's Tower",
+	"fairy_ballet": "Fairy Ballet Isle",
+	"jungle_forest": "Jungle Forest",
+	"sky_castle": "Sky Castle",
+}
+
+const REWARDS := {
+	"home_meadow": "Home Hub · Cottage & Park",
+	"beach_bay": "Reward: Sea Turtle Ride",
+	"mushroom_forest": "Reward: Seahorse Ride",
+	"candy_clouds": "Reward: Pounce Dash",
+	"snowy_peaks": "Reward: Leaf Glide & Orca",
+	"wizards_tower": "Reward: Wizard Outfit Obby",
+	"fairy_ballet": "Reward: Fairy Flutter",
+	"jungle_forest": "Reward: Jungle Temple & Zip Line",
+	"sky_castle": "Finale: Golden Crown (20 Yarn)",
+}
+
+var _open_t := 0.0
+var _pulse_t := 0.0
+var _selected := ""
+var _islands: Array[Dictionary] = []   # [{id, pos: Vector2, radius: float}]
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_selected = Game.current_island if TITLES.has(Game.current_island) else "home_meadow"
+	_collect_islands()
+	_fit()
+	get_viewport().size_changed.connect(_fit)
+
+
+func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_fit):
+		get_viewport().size_changed.disconnect(_fit)
+
+
+func _fit() -> void:
+	position = Vector2.ZERO
+	size = get_viewport().get_visible_rect().size
+	queue_redraw()
+
+
+func _collect_islands() -> void:
+	_islands.clear()
+	_islands.append({"id": "home_meadow", "pos": Vector2.ZERO, "radius": 42.0})
+	var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
+	if streamer:
+		for d in streamer.distant:
+			if is_instance_valid(d):
+				_islands.append({
+					"id": d.island_id(),
+					"pos": Vector2(d.global_position.x, d.global_position.z),
+					"radius": d.radius,
+				})
+
+
+func card_rect() -> Rect2:
+	var w := clampf(size.x * 0.74, 680.0, 1080.0)
+	var h := clampf(size.y * 0.80, 500.0, 740.0)
+	return Rect2((size - Vector2(w, h)) * 0.5, Vector2(w, h))
+
+
+func _ocean_rect() -> Rect2:
+	var r := card_rect()
+	return Rect2(r.position + Vector2(24, 80), Vector2(r.size.x - 48, r.size.y - 168))
+
+
+func _close_center() -> Vector2:
+	var r := card_rect()
+	return Vector2(r.end.x - 42.0, r.position.y + 42.0)
+
+
+func _world_to_map(world_xz: Vector2) -> Vector2:
+	var oc := _ocean_rect()
+	var min_v := Vector2(-60, -60)
+	var max_v := Vector2(60, 60)
+	for isl in _islands:
+		var p: Vector2 = isl.pos
+		var rad: float = isl.radius
+		min_v.x = minf(min_v.x, p.x - rad)
+		min_v.y = minf(min_v.y, p.y - rad)
+		max_v.x = maxf(max_v.x, p.x + rad)
+		max_v.y = maxf(max_v.y, p.y + rad)
+	var span := (max_v - min_v).max(Vector2(200.0, 200.0))
+	var pad := Vector2(56.0, 44.0)
+	var avail := (oc.size - pad * 2.0).max(Vector2(100.0, 100.0))
+	var sc := minf(avail.x / span.x, avail.y / span.y)
+	var mid_w := (min_v + max_v) * 0.5
+	return oc.get_center() + (world_xz - mid_w) * sc
+
+
+func island_screen_positions() -> Dictionary:
+	var out := {}
+	for isl in _islands:
+		out[isl.id] = _world_to_map(isl.pos)
+	return out
+
+
+func _process(delta: float) -> void:
+	_pulse_t += delta
+	if _open_t < 1.0:
+		_open_t = minf(1.0, _open_t + delta / 0.24)
+	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var pos := Vector2.INF
+	if event is InputEventScreenTouch and event.pressed:
+		pos = event.position
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		pos = event.position
+	if pos == Vector2.INF:
+		return
+	accept_event()
+	if pos.distance_to(_close_center()) <= 36.0 or not card_rect().has_point(pos):
+		Sfx.play("click")
+		closed.emit()
+		return
+	for isl in _islands:
+		var sp := _world_to_map(isl.pos)
+		if pos.distance_to(sp) <= 40.0:
+			_selected = isl.id
+			Sfx.play("click", null, 1.2)
+			queue_redraw()
+			return
+
+
+func _draw() -> void:
+	var k := UiTheme.ease_out_back(_open_t)
+	var alpha := clampf(_open_t * 1.4, 0.0, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.08, 0.10, 0.20, 0.48 * alpha))
+
+	var cr := card_rect()
+	var center := cr.get_center()
+	draw_set_transform(center, 0.0, Vector2.ONE * lerpf(0.86, 1.0, k))
+	draw_set_transform_matrix(Transform2D(0.0, center) * Transform2D(0.0, Vector2.ONE * lerpf(0.86, 1.0, k), 0.0, Vector2.ZERO) * Transform2D(0.0, -center))
+
+	UiTheme.draw_glass_rect(self, cr, UiTheme.CREAM, Color(1, 1, 1, 0.92), 28, 18, 3)
+
+	var fb := UiTheme.font_bold()
+	var fr := UiTheme.font_regular()
+	# Header title + summary pills.
+	draw_string(fb, cr.position + Vector2(28, 52), "Whisker Isles Map", HORIZONTAL_ALIGNMENT_LEFT, 400, 32, UiTheme.INK)
+	var stats := "Yarn %d/45  ·  Badges %d/%d" % [Game.yarn, Game.badges.size(), RescueKitten.BADGE_ORDER.size()]
+	var stat_rect := Rect2(Vector2(cr.end.x - 410, cr.position.y + 20), Vector2(315, 42))
+	UiTheme.draw_glass_rect(self, stat_rect, Color(0.92, 0.95, 1.0, 0.92), Color(0.68, 0.82, 0.96), 18, 4, 2)
+	draw_string(fb, stat_rect.position + Vector2(0, 29), stats, HORIZONTAL_ALIGNMENT_CENTER, stat_rect.size.x, 19, Color(0.20, 0.34, 0.56))
+
+	# Close button.
+	var cc := _close_center()
+	UiTheme.draw_gloss_circle(self, cc, 28.0, UiTheme.CORAL, Color.WHITE)
+	draw_line(cc + Vector2(-11, -11), cc + Vector2(11, 11), Color.WHITE, 4.5, true)
+	draw_line(cc + Vector2(11, -11), cc + Vector2(-11, 11), Color.WHITE, 4.5, true)
+
+	# Ocean panel.
+	var oc := _ocean_rect()
+	UiTheme.draw_glass_rect(self, oc, Color(0.14, 0.52, 0.80, 0.96), Color(0.68, 0.90, 1.0, 0.9), 22, 6, 3)
+	# Subtle concentric water ripples around hub.
+	var hub_p := _world_to_map(Vector2.ZERO)
+	for ring_r in [75.0, 145.0, 220.0]:
+		draw_arc(hub_p, ring_r, 0.0, TAU, 56, Color(1, 1, 1, 0.09), 2.0, true)
+
+	# Sea lanes from Home Meadow to each outer island.
+	for isl in _islands:
+		if isl.id == "home_meadow":
+			continue
+		var sp := _world_to_map(isl.pos)
+		var visited := Game.has_flag("visited_" + str(isl.id))
+		var line_col := Color(1.0, 0.96, 0.78, 0.55) if visited else Color(1.0, 1.0, 1.0, 0.20)
+		draw_dashed_line(hub_p, sp, line_col, 2.5, 9.0)
+
+	# Compass rose in top-right corner of the ocean.
+	var comp := Vector2(oc.end.x - 42, oc.position.y + 42)
+	draw_circle(comp, 22.0, Color(0.08, 0.24, 0.42, 0.45))
+	draw_arc(comp, 22.0, 0.0, TAU, 28, Color(1, 1, 1, 0.5), 2.0, true)
+	draw_string(fb, comp + Vector2(-10, -24), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 15, Color(1, 0.95, 0.75))
+	draw_colored_polygon(PackedVector2Array([comp + Vector2(0, -16), comp + Vector2(5, 0), comp + Vector2(-5, 0)]), Color(1.0, 0.52, 0.52))
+	draw_colored_polygon(PackedVector2Array([comp + Vector2(0, 16), comp + Vector2(5, 0), comp + Vector2(-5, 0)]), Color(0.95, 0.97, 1.0))
+
+	# Draw each of the 9 islands.
+	for isl in _islands:
+		var id: String = isl.id
+		var sp := _world_to_map(isl.pos)
+		var is_hub := id == "home_meadow"
+		var visited := is_hub or Game.has_flag("visited_" + id)
+		var sky_locked := id == "sky_castle" and not visited and Game.yarn < Cannon.SKY_GATE
+		var sel := id == _selected
+		var r := 24.0 if is_hub else 20.0
+		var col: Color = BIOME_COLORS.get(id, Color(0.6, 0.85, 0.5))
+
+		# Turquoise shallow halo + sandy beach rim.
+		draw_circle(sp, r + 9.0, Color(0.32, 0.92, 0.90, 0.34 if not sel else 0.60))
+		if sel:
+			draw_arc(sp, r + 11.0 + sin(_pulse_t * 5.0) * 2.0, 0.0, TAU, 36, UiTheme.GOLD, 3.5, true)
+		draw_circle(sp, r + 3.0, Color(0.98, 0.90, 0.68))
+		draw_circle(sp, r, col.darkened(0.25) if sky_locked else col)
+		draw_arc(sp, r + 3.0, 0.0, TAU, 32, Color.WHITE if visited else Color(1, 1, 1, 0.55), 2.5, true)
+
+		# Center yarn count inside island circle.
+		var y_cnt := Game.island_yarn(id)
+		var center_txt := "★" if y_cnt >= 5 else str(y_cnt)
+		var txt_col := Color(0.24, 0.16, 0.06) if col.get_luminance() > 0.62 else Color.WHITE
+		draw_string(fb, sp + Vector2(-18, 7), center_txt, HORIZONTAL_ALIGNMENT_CENTER, 36, 18, txt_col)
+
+		# Heart badge if hidden kitten still waiting for rescue.
+		if RescueKitten.CATALOG.has(id):
+			var rk_id: String = RescueKitten.CATALOG[id].id
+			if not Game.rescued.has(rk_id):
+				var hp := sp + Vector2(r + 2.0, -r + 2.0)
+				draw_circle(hp, 8.5, UiTheme.CORAL)
+				draw_arc(hp, 8.5, 0.0, TAU, 16, Color.WHITE, 1.8, true)
+
+		# Island title label below.
+		var title: String = TITLES.get(id, id)
+		var lbl_y := sp.y + r + 21.0
+		draw_string(fb, Vector2(sp.x - 86, lbl_y + 1.5), title, HORIZONTAL_ALIGNMENT_CENTER, 172, 15, Color(0.05, 0.14, 0.28, 0.8))
+		draw_string(fb, Vector2(sp.x - 86, lbl_y), title, HORIZONTAL_ALIGNMENT_CENTER, 172, 15, Color.WHITE if not sky_locked else Color(0.85, 0.9, 1.0, 0.78))
+
+	# Live pulsing Player Kitten marker.
+	var player := get_tree().get_first_node_in_group("player") as KittenPlayer
+	if player:
+		var pp := _world_to_map(Vector2(player.global_position.x, player.global_position.z))
+		var pr := 10.0 + sin(_pulse_t * 6.0) * 2.0
+		draw_circle(pp, pr + 6.0, Color(1.0, 0.48, 0.62, 0.35))
+		draw_circle(pp, pr, UiTheme.CORAL)
+		draw_arc(pp, pr, 0.0, TAU, 24, Color.WHITE, 2.5, true)
+		var fwd := player.facing()
+		var dir2 := Vector2(fwd.x, fwd.z).normalized()
+		var tip := pp + dir2 * (pr + 9.0)
+		var side := Vector2(-dir2.y, dir2.x) * 5.0
+		draw_colored_polygon(PackedVector2Array([tip, pp + dir2 * (pr - 1.0) + side, pp + dir2 * (pr - 1.0) - side]), Color.WHITE)
+
+	# Bottom info bar for selected island.
+	var info_r := Rect2(Vector2(cr.position.x + 24, oc.end.y + 14), Vector2(cr.size.x - 48, 60))
+	UiTheme.draw_glass_rect(self, info_r, Color(1.0, 1.0, 1.0, 0.90), Color(0.84, 0.78, 0.92), 18, 4, 2)
+	var s_title: String = TITLES.get(_selected, "Home Meadow")
+	var s_yarn := Game.island_yarn(_selected)
+	var s_rew: String = REWARDS.get(_selected, "")
+	var rescued_txt := ""
+	if RescueKitten.CATALOG.has(_selected):
+		var rk_info: Dictionary = RescueKitten.CATALOG[_selected]
+		rescued_txt = "  ·  %s rescued!" % rk_info.name if Game.rescued.has(rk_info.id) else "  ·  Find %s!" % rk_info.name
+	draw_string(fb, info_r.position + Vector2(20, 26), "%s  (%d/5 Yarn)" % [s_title, s_yarn], HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 40, 20, UiTheme.INK)
+	draw_string(fr, info_r.position + Vector2(20, 48), s_rew + rescued_txt, HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 40, 16, Color(0.40, 0.32, 0.50))
+
+	draw_set_transform_matrix(Transform2D.IDENTITY)

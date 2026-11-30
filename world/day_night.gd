@@ -53,18 +53,24 @@ func _ready() -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.4
 	env.glow_enabled = true
-	env.glow_intensity = 0.3
-	env.glow_bloom = 0.04
+	env.glow_intensity = 0.32
+	env.glow_bloom = 0.07
+	env.glow_hdr_threshold = 0.95
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.10
+	env.adjustment_contrast = 1.03
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
-	sun.shadow_normal_bias = 1.6
-	sun.shadow_bias = 0.06
-	sun.directional_shadow_max_distance = 45.0
+	sun.shadow_blur = 2.0
+	sun.shadow_normal_bias = 1.5
+	sun.shadow_bias = 0.055
+	sun.directional_shadow_max_distance = 56.0
+	sun.directional_shadow_fade_start = 0.80
+	sun.directional_shadow_split_1 = 0.28
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	amount = 1.0 if Game.has_flag("night") else 0.0
@@ -127,7 +133,11 @@ func apply(t: float) -> void:
 		sun.rotation_degrees = moon_low.lerp(NIGHT.rot, k)
 	env.ambient_light_energy = lerpf(a.ambient, b.ambient, k)
 	env.fog_light_color = (a.fog as Color).lerp(b.fog, k)
-	env.glow_intensity = lerpf(0.3, 0.55, t)
+	env.glow_intensity = lerpf(0.32, 0.58, t)
+	_sync_ocean(t, a, b, k)
+	for n in get_tree().get_nodes_in_group("night_shader"):
+		if n.has_method("set_night_amount"):
+			n.set_night_amount(t)
 	var on := t > 0.55
 	for n in get_tree().get_nodes_in_group("night_lights"):
 		_set_light(n, t)
@@ -135,6 +145,36 @@ func apply(t: float) -> void:
 		(n as Node3D).visible = on
 	for n in get_tree().get_nodes_in_group("day_only"):
 		(n as Node3D).visible = not on
+
+
+func _sync_ocean(t: float, a: Dictionary, b: Dictionary, k: float) -> void:
+	var deep_day := Color(0.08, 0.36, 0.68)
+	var deep_dusk := Color(0.14, 0.22, 0.48)
+	var deep_night := Color(0.03, 0.08, 0.24)
+	var mid_day := Color(0.14, 0.62, 0.84)
+	var mid_dusk := Color(0.28, 0.42, 0.68)
+	var mid_night := Color(0.06, 0.16, 0.38)
+	var shal_day := Color(0.28, 0.90, 0.86)
+	var shal_dusk := Color(0.45, 0.68, 0.78)
+	var shal_night := Color(0.12, 0.36, 0.54)
+	var deep := deep_day.lerp(deep_dusk, k) if t < 0.5 else deep_dusk.lerp(deep_night, k)
+	var mid := mid_day.lerp(mid_dusk, k) if t < 0.5 else mid_dusk.lerp(mid_night, k)
+	var shal := shal_day.lerp(shal_dusk, k) if t < 0.5 else shal_dusk.lerp(shal_night, k)
+	var sky_ref := (a.horizon as Color).lerp(b.horizon, k)
+	var glint := (a.disc as Color).lerp(b.disc, k)
+	# Direction toward the sun/moon in world space (opposite DirectionalLight3D forward -Z).
+	var sdir := sun.global_basis.z.normalized()
+	for oc in get_tree().get_nodes_in_group("ocean"):
+		var mi := oc as MeshInstance3D
+		if mi and mi.material_override is ShaderMaterial:
+			var sm := mi.material_override as ShaderMaterial
+			sm.set_shader_parameter("deep_color", deep)
+			sm.set_shader_parameter("mid_color", mid)
+			sm.set_shader_parameter("shallow_color", shal)
+			sm.set_shader_parameter("sky_reflect_color", sky_ref)
+			sm.set_shader_parameter("sun_dir", sdir)
+			sm.set_shader_parameter("sun_glint_color", glint)
+			sm.set_shader_parameter("night_amount", t)
 
 
 func _set_light(n: Node, t: float) -> void:
