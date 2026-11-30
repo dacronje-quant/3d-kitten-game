@@ -169,7 +169,14 @@ jobs:
         run: |
           set -euo pipefail
           APKSIGNER="$(ls -d "${ANDROID_HOME}"/build-tools/*/ | sort -V | tail -n1)apksigner"
-          "$APKSIGNER" verify --print-certs "build/${APK_NAME}" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          echo "Using $APKSIGNER"
+          # Fail only if verification itself fails; always show what apksigner said.
+          if ! OUT="$("$APKSIGNER" verify --verbose --print-certs "build/${APK_NAME}" 2>&1)"; then
+            echo "$OUT"
+            echo "::error::apksigner could not verify build/${APK_NAME}"
+            exit 1
+          fi
+          echo "$OUT" | grep -E '^Verified using|Signer #1 certificate' || echo "$OUT" | head -n 40
 
       - name: Keep APK as a workflow artifact (backup)
         uses: actions/upload-artifact@v4
