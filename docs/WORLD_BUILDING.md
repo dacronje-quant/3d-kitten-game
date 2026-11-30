@@ -14,14 +14,21 @@ Open the project in Godot 4.7+ and press **Play**. The main scene is now
 `res://world/home_meadow.tscn`. The kitten gallery and Kitten Maker are still
 at `res://demo/kitten_showcase.tscn` (open it and press F6).
 
-| Control | Touch (Tab S9) | Keyboard / gamepad |
-|---|---|---|
-| Move | floating thumbstick, left half of the screen | WASD / arrows / left stick (Shift = walk) |
-| Camera | drag on the right half, pinch to zoom | Q / E, mouse wheel / right stick |
-| Jump | big paw button (hold for a higher jump) | Space / A |
-| Meow | cat-face button | M / Y |
-| Do the thing (swing, sleep, slide...) | the action button that appears with the activity's icon | F / Enter / X |
-| Mute | speaker, top right | |
+| Control | Touch (Tab S9) | Keyboard | Gamepad |
+|---|---|---|---|
+| Move | floating thumbstick, left half of the screen | WASD / arrows (Shift = walk) | left stick (L3 = walk) |
+| Camera | drag on the right half, pinch to zoom, double-tap to recenter | Q / E, mouse wheel, R | right stick (tilt too), triggers zoom, R3 recenter |
+| Jump | big paw button (hold for a higher jump) | Space | A |
+| Meow | cat-face button | M | Y |
+| Do the thing (swing, sleep, slide...) | the action button that appears with the activity's icon | F / Enter | X |
+| Stop / cancel, Pounce Dash | | Esc | B (RB also dashes) |
+| Emotes, wardrobe, map | top-right buttons | G, Tab / B, I | LB (hold), D-pad down, Start / D-pad up |
+| Day / night, help | top-right sun / moon | T, H | D-pad left, D-pad right |
+| Mute | speaker, top right | | |
+
+The touch buttons fade away while a gamepad is in use and come back on the
+first tap; the HUD shows button prompts in gamepad mode, and the pad rumbles
+gently on flutters, dashes, leaps, bounces, cannon shots, chests and rescues.
 
 On desktop, clicking and dragging with the mouse works like a finger.
 
@@ -278,7 +285,8 @@ world/
   day_night.gd, sky.gdshader           sunny day / starry night
   islands/     island.gd, island_streamer.gd and one .tscn per island
   npc/         npc_kitten.gd (friends who wander, swing, dance and meow back)
-  outfits/     outfit_catalog.gd (147 items), outfit_builder.gd, chest_trio.gd,
+  outfits/     outfit_catalog.gd (152 items), outfit_builder.gd + outfit_mesh.gd (3D garments),
+               outfit_material.gdshader + outfit_translucent.gdshader, chest_trio.gd,
                capsule_machine.gd, reward_pop.gd, wardrobe_ui.gd, wardrobe_spot.gd
   rides/       dolphin.gd, cannon.gd
   move_metrics.gd, kitten_moves.tres   the shared movement ruler
@@ -328,6 +336,13 @@ godot --headless --path . --fixed-fps 60 -- --fresh --extrastest
 # Jump off a high platform (no forced respawn; the lantern button takes her
 # back up) and walk off the dock (a sea friend must pick her up)
 godot --headless --path . --fixed-fps 60 -- --fresh --falltest
+
+# Gamepad: bindings, touch/pad switching, camera tilt and zoom, B cancel and
+# dash, emote wheel, map, Copy Teacher and the HUD prompts
+godot --headless --path . --fixed-fps 60 -- --fresh --controllertest
+
+# Build all 152 outfit items and dress 7 extreme breeds in every shape
+godot --headless --path . --script res://tools/test_outfits.gd
 
 # Open and close the wardrobe out in the meadow
 godot --headless --path . --fixed-fps 60 -- --fresh --wardrobetest
