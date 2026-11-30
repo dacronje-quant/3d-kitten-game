@@ -309,9 +309,10 @@ world/
   ui/       ui_theme.gd (Storybook Glass look, dismiss animation), world_map_ui.gd
 tools/bake_world.tscn                  regenerate + save climbs, print the hop report
 tools/make_islands.py                  writes every island scene from one spec table
-tools/check_scripts.tscn               compiles every script, reports broken ones
+tools/check_scripts.tscn               compiles every script, reports broken ones, and flags game
+                                       scripts that use a class from tools/ (left out of the APK)
 tools/make_textures.gd                 bakes the detail, ripple and particle textures
-tools/perf_probe.gd                    `--perf`: frame time and draw calls (run on the tablet)
+world/debug/perf_probe.gd              `--perf`: frame time and draw calls (run on the tablet)
 ```
 
 ## Testing

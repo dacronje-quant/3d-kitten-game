@@ -3,6 +3,8 @@ extends Node
 ## `--perf` (with `--perf-frames=N`): after a warm-up, averages frame time,
 ## render CPU/GPU time (where the driver reports it) and draw calls over N
 ## frames, prints one line and quits. Most useful on the tablet itself.
+## Lives under world/ (not tools/) because the game references it and the
+## Android export leaves tools/ out.
 ## Run windowed with `--disable-vsync` so frames are not capped.
 
 var frames := 300
