@@ -102,9 +102,11 @@ func _ready() -> void:
 		var pet := PetSpot.new()
 		pet.npc = self
 		add_child(pet, false, Node.INTERNAL_MODE_BACK)
-	_player = get_tree().get_first_node_in_group("player") as KittenPlayer
-	if _player:
-		_player.meowed.connect(_on_player_meow)
+	# Kittens earlier in the scene than the player (Pip in the cottage) are
+	# ready before she joins the "player" group, so look again next frame.
+	_find_player()
+	if _player == null:
+		_find_player.call_deferred()
 	_act_t = randf_range(0.5, 4.0)
 	_rest_anim = [Kitten.Anim.SIT, Kitten.Anim.LOAF, Kitten.Anim.IDLE][randi() % 3]
 
@@ -371,8 +373,18 @@ func _follow_player() -> void:
 	_act_t = 30.0
 
 
+func _find_player() -> void:
+	if _player or not is_inside_tree():
+		return
+	_player = get_tree().get_first_node_in_group("player") as KittenPlayer
+	if _player:
+		_player.meowed.connect(_on_player_meow)
+
+
 func _show_hearts() -> void:
 	_hearts.global_position = global_position + Vector3.UP * 1.2 * size
+	# A single puff (a looping emitter would stream hearts forever).
+	_hearts.one_shot = true
 	_hearts.restart()
 	_hearts.emitting = true
 

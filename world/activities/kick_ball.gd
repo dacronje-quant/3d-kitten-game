@@ -64,6 +64,8 @@ func _aim_assist(dir: Vector3) -> Vector3:
 
 func send_home() -> void:
 	_reset = true
+	# A resting body never runs _integrate_forces, so wake it to reset.
+	sleeping = false
 
 
 func _physics_process(delta: float) -> void:

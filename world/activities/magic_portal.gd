@@ -22,7 +22,7 @@ func _ready() -> void:
 		var a0 := TAU * k / segs
 		var a1 := TAU * (k + 1) / segs
 		var c := color if k % 2 == 0 else color.lightened(0.4)
-		mk.cylinder(Transform3D(BuiltLandmark.basis_y(Vector3(cos(a1) - cos(a0), sin(a1) - sin(a0), 0)), Vector3(cos(a0), sin(a0), 0) * 1.3 + Vector3.UP * 1.5), 0.12, 0.12, (Vector3(cos(a1), sin(a1), 0) - Vector3(cos(a0), sin(a0), 0)).length() * 1.3, 6, c, false)
+		mk.cylinder(Transform3D(BuiltLandmark.basis_y(Vector3(cos(a1) - cos(a0), sin(a1) - sin(a0), 0)), Vector3(cos(a0), sin(a0), 0) * 1.3), 0.12, 0.12, (Vector3(cos(a1), sin(a1), 0) - Vector3(cos(a0), sin(a0), 0)).length() * 1.3, 6, c, false)
 	var mesh := mk.commit()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
@@ -33,6 +33,8 @@ func _ready() -> void:
 	mesh.surface_set_material(0, mat)
 	_ring = MeshInstance3D.new()
 	(_ring as MeshInstance3D).mesh = mesh
+	# Built round its own centre so it spins in place (not round the floor).
+	_ring.position.y = 1.5
 	add_child(_ring, false, Node.INTERNAL_MODE_BACK)
 	var disc := MeshInstance3D.new()
 	var dm := CylinderMesh.new()

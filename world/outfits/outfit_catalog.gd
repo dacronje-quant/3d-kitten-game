@@ -127,6 +127,12 @@ static func roll(n: int, owned: Dictionary, rng: RandomNumberGenerator = null) -
 	var r := rng if rng else RandomNumberGenerator.new()
 	if rng == null:
 		r.randomize()
+	if pool.size() < n:
+		# Nearly everything owned: top up with owned items so a pick-one
+		# chest always has its three.
+		for it in items():
+			if owned.has(it.id) and pool.size() < n + 4:
+				pool.append(it)
 	for k in n:
 		if pool.is_empty():
 			break

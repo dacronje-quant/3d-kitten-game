@@ -58,6 +58,20 @@ func _ready() -> void:
 			(b as KittenPlayer).remove_nearby(self))
 
 
+func _exit_tree() -> void:
+	# Freed while she stands in it (island unloading): forget it.
+	if Engine.is_editor_hint():
+		return
+	var p := get_tree().get_first_node_in_group("player") as KittenPlayer if is_inside_tree() else null
+	if p:
+		p.remove_nearby(self)
+
+
+## Middle of the walk-in zone (world space), for picking the closest one.
+func zone_center() -> Vector3:
+	return global_transform * zone_offset
+
+
 func _update_shape() -> void:
 	if _shape == null:
 		return

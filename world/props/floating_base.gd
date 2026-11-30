@@ -28,6 +28,7 @@ func _ready() -> void:
 		clouds.sphere(Transform3D(Basis.IDENTITY, p), rng.randf_range(3.0, 5.0), Color(1, 1, 1), 5, 9, 0.08, k, 0.55, Color(0.85, 0.9, 1.0))
 	var mi := MeshInstance3D.new()
 	mi.mesh = mk.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi, false, Node.INTERNAL_MODE_BACK)
 	var ci := MeshInstance3D.new()
 	ci.mesh = clouds.commit()

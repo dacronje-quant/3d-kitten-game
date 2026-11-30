@@ -22,6 +22,8 @@ extends Node3D
 ##   --cannontest            fire the hub cannon to Beach Bay and back (PASS/FAIL)
 
 @export var music_track := "home_meadow"
+## How far from the middle still counts as "on Home Meadow".
+const HOME_RADIUS := 62.0
 
 @onready var terrain: IslandTerrain = $Terrain
 @onready var oak: GiantOak = $Oak
@@ -49,7 +51,8 @@ func _ready() -> void:
 			args[kv[0]] = kv[1] if kv.size() > 1 else true
 	_setup_environment()
 	Music.play_island(music_track, day_night.is_night(), 0.6)
-	day_night.night_changed.connect(func(n: bool) -> void: Music.play_island(music_track, n, 3.0))
+	day_night.night_changed.connect(func(n: bool) -> void: Music.play_island(_music_for(Game.current_island), n, 3.0))
+	Game.island_changed.connect(func(id: String) -> void: Music.play_island(_music_for(id), day_night.is_night(), 2.5))
 	streamer = IslandStreamer.new()
 	streamer.name = "IslandStreamer"
 	add_child(streamer)
@@ -158,6 +161,26 @@ func _start_bot() -> void:
 				_save_shot()
 			if args.has("quit") or args.has("shot"):
 				get_tree().quit(0 if ok else 1))
+
+
+## The music track for where she is (falls back while a track is missing).
+func _music_for(id: String) -> String:
+	if id == "sea":
+		return "ocean"
+	if id == "home_meadow":
+		return music_track
+	if Music.has_track(id):
+		return id
+	return {"fairy_ballet": "candy_clouds", "jungle_forest": "mushroom_forest"}.get(id, "ocean")
+
+
+func _physics_process(_delta: float) -> void:
+	# Home Meadow isn't an Island scene, so track "she's home" here.
+	var d := Vector2(player.global_position.x, player.global_position.z).length()
+	if d < HOME_RADIUS:
+		Game.current_island = "home_meadow"
+	elif Game.current_island == "home_meadow" and d > HOME_RADIUS + 8.0:
+		Game.current_island = "sea"
 
 
 func _process(_delta: float) -> void:

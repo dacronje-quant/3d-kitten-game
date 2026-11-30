@@ -40,17 +40,21 @@ func _init() -> void:
 static func summon(p: KittenPlayer) -> bool:
 	if not Game.has_flag("dock_open") or p.activity != null:
 		return false
-	# Only in properly deep water (she just wades in the shallows).
-	var q := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP * 2.0, p.global_position + Vector3.DOWN * 12.0, Layers.WORLD)
+	# Only where she'd otherwise be swept back to shore (she just wades in the
+	# shallows). The player respawns below -0.9, so anything deeper than
+	# -0.8 must summon or there's a dead zone off gentle beaches. The ray
+	# starts at her feet so a jetty above her doesn't count as "shallow".
+	var from := Vector3(p.global_position.x, minf(p.global_position.y, 0.0) + 0.1, p.global_position.z)
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 14.0, Layers.WORLD)
 	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty() and (hit.position as Vector3).y > -1.2:
+	if not hit.is_empty() and (hit.position as Vector3).y > -0.8:
 		return false
 	var d := Dolphin.new()
 	d.name = "Dolphin"
 	p.get_tree().current_scene.add_child(d)
 	d.global_position = Vector3(p.global_position.x, SEA_Y, p.global_position.z)
 	d.heading = atan2(p.facing().x, p.facing().z)
-	if not p.start_activity(d):
+	if not p.start_activity(d, true):
 		d.queue_free()
 		return false
 	return true
@@ -116,7 +120,17 @@ func drive(p: KittenPlayer, delta: float) -> void:
 	# Shallow water ahead? Hop off onto the land.
 	var next := global_position + _fwd() * speed * delta
 	var depth := _seabed(next + _fwd() * 1.2)
-	if depth > -1.15 and not _air:
+	if _air and depth > -0.2:
+		# Leaping at an island: land on it if it's low enough, else bonk.
+		if depth < _y + 0.8:
+			_hop_off(p, _fwd(), 5.0)
+			return
+		speed = 0.0
+		next = global_position
+	if _air:
+		_shore_t = 0.0
+		global_position = Vector3(next.x, _y + bob, next.z)
+	elif depth > -1.15:
 		speed = minf(speed, 0.5)
 		if wish.length() > 0.3:
 			_shore_t += delta
@@ -175,7 +189,7 @@ func on_action(p: KittenPlayer) -> void:
 
 func _hop_off(p: KittenPlayer, dir: Vector3, up := 8.0) -> void:
 	p.set_facing(atan2(dir.x, dir.z))
-	p.end_activity(dir * 4.5 + Vector3.UP * up)
+	p.end_activity(dir * 6.0 + Vector3.UP * up)
 	Sfx.play("splash", global_position, 1.2, -6.0)
 
 

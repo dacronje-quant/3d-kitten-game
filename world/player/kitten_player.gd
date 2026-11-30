@@ -313,7 +313,9 @@ func _safety(delta: float) -> void:
 	if is_on_floor():
 		_safe_timer -= delta
 		var col := floor_collider()
-		var still := not (col is ClimbPlatform and (col as ClimbPlatform).travel != Vector3.ZERO)
+		var plat := col as ClimbPlatform
+		# Not on movers, nor pads that crumble or blink away under her.
+		var still := plat == null or (plat.travel == Vector3.ZERO and plat.style != ClimbPlatform.Style.CRUMBLE and plat.style != ClimbPlatform.Style.BLINK)
 		if _safe_timer <= 0.0 and still and global_position.y > sea_level + 0.25:
 			last_safe = Transform3D(Basis.IDENTITY, global_position)
 			_safe_timer = 0.4
@@ -327,6 +329,8 @@ func _safety(delta: float) -> void:
 	if global_position.y < void_level:
 		respawn(last_safe)
 		return
+	if checkpoint and not is_instance_valid(checkpoint):
+		checkpoint = null
 	if checkpoint and not is_on_floor() and velocity.y < 0.0:
 		var cp_y := checkpoint.global_position.y
 		if global_position.y < cp_y - 6.0 and _air_peak_y > cp_y - 1.5:
@@ -543,8 +547,10 @@ func _drive_activity(delta: float, pressed: bool, action: bool) -> void:
 
 
 ## Hands control to an activity. Returns false if it's busy.
-func start_activity(a: Interactable) -> bool:
-	if activity or a == null or not a.can_use(self) or _activity_cooldown > 0.0:
+## `force` skips the short cooldown after the last one (the dolphin catching
+## her when she drops back into the sea right after hopping off).
+func start_activity(a: Interactable, force := false) -> bool:
+	if activity or a == null or not a.can_use(self) or (_activity_cooldown > 0.0 and not force):
 		return false
 	activity = a
 	a.rider = self
@@ -596,7 +602,8 @@ func best_interactable() -> Interactable:
 	for it in _nearby:
 		if not is_instance_valid(it) or not it.can_use(self):
 			continue
-		var d := global_position.distance_squared_to(it.global_position)
+		# Measure to the zone (a swing's node is up at its top bar).
+		var d := global_position.distance_squared_to(it.zone_center())
 		if d < best_d:
 			best_d = d
 			best = it

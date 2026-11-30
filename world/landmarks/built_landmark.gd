@@ -42,6 +42,10 @@ func climb_radius(h: float) -> float:
 	return r + 0.25
 
 
+func deck_inner_radius() -> float:
+	return maxf(maxf(_core(climb_top - 0.4), _core(climb_top - 0.2)), _core(climb_top - 0.02)) + 0.25
+
+
 ## Override: build the landmark into the three kits.
 func _shape(_solid: MeshKit, _deco: MeshKit, _glow: MeshKit, _rng: RandomNumberGenerator) -> void:
 	pass

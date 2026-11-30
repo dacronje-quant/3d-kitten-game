@@ -7,6 +7,8 @@ extends Node
 
 @export var load_radius := 200.0
 @export var unload_radius := 290.0
+## An island that must stay loaded whatever the distance (a cannon's target).
+var pinned := ""
 
 var distant: Array[DistantIsland] = []
 var loaded: Dictionary = {}       # island id -> Island
@@ -79,8 +81,14 @@ func _process(delta: float) -> void:
 		elif dist > unload_radius and loaded.has(id):
 			var isl: Island = loaded[id]
 			var kp := player as KittenPlayer
-			if kp and kp.activity and isl.is_ancestor_of(kp.activity):
+			if id == pinned or (kp and kp.activity and isl.is_ancestor_of(kp.activity)):
 				continue
+			if kp:
+				# Don't leave her holding a checkpoint on a freed island.
+				if kp.checkpoint and isl.is_ancestor_of(kp.checkpoint):
+					kp.clear_checkpoint()
+				if isl.floating:
+					kp.void_level = -INF
 			loaded.erase(id)
 			isl.queue_free()
 			d.show_silhouette(true)

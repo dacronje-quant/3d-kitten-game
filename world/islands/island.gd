@@ -36,12 +36,18 @@ func _ready() -> void:
 			if c is Node3D and c.get_meta("snap", false):
 				(c as Node3D).position.y = _ground(terrain, (c as Node3D).position)
 	for climb in find_children("*", "ClimbPath", true, false):
-		var chest := (climb as ClimbPath).chest()
-		if chest:
-			chest.opened.connect(_on_chest_opened)
-		var trio := (climb as ClimbPath).trio()
-		if trio:
-			trio.opened.connect(_on_chest_opened)
+		_bind_climb(climb as ClimbPath)
+		# Re-rolling climbs (Wizard's Tower) build a fresh chest after this.
+		(climb as ClimbPath).generated.connect(_bind_climb.bind(climb))
+
+
+func _bind_climb(climb: ClimbPath) -> void:
+	var chest := climb.chest()
+	if chest and not chest.opened.is_connected(_on_chest_opened):
+		chest.opened.connect(_on_chest_opened)
+	var trio := climb.trio()
+	if trio and not trio.opened.is_connected(_on_chest_opened):
+		trio.opened.connect(_on_chest_opened)
 
 
 func _ground(terrain: IslandTerrain, p: Vector3) -> float:
@@ -72,7 +78,8 @@ func _physics_process(_delta: float) -> void:
 	if p == null:
 		return
 	var d := Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length()
-	var on := d < radius * 1.25 and p.global_position.y > global_position.y - 30.0
+	var gy := global_position.y + ground_y
+	var on := d < radius * 1.25 and p.global_position.y > gy - 30.0
 	if on and not _on:
 		Game.current_island = island_id
 		if not Game.has_flag("visited_" + island_id):
@@ -81,7 +88,10 @@ func _physics_process(_delta: float) -> void:
 		Game.current_island = "sea"
 	_on = on
 	if floating:
-		p.void_level = global_position.y + ground_y - void_depth if on else -INF
+		# Keep catching falls a little way past the rim too (jumping off the
+		# edge), but never during a ride (cannon arcs pass below it).
+		var near := d < radius * 2.0 and p.global_position.y > gy - void_depth - 20.0
+		p.void_level = gy - void_depth if (on or near) and p.activity == null else -INF
 
 
 func _on_chest_opened() -> void:

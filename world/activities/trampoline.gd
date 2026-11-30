@@ -53,7 +53,9 @@ func bounce() -> float:
 func bounce_for(p: KittenPlayer) -> float:
 	var now := Time.get_ticks_msec() * 0.001
 	var held := p.jump_is_held()
-	if now - _last > 1.6:
+	# Fresh start after a pause, or after settling to a stop (else a quick
+	# re-hop would stay stuck at no bounce).
+	if now - _last > 1.6 or _height <= 0.0:
 		_height = first_bounce + (0.6 if held else 0.0)
 	elif held:
 		_height = minf(_height + 1.1, max_height)

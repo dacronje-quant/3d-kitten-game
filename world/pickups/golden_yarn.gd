@@ -51,6 +51,11 @@ func _ready() -> void:
 	mi.mesh = yarn_mesh()
 	_vis.add_child(mi)
 	var light := OmniLight3D.new()
+	# Mobile renders at most 8 omni lights per mesh: fade small lights out
+	# with distance so only nearby ones count against the big terrain/sea meshes.
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 24.0
+	light.distance_fade_length = 6.0
 	light.light_color = Color(1.0, 0.8, 0.4)
 	light.light_energy = 0.8
 	light.omni_range = 3.0
@@ -98,6 +103,12 @@ func _on_body(body: Node) -> void:
 	if not pickable or _taken or not body is KittenPlayer:
 		return
 	take(body)
+
+
+## Saves the yarn straight away (chests call this the moment they open);
+## take() then just plays the pick-up.
+func credit() -> void:
+	Game.collect_yarn(Game.id_for(self), false)
 
 
 func take(player: Node3D) -> void:

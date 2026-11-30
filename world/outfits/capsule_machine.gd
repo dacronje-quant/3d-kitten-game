@@ -106,8 +106,10 @@ func begin(p: KittenPlayer) -> void:
 	_busy = 1.2
 	Sfx.play("whee", global_position, 1.4, -6.0)
 	var won := OutfitCatalog.roll(1, Game.owned)
+	if not won.is_empty():
+		Game.unlock_item(won[0], false, false)
 	var from := global_position + global_transform.basis.z * 0.9 + Vector3.UP * 0.4
 	get_tree().create_timer(1.0).timeout.connect(func() -> void:
-		if not won.is_empty():
+		if not won.is_empty() and is_instance_valid(p) and is_inside_tree():
 			RewardPop.spawn(get_tree().current_scene, from, won[0], p))
 	p.end_activity()

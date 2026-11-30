@@ -16,6 +16,11 @@ extends Node3D
 const P := ClimbPlatform.Style
 const GEN_META := "climb_generated"
 
+## Emitted after a (re)build, so things bound to the old chest can re-bind.
+signal generated
+
+var _need_all_yarn := true
+
 @export_tool_button("Regenerate", "Reload") var regenerate_button := regenerate
 @export_tool_button("Clear", "Remove") var clear_button := clear
 
@@ -139,7 +144,11 @@ func top_yarn() -> GoldenYarn:
 ## with derived seeds, so every seed gives a finished climb (still deterministic).
 func generate(scene_owner: Node = null) -> bool:
 	for attempt in 8:
+		# Early attempts insist on every side Golden Yarn Ball being placed
+		# (so each island really has its 5); the last ones accept fewer.
+		_need_all_yarn = attempt < 6
 		if _generate_once(scene_owner, seed + attempt * 7919):
+			generated.emit()
 			return true
 	push_warning("ClimbPath: no finished layout for seed %d" % seed)
 	return false
@@ -204,6 +213,10 @@ func _generate_once(scene_owner: Node, rng_seed: int) -> bool:
 		var remaining: float = top - y
 		# Final hop onto the deck.
 		if remaining <= m.jump_height * comfort_end and _dist_xz(prev.get("c_end", prev.c)) >= deck_r + 0.3:
+			if yarn_left > 0 and _need_all_yarn:
+				if verbose:
+					print("ClimbPath: only placed %d of %d side yarn, retrying" % [side_yarn - yarn_left, side_yarn])
+				return false
 			_finish(prev, ang, remaining)
 			return true
 		var floor_i := _floor_of(y)
@@ -525,7 +538,7 @@ func _finish(prev: Dictionary, ang: float, remaining: float) -> void:
 	deck.name = "Deck"
 	deck.style = P.DECK
 	deck.radius = _landmark.deck_radius
-	deck.inner_radius = _landmark.climb_radius(top)
+	deck.inner_radius = _landmark.deck_inner_radius()
 	var arrive := atan2(from.z, from.x)
 	deck.gaps = PackedFloat32Array([arrive])
 	deck.position = Vector3(0, top, 0)
@@ -543,9 +556,11 @@ func _finish(prev: Dictionary, ang: float, remaining: float) -> void:
 		var trio_node := ChestTrio.new()
 		trio_node.name = "ChestTrio"
 		trio_node.flag = chest_flag
+		cr = (_landmark.deck_radius + deck.inner_radius) * 0.5
 		trio_node.position = _polar(ca, cr, top)
-		var to_e := land - trio_node.position
-		trio_node.rotation.y = atan2(to_e.x, to_e.z)
+		# Face out from the tower and curve the row round the balcony.
+		trio_node.rotation.y = atan2(cos(ca), sin(ca))
+		trio_node.arc_radius = cr
 		_add(trio_node)
 		return
 	if reward == 1:

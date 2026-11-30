@@ -19,6 +19,7 @@ const TITLES := {"home_meadow": "Home Meadow", "beach_bay": "Beach Bay", "mushro
 @export var only: PackedStringArray = PackedStringArray()
 
 var _barrel: Node3D
+var _aim_tw: Tween
 var _label: Label3D
 var _choices: Array[String] = []
 var _choice := 0
@@ -45,7 +46,7 @@ func _ready() -> void:
 	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.45, 0)), Vector3(1.3, 0.5, 1.8), wood, wood.lightened(0.1))
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-0.6, 0.6]:
-			mk.cylinder(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(sx * 0.75, 0.4, sz)), 0.42, 0.42, 0.14, 12, Color(0.4, 0.3, 0.22), true, 1, Color(1.0, 0.82, 0.35))
+			mk.cylinder(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(sx * 0.75, 0.42, sz)), 0.42, 0.42, 0.14, 12, Color(0.4, 0.3, 0.22), true, 1, Color(1.0, 0.82, 0.35))
 	var mi := MeshInstance3D.new()
 	mi.mesh = mk.commit()
 	add_child(mi, false, Node.INTERNAL_MODE_BACK)
@@ -62,7 +63,7 @@ func _ready() -> void:
 	var bi := MeshInstance3D.new()
 	bi.mesh = bk.commit()
 	_barrel.add_child(bi)
-	_barrel.rotation.x = 0.55
+	_barrel.rotation.x = -0.55
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.PLATFORM
 	body.collision_mask = 0
@@ -124,9 +125,10 @@ func begin(p: KittenPlayer) -> void:
 
 
 func finish(p: KittenPlayer) -> void:
+	_pin("")
 	_label.visible = false
 	_flying = false
-	_barrel.rotation = Vector3(0.55, 0.0, 0.0)
+	_barrel.rotation = Vector3(-0.55, 0.0, 0.0)
 	if p.camera:
 		p.camera.ride_distance = 0.0
 
@@ -143,6 +145,13 @@ func _target(id: String) -> Transform3D:
 	return d.global_transform if d else global_transform
 
 
+## Keeps the island she's flying to loaded until she lands ("" releases).
+func _pin(id: String) -> void:
+	var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
+	if streamer:
+		streamer.pinned = id
+
+
 ## Where an island is (for aiming) without loading it.
 func _target_pos(id: String) -> Vector3:
 	if id == "home_meadow":
@@ -157,9 +166,13 @@ func _aim(p: KittenPlayer) -> void:
 	var id := _choices[_choice]
 	_label.text = TITLES.get(id, id)
 	var to := _target_pos(id) - global_position
-	var yaw := atan2(to.x, to.z)
-	var tw := create_tween()
-	tw.tween_property(_barrel, "global_rotation:y", yaw, 0.35).set_trans(Tween.TRANS_BACK)
+	# Turn the short way round (local yaw, no wrap across +-PI).
+	var local_yaw := atan2(to.x, to.z) - global_rotation.y
+	var goal := _barrel.rotation.y + wrapf(local_yaw - _barrel.rotation.y, -PI, PI)
+	if _aim_tw and _aim_tw.is_valid():
+		_aim_tw.kill()
+	_aim_tw = create_tween()
+	_aim_tw.tween_property(_barrel, "rotation:y", goal, 0.35).set_trans(Tween.TRANS_BACK)
 	if p.camera:
 		p.camera.vista(atan2(-to.x, -to.z), 1.4)
 
@@ -170,9 +183,11 @@ func drive(p: KittenPlayer, delta: float) -> void:
 		return
 	_aim_cd = maxf(0.0, _aim_cd - delta)
 	var s := p.stick()
-	if p.camera and s.length() > 0.6 and _aim_cd <= 0.0 and _choices.size() > 1:
-		var right := Vector3(cos(p.camera.yaw), 0.0, -sin(p.camera.yaw))
-		_choice = (_choice + (1 if s.dot(right) > 0.0 else -1) + _choices.size()) % _choices.size()
+	var right := Vector3(cos(p.camera.yaw), 0.0, -sin(p.camera.yaw)) if p.camera else Vector3.RIGHT
+	var side := s.dot(right)
+	# Only a clear left/right push picks the next island (not forward/back).
+	if absf(side) > 0.6 and absf(side) > s.length() * 0.7 and _aim_cd <= 0.0 and _choices.size() > 1:
+		_choice = (_choice + (1 if side > 0.0 else -1) + _choices.size()) % _choices.size()
 		_aim_cd = 0.45
 		Sfx.play("click", global_position, 1.2)
 		_aim(p)
@@ -184,15 +199,12 @@ func drive(p: KittenPlayer, delta: float) -> void:
 	p.kitten.anim = Kitten.Anim.SIT
 
 
-## Tap the cannon button: the next island.
+## Tap the cannon button: hop back out (stick left/right picks the island,
+## jump fires).
 func on_action(p: KittenPlayer) -> void:
-	if _flying or _choices.size() < 2:
-		if not _flying:
-			p.end_activity(p.facing() * -2.0 + Vector3.UP * 5.0)
+	if _flying:
 		return
-	_choice = (_choice + 1) % _choices.size()
-	Sfx.play("click", global_position, 1.2)
-	_aim(p)
+	p.end_activity(p.facing() * -2.5 + Vector3.UP * 5.0)
 
 
 ## Jump: FIRE!
@@ -201,6 +213,7 @@ func on_jump(p: KittenPlayer) -> void:
 		return
 	var id := _choices[_choice]
 	var land := _target(id)
+	_pin(id)
 	_from = p.global_position
 	_to = land.origin + Vector3.UP * 0.3
 	var dist := Vector2(_to.x - _from.x, _to.z - _from.z).length()

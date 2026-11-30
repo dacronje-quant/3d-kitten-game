@@ -109,23 +109,29 @@ func set_breed(path: String) -> void:
 	_mark_dirty(0.5)
 
 
-func collect_yarn(id: String) -> void:
+func collect_yarn(id: String, notify := true) -> void:
+	if yarn_ids.has(id):
+		if notify:
+			toast.emit("yarn", "Golden Yarn Ball!")
+		return
 	collected[id] = true
 	yarn_ids[id] = true
 	yarn += 1
 	yarn_changed.emit(yarn)
-	toast.emit("yarn", "Golden Yarn Ball!")
+	if notify:
+		toast.emit("yarn", "Golden Yarn Ball!")
 	_mark_dirty(0.0)
 
 
 ## Gives her an outfit item and puts it on. Returns false if she had it already.
-func unlock_item(id: String, wear := true) -> bool:
+func unlock_item(id: String, wear := true, notify := true) -> bool:
 	var fresh_item := not owned.has(id)
 	owned[id] = true
 	if wear:
 		equip(id)
 	if fresh_item:
-		item_unlocked.emit(id)
+		if notify:
+			item_unlocked.emit(id)
 		_mark_dirty(0.0)
 	return fresh_item
 

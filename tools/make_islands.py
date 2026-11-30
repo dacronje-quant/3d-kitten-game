@@ -164,6 +164,11 @@ def col(c):
     return "Color(%s, %s, %s, 1)" % tuple(f(x) for x in c)
 
 
+def xform_s(x, y, z, sz):
+    """Identity basis squashed along z (oval islands)."""
+    return "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, %s, %s, %s, %s)" % (f(sz), f(x), f(y), f(z))
+
+
 def xform(x, y, z, yaw=0.0):
     c, s = math.cos(yaw), math.sin(yaw)
     # Godot stores basis rows: Ry(yaw) = [[c,0,s],[0,1,0],[-s,0,c]].
@@ -215,7 +220,7 @@ def make(iid, spec):
 
     nodes.append('[node name="Terrain" type="Node3D" parent="."]\ntransform = %s\nscript = %s\nprofile = SubResource("Profile")' % (xform(0, lift, 0), res(SCRIPTS["terrain"])))
     if lift:
-        nodes.append('[node name="FloatingBase" type="Node3D" parent="."]\ntransform = %s\nscript = %s\nradius = %s' % (xform(0, lift - 0.5, 0), res(SCRIPTS["floating"]), f(R * 1.05)))
+        nodes.append('[node name="FloatingBase" type="Node3D" parent="."]\ntransform = %s\nscript = %s\nradius = %s' % (xform_s(0, lift - 2.5, 0, st[1]), res(SCRIPTS["floating"]), f(R * 1.05)))
 
     lm_script, lm_name, lm_props = spec["landmark"]
     lm = ['[node name="Landmark" type="Node3D" parent="."]', "transform = " + xform(0, top_y, 0), "script = " + res("res://world/landmarks/" + lm_script)]

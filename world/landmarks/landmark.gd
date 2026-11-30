@@ -27,6 +27,13 @@ func climb_radius(_h: float) -> float:
 	return 1.5
 
 
+## The wall's radius right at deck height (the deck ring's inner edge):
+## climb_radius() looks a little above and below, which would catch an
+## overhang above the deck and leave a gap she can fall through.
+func deck_inner_radius() -> float:
+	return climb_radius(climb_top)
+
+
 ## World-space point on the axis at the height of `world_pos`.
 func axis_point(world_pos: Vector3) -> Vector3:
 	return Vector3(global_position.x, world_pos.y, global_position.z)

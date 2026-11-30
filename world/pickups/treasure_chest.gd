@@ -131,6 +131,7 @@ func _on_body(body: Node) -> void:
 
 func open(player: KittenPlayer) -> void:
 	_open = true
+	_yarn.credit()
 	Game.set_flag(flag)
 	Sfx.play("sparkle", global_position)
 	var tw := create_tween()
@@ -139,12 +140,16 @@ func open(player: KittenPlayer) -> void:
 	_yarn.visible = true
 	tw.tween_property(_yarn, "position:y", 2.4, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.5)
-	tw.tween_callback(func() -> void: _yarn.take(player))
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(player):
+			_yarn.take(player))
 	# Every treasure chest also has an outfit item inside.
 	var won := OutfitCatalog.roll(1, Game.owned)
 	if not won.is_empty():
 		tw.tween_interval(0.6)
+		Game.unlock_item(won[0], false, false)
 		tw.tween_callback(func() -> void:
-			RewardPop.spawn(get_tree().current_scene, global_position + Vector3.UP * 0.8, won[0], player))
+			if is_instance_valid(player):
+				RewardPop.spawn(get_tree().current_scene, global_position + Vector3.UP * 0.8, won[0], player))
 	opened.emit()
 	player.celebrate()

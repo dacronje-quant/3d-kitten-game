@@ -11,6 +11,9 @@ signal opened
 ## Save flag for "the first pick" (which also gives a Golden Yarn Ball).
 @export var flag := "trio_chest"
 @export var spacing := 1.7
+## > 0: the chests curve round a circle this far behind the node (local -Z),
+## so on a round tower balcony all three stay on the deck.
+@export var arc_radius := 0.0
 
 var items: Array[String] = []
 var _chests: Array[Node3D] = []
@@ -23,8 +26,13 @@ func _ready() -> void:
 	for i in 3:
 		var c := Node3D.new()
 		c.name = "Chest%d" % i
-		c.position = Vector3((i - 1) * spacing, 0, -absf(i - 1) * 0.5)
-		c.rotation.y = -(i - 1) * 0.35
+		if arc_radius > 0.0:
+			var a := (i - 1) * spacing / arc_radius
+			c.position = Vector3(sin(a) * arc_radius, 0, cos(a) * arc_radius - arc_radius)
+			c.rotation.y = a
+		else:
+			c.position = Vector3((i - 1) * spacing, 0, -absf(i - 1) * 0.5)
+			c.rotation.y = -(i - 1) * 0.35
 		add_child(c, false, Node.INTERNAL_MODE_BACK)
 		_chests.append(c)
 		var mk := MeshKit.new()
@@ -60,6 +68,11 @@ func _ready() -> void:
 		if Engine.is_editor_hint():
 			continue
 		var glow := OmniLight3D.new()
+		# Mobile renders at most 8 omni lights per mesh: fade small lights out
+		# with distance so only nearby ones count against the big terrain/sea meshes.
+		glow.distance_fade_enabled = true
+		glow.distance_fade_begin = 24.0
+		glow.distance_fade_length = 6.0
 		glow.light_color = band
 		glow.light_energy = 0.8
 		glow.omni_range = 2.5
@@ -79,7 +92,8 @@ func _ready() -> void:
 		var idx := i
 		area.body_entered.connect(func(b: Node) -> void:
 			if b is KittenPlayer:
-				pick(idx, b as KittenPlayer))
+				# Deferred: adding the yarn's Area3D inside a physics callback is refused.
+				pick.call_deferred(idx, b as KittenPlayer))
 	if not Engine.is_editor_hint():
 		items = OutfitCatalog.roll(3, Game.owned)
 
@@ -100,13 +114,16 @@ func pick(i: int, player: KittenPlayer) -> void:
 		yarn.pickable = false
 		_chests[i].add_child(yarn)
 		yarn.position = Vector3(0, 1.0, 0)
+		yarn.credit()
 		get_tree().create_timer(2.2).timeout.connect(func() -> void:
-			if is_instance_valid(yarn):
+			if is_instance_valid(yarn) and is_instance_valid(player):
 				yarn.take(player))
 	player.celebrate()
 	opened.emit()
 	# Then peek inside the other two.
 	get_tree().create_timer(1.0).timeout.connect(func() -> void:
+		if not is_inside_tree():
+			return
 		for k in 3:
 			if k != i:
 				_open_lid(k)

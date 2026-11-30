@@ -70,5 +70,21 @@
     "trim_start_s": 2.5,
     "trim_end_s": 3.5,
     "crossfade_s": 3.0
+  },
+  {
+    "id": "fairy_ballet",
+    "title": "Fairy Ballet Isle",
+    "prompt": "Delicate fairy ballet music-box waltz in E major at 88 BPM in 3/4 time. Twinkling celesta and music-box melody, soft Harp arpeggios, gentle Pizzicato strings, airy Flute, and light Glockenspiel sparkles. Graceful, dainty, dreamy pastel fairy garden atmosphere, peaceful and enchanting. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
+  },
+  {
+    "id": "jungle_forest",
+    "title": "Jungle Forest",
+    "prompt": "Playful gentle jungle adventure groove in F major at 98 BPM. Bouncy Marimba and Kalimba patterns, soft hand drums and shakers, warm Wooden Flute melody, light Steel-string Guitar plucks, and leafy airy pads. Curious, sunny, friendly rainforest atmosphere with a light skip, peaceful and fun. Purely instrumental only, no vocals, no singing, no humming, no lyrics, no spoken words. Steady gentle energy from start to finish with no sudden silence or dramatic ending, suitable for seamless looping video game background music.",
+    "trim_start_s": 2.5,
+    "trim_end_s": 3.5,
+    "crossfade_s": 3.0
   }
 ]
