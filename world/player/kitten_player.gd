@@ -69,6 +69,10 @@ var _was_on_floor := true
 var _air_peak_y := 0.0
 var _idle := 0.0
 var _safe_timer := 0.0
+## Seconds she has been pinned: trying to move, yet not moving at all (see _unwedge).
+var _wedge_t := 0.0
+## How many times she has been popped free (tests read this).
+var unwedges := 0
 var _land_squash := 0.0
 var _yaw := 0.0
 var _shadow: MeshInstance3D
@@ -357,6 +361,7 @@ func _physics_process(delta: float) -> void:
 	velocity = Vector3(hv.x, vy, hv.z)
 
 	move_and_slide()
+	_check_wedged(delta)
 	_push_bodies(hv)
 	var under := floor_collider()
 	if under and under.has_method("on_stood"):
@@ -538,6 +543,50 @@ func _safety(delta: float) -> void:
 		return_offer = 0.0
 	# (No automatic trip back to the lantern: jumping off a climb to go and do
 	# something else is allowed. See return_offer.)
+
+
+## Pinned in a crease of collision (a physics snag): the body still "wants" to
+## move fast, but its real motion is zero. Pushing into a wall does not count,
+## because move_and_slide already strips the blocked part of the velocity.
+func _check_wedged(delta: float) -> void:
+	if activity == null and velocity.length() > 2.0 and get_real_velocity().length() < 0.05:
+		_wedge_t += delta
+		if _wedge_t > 0.45:
+			_wedge_t = 0.0
+			_unwedge()
+	else:
+		_wedge_t = 0.0
+
+
+## True when her capsule (a touch smaller, lifted off the floor) fits at `feet`.
+func _clear_at(feet: Vector3) -> bool:
+	var cap := CapsuleShape3D.new()
+	cap.radius = metrics.capsule_radius * 0.9
+	cap.height = maxf(metrics.capsule_height * 0.9, cap.radius * 2.0)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	q.transform = Transform3D(Basis.IDENTITY, feet + Vector3.UP * (metrics.capsule_height * 0.5 + 0.06))
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Pops her free: the nearest clear spot a little up and out, else her last safe spot.
+func _unwedge() -> void:
+	unwedges += 1
+	var out := get_floor_normal() if is_on_floor() else Vector3.UP
+	out.y = 0.0
+	out = out.normalized() if out.length() > 0.05 else Vector3.ZERO
+	for off: Vector3 in [Vector3.UP * 0.35, Vector3.UP * 0.35 + out * 0.45, Vector3.UP * 0.7 + out * 0.8,
+			Vector3.UP * 1.1, Vector3.UP * 0.9 + out * 1.4]:
+		if _clear_at(global_position + off):
+			global_position += off
+			velocity = Vector3(0.0, 2.0, 0.0) + out * 1.5
+			_sparkle.global_position = global_position + Vector3.UP * 0.3
+			_sparkle.restart()
+			Sfx.play("boing", global_position, 1.3, -6.0)
+			return
+	respawn(last_safe)
 
 
 func respawn(xf: Transform3D) -> void:

@@ -31,6 +31,8 @@ const LEAVES: Array[Color] = [Color(0.34, 0.62, 0.27), Color(0.42, 0.7, 0.3), Co
 const GROOVES := 9
 
 var _built := false
+## Root cylinders as built ({xf, r0, r1, len}), for the convex collision.
+var _roots: Array[Dictionary] = []
 var _pending := false
 
 
@@ -98,9 +100,12 @@ func build() -> void:
 	body.collision_layer = Layers.WORLD
 	body.collision_mask = 0
 	body.set_meta("_oak_built", true)
-	var cs := CollisionShape3D.new()
-	cs.shape = trunk_mesh.create_trimesh_shape()
-	body.add_child(cs)
+	# Convex pieces, not one triangle mesh: a trimesh's internal edges where a
+	# root meets the flared trunk could pin her in place ("stuck in the tree").
+	for shape in _collision_shapes():
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
 	add_child(body, false, Node.INTERNAL_MODE_BACK)
 
 
@@ -114,9 +119,7 @@ func _build_trunk(mk: MeshKit) -> void:
 		var r := _r(y)
 		for i in segs + 1:
 			var a := TAU * float(i % segs) / segs
-			var groove := 1.0 + (0.06 if (i % 2) == 0 else -0.02)
-			groove += 0.03 * sin(y * 0.7 + i * 1.3)
-			var p := Vector3(cos(a) * r * groove, y, sin(a) * r * groove)
+			var p := _trunk_point(i, y, r)
 			var n := Vector3(cos(a), 0.15, sin(a)).normalized()
 			var col := BARK if (i % 2) == 0 else BARK_DARK
 			col = col.lerp(Color(0.38, 0.5, 0.26), clampf(1.0 - y / 1.5, 0.0, 1.0) * 0.35)
@@ -131,6 +134,43 @@ func _build_trunk(mk: MeshKit) -> void:
 			mk.add_tri_idx(a, d, c, mk.normals[a])
 
 
+## One vertex of the grooved trunk (shared by the mesh and its collision).
+func _trunk_point(i: int, y: float, r: float) -> Vector3:
+	var segs := GROOVES * 2
+	var a := TAU * float(i % segs) / segs
+	var groove := 1.0 + (0.06 if (i % 2) == 0 else -0.02)
+	groove += 0.03 * sin(y * 0.7 + i * 1.3)
+	return Vector3(cos(a) * r * groove, y, sin(a) * r * groove)
+
+
+## Collision: the trunk as a stack of convex rings, each root as a convex hull.
+func _collision_shapes() -> Array[Shape3D]:
+	var out: Array[Shape3D] = []
+	var segs := GROOVES * 2
+	var h_top := trunk_height()
+	var rings := int(h_top / 0.8)
+	for j in rings:
+		var pts := PackedVector3Array()
+		for jj in [j, j + 1]:
+			var y := -1.5 + (h_top + 1.5) * float(jj) / rings
+			for i in segs:
+				pts.append(_trunk_point(i, y, _r(y)))
+		var hull := ConvexPolygonShape3D.new()
+		hull.points = pts
+		out.append(hull)
+	for root in _roots:
+		var xf: Transform3D = root.xf
+		var pts := PackedVector3Array()
+		for k in 10:
+			var a := TAU * k / 10.0
+			pts.append(xf * Vector3(cos(a) * root.r0, 0.0, sin(a) * root.r0))
+			pts.append(xf * Vector3(cos(a) * root.r1, root.len, sin(a) * root.r1))
+		var hull := ConvexPolygonShape3D.new()
+		hull.points = pts
+		out.append(hull)
+	return out
+
+
 func _basis_y(dir: Vector3) -> Basis:
 	var y := dir.normalized()
 	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
@@ -139,6 +179,7 @@ func _basis_y(dir: Vector3) -> Basis:
 
 
 func _build_roots(mk: MeshKit, rng: RandomNumberGenerator) -> void:
+	_roots.clear()
 	var count := 7
 	for k in count:
 		var a := TAU * (float(k) + rng.randf_range(-0.2, 0.2)) / count
@@ -146,7 +187,10 @@ func _build_roots(mk: MeshKit, rng: RandomNumberGenerator) -> void:
 		var start := out * (_r(1.0) * 0.85) + Vector3.UP * 1.1
 		var end := out * (trunk_radius + root_flare + rng.randf_range(1.6, 2.6)) + Vector3.DOWN * 0.45
 		var dir := end - start
-		mk.cylinder(Transform3D(_basis_y(dir), start), rng.randf_range(0.6, 0.8), 0.18, dir.length(), 9, BARK, true, 3, BARK_DARK, 0.08)
+		var r0 := rng.randf_range(0.6, 0.8)
+		var xf := Transform3D(_basis_y(dir), start)
+		mk.cylinder(xf, r0, 0.18, dir.length(), 9, BARK, true, 3, BARK_DARK, 0.08)
+		_roots.append({"xf": xf, "r0": r0, "r1": 0.18, "len": dir.length()})
 
 
 func _build_branches(mk: MeshKit, rng: RandomNumberGenerator) -> void:

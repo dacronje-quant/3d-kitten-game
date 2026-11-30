@@ -27,6 +27,9 @@ extends Node3D
 ##   --creator               open the start-of-game Cat Creator (with --welcome: returning view)
 ##   --creatortest           open the Cat Creator, customise a kitten, save and play (PASS/FAIL)
 ##   --wave1test             verify XP, emotes, rescues, morph pads, 6 rides, size treats (PASS/FAIL)
+##   --place=x,y,z           start her at that world position (screenshots, debugging)
+##   --stucktest             drop her all round and up the Giant Oak, wander like a kid, then
+##                           try every way out; fails if anywhere traps her (--stuck-shard=k/n)
 ##   --schooltest            verify Cat School, Miss Whiskers picker, Stop/Go, Copy Teacher, Color Dash & return (PASS/FAIL)
 ##   --controllertest        verify gamepad actions, touch auto-hide, camera pitch/zoom, B cancel/dash, EmoteWheel, WorldMap & Copy Teacher (PASS/FAIL)
 ##   --school=stop_go        warp straight into a Cat School Sky Schoolyard mini-game (stop_go|copy_teacher|color_dash)
@@ -133,6 +136,9 @@ func _apply_args() -> void:
 			p = plat.global_transform * Vector3(cos(a) * r, 0.3, sin(a) * r)
 		var out: Vector3 = p - (climb.get_parent() as Node3D).global_position
 		player.place_at(p, atan2(-out.z, out.x))
+	if args.has("place"):
+		var xyz := str(args.place).split(",")
+		player.place_at(Vector3(float(xyz[0]), float(xyz[1]), float(xyz[2])))
 	if args.has("yaw"):
 		follow.yaw = deg_to_rad(float(args.yaw))
 		follow._manual_timer = 999.0
@@ -161,6 +167,8 @@ func _apply_args() -> void:
 		_ability_test()
 	if args.has("towertest"):
 		_tower_test()
+	if args.has("stucktest"):
+		_stuck_test()
 	if args.has("wardrobetest"):
 		_wardrobe_test()
 	if args.has("creatortest"):
@@ -210,8 +218,8 @@ func _apply_args() -> void:
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
-		"schooltest", "controllertest", "school",
-		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf"]:
+		"schooltest", "controllertest", "stucktest", "school",
+		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
 		if args.has(k):
 			return true
 	return false
@@ -1742,3 +1750,91 @@ func _controller_test() -> void:
 		print("CTRL %-16s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
 	print("CONTROLLERTEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)
+
+
+## Hunts for spots round the Giant Oak where she can get trapped: drops her at
+## many points (round the roots, up the trunk, on every climb piece), wanders
+## like a kid for a few seconds, then tries all eight directions with jumps.
+## Anywhere none of them gets her a metre away counts as stuck.
+func _stuck_test() -> void:
+	player.ai_active = true
+	await _wait(0.4)
+	var shard := 0
+	var shards := 1
+	if args.has("stuck-shard"):
+		var parts := str(args.get("stuck-shard")).split("/")
+		shard = int(parts[0])
+		shards = maxi(1, int(parts[1]))
+	var base := oak.global_position
+	var starts: Array[Vector3] = []
+	var h := 0.0
+	while h <= oak.climb_top + 1.0:
+		var r := oak.climb_radius(h)
+		for i in 16:
+			var a := TAU * (i + 0.5 * fmod(h, 2.0)) / 16.0
+			for dr in [0.15, 0.7, 1.8]:
+				starts.append(base + Vector3(cos(a) * (r + dr), h + 0.6, sin(a) * (r + dr)))
+		h += 1.5 if h < 4.0 else 3.0
+	for plat in climb.route():
+		if plat.style == ClimbPlatform.Style.DECK:
+			# The deck rings the trunk: start on its walkable ring, not inside the trunk.
+			var ga: float = plat.gaps[0] if not plat.gaps.is_empty() else 0.0
+			var gr := (plat.radius + plat.inner_radius) * 0.5
+			for k in 4:
+				var da := ga + PI * 0.5 * k + 0.4
+				starts.append(plat.global_transform * Vector3(cos(da) * gr, 0.5, sin(da) * gr))
+		else:
+			starts.append(plat.global_position + Vector3.UP * 0.5)
+	var rng := RandomNumberGenerator.new()
+	var stuck: Array[String] = []
+	var tried := 0
+	var only := int(args.get("stuck-only", -1))
+	for idx in starts.size():
+		if idx % shards != shard or (only >= 0 and idx != only):
+			continue
+		tried += 1
+		rng.seed = 7000 + idx
+		player.velocity = Vector3.ZERO
+		player.place_at(starts[idx], rng.randf() * TAU)
+		# Wander like a kid: new heading every ~0.6 s, jumps now and then.
+		var t := 0.0
+		var heading := Vector3.ZERO
+		while t < 4.0:
+			if fmod(t, 0.6) < 0.02:
+				var to_trunk := (base - player.global_position) * Vector3(1, 0, 1)
+				var ang := rng.randf() * TAU
+				heading = Vector3(cos(ang), 0.0, sin(ang))
+				if rng.randf() < 0.4 and to_trunk.length() > 0.1:
+					heading = to_trunk.normalized()
+			player.ai_move = heading
+			player.ai_jump = fmod(t, 1.1) < 0.4 and rng.randf() < 0.8
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+		# Try every way out.
+		var from := player.global_position
+		var free := false
+		for k in 8:
+			var a := TAU * k / 8.0
+			var start := player.global_position
+			var tt := 0.0
+			while tt < 1.3:
+				player.ai_move = Vector3(cos(a), 0.0, sin(a))
+				player.ai_jump = fmod(tt, 0.5) < 0.3
+				await get_tree().physics_frame
+				tt += get_physics_process_delta_time()
+				if only >= 0 and Engine.get_physics_frames() % 8 == 0:
+					print("TRACE dir=%d pos=%s vel=%s floor=%s n=%s wall=%s" % [k * 45, player.global_position, player.velocity, player.is_on_floor(), player.get_floor_normal(), player.is_on_wall()])
+			if player.global_position.distance_to(start) > 1.0 or player.global_position.distance_to(from) > 1.0:
+				free = true
+				break
+		player.ai_move = Vector3.ZERO
+		player.ai_jump = false
+		if not free:
+			var rel := from - base
+			var act := player.activity
+			stuck.append("start#%d (%.1f, %.1f, %.1f) -> stuck at (%.2f, %.2f, %.2f) rel(%.2f, %.2f, %.2f) on_floor=%s activity=%s emote=%s" % [
+				idx, starts[idx].x, starts[idx].y, starts[idx].z, from.x, from.y, from.z, rel.x, rel.y, rel.z, player.is_on_floor(),
+				("%s(%s) at %s" % [act.name, act.get_script().resource_path.get_file(), act.get_path()]) if act else "none", player.active_emote])
+			print("STUCK ", stuck[-1])
+	print("STUCKTEST %s  (%d stuck of %d starts, %d popped free, shard %d/%d)" % ["PASS" if stuck.is_empty() else "FAIL", stuck.size(), tried, player.unwedges, shard, shards])
+	get_tree().quit(0 if stuck.is_empty() else 1)
