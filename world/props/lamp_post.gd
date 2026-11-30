@@ -21,6 +21,9 @@ func _ready() -> void:
 	var sp := SphereMesh.new()
 	sp.radius = 0.2
 	sp.height = 0.36
+	# The default sphere is ~2k triangles; a tiny bulb needs far fewer.
+	sp.radial_segments = 12
+	sp.rings = 6
 	bulb.mesh = sp
 	var m := StandardMaterial3D.new()
 	m.albedo_color = glow
@@ -42,6 +45,11 @@ func _ready() -> void:
 	bright.add_to_group("night_lights")
 	add_child(bright, false, Node.INTERNAL_MODE_BACK)
 	var light := OmniLight3D.new()
+	# Mobile renders at most 8 omni lights per mesh: fade small lights out
+	# with distance so only nearby ones count against the big terrain/sea meshes.
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 24.0
+	light.distance_fade_length = 6.0
 	light.light_color = glow
 	light.light_energy = 1.4
 	light.omni_range = 6.5

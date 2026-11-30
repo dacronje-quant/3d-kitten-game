@@ -25,7 +25,8 @@ void fragment() {
 
 	float ang = acos(clamp(q.z, -1.0, 1.0));
 	float r = ang / iris_angle;
-	float theta = atan(q.y, q.x);
+	// atan(0, 0) at the exact eye centre is NaN on some GPUs (bloom squares).
+	float theta = abs(q.x) + abs(q.y) > 1e-5 ? atan(q.y, q.x) : 0.0;
 	vec3 col;
 	if (r < 1.0) {
 		float streak = 0.86 + 0.14 * sin(theta * 23.0 + sin(theta * 7.0) * 2.0);
@@ -48,8 +49,9 @@ void fragment() {
 	vec3 emission = vec3(1.0) * (c1 * 1.2 + c2 * 0.7);
 
 	// Eyelids.
-	float upper = mix(0.8 - almond * 0.22 + almond * 0.28 * ox, -0.17, blink);
-	float lower = mix(-0.76 + almond * 0.26 - almond * 0.1 * ox, -0.2, blink);
+	// Closed (blink = 1) the lids overlap slightly so no iris slit shows.
+	float upper = mix(0.8 - almond * 0.22 + almond * 0.28 * ox, -0.21, blink);
+	float lower = mix(-0.76 + almond * 0.26 - almond * 0.1 * ox, -0.16, blink);
 	float lid_up = smoothstep(upper - 0.015, upper + 0.015, q.y);
 	float lid_lo = 1.0 - smoothstep(lower - 0.015, lower + 0.015, q.y);
 	float lid = max(lid_up, lid_lo);

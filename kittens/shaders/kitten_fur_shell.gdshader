@@ -26,10 +26,11 @@ void fragment() {
 	vec3 fp = fract(q) - 0.5 - (rnd - 0.5) * 0.45;
 	float strand_len = 0.45 + 0.55 * rnd.x;
 	float hh = shell_h / strand_len;
+	// Derivatives must be taken before any discard (undefined on mobile GPUs).
+	float footprint = clamp(length(fwidth(q)) * 0.7 - 0.3, 0.0, 1.0);
 	if (hh > 1.0) {
 		discard;
 	}
-	float footprint = clamp(length(fwidth(q)) * 0.7 - 0.3, 0.0, 1.0);
 	float radius = mix(mix(0.78, 0.08, hh), mix(1.2, 0.5, hh), footprint);
 	if (length(fp) > radius) {
 		discard;

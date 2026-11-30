@@ -113,17 +113,29 @@ func _apply() -> void:
 	rotation = Vector3(pitch, yaw, 0.0)
 	if _vista_timer <= 0.0:
 		var want := minf(distance, 3.4) if indoor > 0 else distance + ride_distance
-		_arm.spring_length = lerpf(_arm.spring_length, want, 0.15)
+		var dt := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
+		# Frame-rate independent (same feel at 60 and 120 Hz).
+		_arm.spring_length = lerpf(_arm.spring_length, want, 1.0 - exp(-dt * 9.75))
 
 
 ## Yaw that puts the camera outside the nearest landmark, a little behind her motion.
 func _landmark_yaw(p: Vector3, hv: Vector3) -> float:
+	# The closest landmark she's climbing (a mini climb beside a big tower
+	# mustn't be framed from the tower).
+	var best: Landmark = null
+	var best_d := INF
+	var off := Vector3.ZERO
 	for lm in get_tree().get_nodes_in_group("landmarks"):
 		var l := lm as Landmark
-		var off := Vector3(p.x - l.global_position.x, 0.0, p.z - l.global_position.z)
+		var o := Vector3(p.x - l.global_position.x, 0.0, p.z - l.global_position.z)
 		var h := p.y - l.global_position.y
-		if off.length() > l.camera_radius or h < 1.2 or h > l.climb_top + 3.0:
+		if o.length() > l.camera_radius or h < 1.2 or h > l.climb_top + 3.0:
 			continue
+		if o.length() < best_d:
+			best_d = o.length()
+			best = l
+			off = o
+	if best:
 		var out := off.normalized()
 		var tangent := Vector3.UP.cross(out)
 		var lead := clampf(hv.dot(tangent) / 4.0, -1.0, 1.0)

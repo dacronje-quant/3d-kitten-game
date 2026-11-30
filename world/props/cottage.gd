@@ -67,7 +67,7 @@ func _rebuild() -> void:
 		var gmat := StandardMaterial3D.new()
 		gmat.vertex_color_use_as_albedo = true
 		gmat.vertex_color_is_srgb = true
-		gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gmat.disable_receive_shadows = true  # shaded so EMISSION counts (unshaded ignores it -> no bloom)
 		gmat.emission_enabled = true
 		gmat.emission = Color(1.0, 0.78, 0.45)
 		gmat.emission_energy_multiplier = 1.2
@@ -408,6 +408,9 @@ func _build_fire() -> void:
 		f.position = Vector3(-0.15 + k * 0.3, 0, 0)
 		_flames.add_child(f)
 	_fire_light = OmniLight3D.new()
+	_fire_light.distance_fade_enabled = true  # (mobile: max 8 omni lights per mesh)
+	_fire_light.distance_fade_begin = 30.0
+	_fire_light.distance_fade_length = 8.0
 	_fire_light.light_color = Color(1.0, 0.6, 0.3)
 	_fire_light.light_energy = 1.3
 	_fire_light.omni_range = 5.5
@@ -415,6 +418,11 @@ func _build_fire() -> void:
 	_fire_light.set_meta("_built", true)
 	add_child(_fire_light, false, Node.INTERNAL_MODE_BACK)
 	var lamp := OmniLight3D.new()
+	# Mobile renders at most 8 omni lights per mesh: fade small lights out
+	# with distance so only nearby ones count against the big terrain/sea meshes.
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 24.0
+	lamp.distance_fade_length = 6.0
 	lamp.light_color = Color(1.0, 0.86, 0.65)
 	lamp.light_energy = 0.9
 	lamp.omni_range = 6.5

@@ -69,7 +69,7 @@ func _ready() -> void:
 	var fmat := StandardMaterial3D.new()
 	fmat.vertex_color_use_as_albedo = true
 	fmat.vertex_color_is_srgb = true
-	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.disable_receive_shadows = true  # shaded so EMISSION counts (unshaded ignores it -> no bloom)
 	fmat.emission_enabled = true
 	fmat.emission = Color(1.0, 0.55, 0.2)
 	fmat.emission_energy_multiplier = 1.5
@@ -82,6 +82,9 @@ func _ready() -> void:
 		f.position = Vector3(cos(a) * 0.12, 0, sin(a) * 0.12)
 		_flames.add_child(f)
 	_light = OmniLight3D.new()
+	_light.distance_fade_enabled = true  # (mobile: max 8 omni lights per mesh)
+	_light.distance_fade_begin = 30.0
+	_light.distance_fade_length = 8.0
 	_light.light_color = Color(1.0, 0.62, 0.3)
 	_light.light_energy = 1.6
 	_light.omni_range = 7.0

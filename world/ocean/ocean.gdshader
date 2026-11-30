@@ -9,7 +9,7 @@ uniform vec3 foam_color : source_color = vec3(1.0, 1.0, 1.0);
 uniform float depth_fade = 4.0;
 uniform float foam_width = 0.55;
 uniform float wave_height = 0.12;
-uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
+uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 
 varying vec3 v_world;
 

@@ -24,7 +24,7 @@ func _ready() -> void:
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.1, 0.1)
 	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.disable_receive_shadows = true  # shaded so EMISSION counts (unshaded ignores it -> no bloom)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_color = Color(0.85, 1.0, 0.45)
 	m.emission_enabled = true

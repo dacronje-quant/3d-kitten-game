@@ -40,7 +40,9 @@ var _use_mouse := true
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_use_mouse = not DisplayServer.is_touchscreen_available()
+	# Mouse always works (touch laptops, DeX); touches' emulated mouse events
+	# are skipped in _input instead.
+	_use_mouse = true
 
 
 func jump_center() -> Vector2:
@@ -100,6 +102,8 @@ func _role_at(p: Vector2) -> Role:
 
 
 func _input(event: InputEvent) -> void:
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if event is InputEventScreenTouch:
 		_touch(event.index, event.position, event.pressed)
 	elif event is InputEventScreenDrag:
@@ -134,7 +138,7 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 	else:
 		if _touches.has(index):
 			var role: Role = _touches[index].role
-			if role == Role.STICK:
+			if role == Role.STICK and _count_role(Role.STICK) <= 1:
 				move = Vector2.ZERO
 			elif role == Role.JUMP:
 				jump_held = _count_role(Role.JUMP) > 1

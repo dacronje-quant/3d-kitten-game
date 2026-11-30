@@ -63,6 +63,10 @@ func _chip_rect(i: int) -> Rect2:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	# Touchscreens also send emulated mouse events for every touch: skip
+	# those or every tap counts twice and drags scroll at double speed.
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	var pos := Vector2.INF
 	var pressed := false
 	var released := false
@@ -76,10 +80,12 @@ func _input(event: InputEvent) -> void:
 		released = not event.pressed
 	elif (event is InputEventScreenDrag or event is InputEventMouseMotion) and _dragging:
 		var rel: Vector2 = event.relative
-		_scroll = maxf(0.0, _scroll - rel.y)
+		_scroll = clampf(_scroll - rel.y, 0.0, _max_scroll())
 		_moved += rel.length()
 		queue_redraw()
 		return
+	if released and not panel_rect().has_point(pos):
+		_dragging = false
 	if pos == Vector2.INF or not panel_rect().has_point(pos):
 		return
 	get_viewport().set_input_as_handled()
@@ -91,6 +97,12 @@ func _input(event: InputEvent) -> void:
 		_dragging = false
 		if _moved < 18.0:
 			_tap(pos)
+
+
+func _max_scroll() -> float:
+	var rows := ceili(float(_slot_items().size()) / _columns())
+	var view_h := panel_rect().end.y - 10.0 - _grid_origin().y
+	return maxf(0.0, rows * (CHIP + GAP) - view_h)
 
 
 func _tap(p: Vector2) -> void:
@@ -137,7 +149,8 @@ func _draw() -> void:
 	var top := _grid_origin().y - 4.0
 	for i in list.size():
 		var cr := _chip_rect(i)
-		if cr.end.y < top or cr.position.y > r.end.y - 10.0:
+		# Only whole chips (half-hidden ones would draw over the tabs).
+		if cr.position.y < top - 1.0 or cr.end.y > r.end.y - 4.0:
 			continue
 		var id := list[i]
 		var worn: bool = Game.equipped.get(OutfitCatalog.SLOT_NAMES[slot], "") == id

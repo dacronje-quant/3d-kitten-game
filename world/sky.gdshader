@@ -22,10 +22,10 @@ void sky() {
 	vec3 col;
 	if (d.y >= 0.0) {
 		float c = 1.0 - v_angle / (PI * 0.5);
-		col = mix(horizon_color, top_color, clamp(1.0 - pow(1.0 - c, 1.0 / sky_curve), 0.0, 1.0));
+		col = mix(horizon_color, top_color, clamp(1.0 - pow(max(1.0 - c, 0.0), 1.0 / sky_curve), 0.0, 1.0));
 	} else {
 		float c = (v_angle - PI * 0.5) / (PI * 0.5);
-		col = mix(horizon_color, ground_color, clamp(1.0 - pow(1.0 - c, 50.0), 0.0, 1.0));
+		col = mix(horizon_color, ground_color, clamp(1.0 - pow(max(1.0 - c, 0.0), 50.0), 0.0, 1.0));
 	}
 	if (LIGHT0_ENABLED) {
 		float ang = acos(clamp(dot(d, LIGHT0_DIRECTION), -1.0, 1.0));
@@ -37,8 +37,10 @@ void sky() {
 		col += disc_color * disc * mix(1.6, 1.0, moon);
 		col += disc_color * exp(-ang * 5.0) * glow;
 	}
-	if (stars > 0.0 && d.y > 0.0) {
-		vec2 uv = vec2(atan(d.x, d.z) * 2.0, d.y * 3.0) * 38.0;
+	// Stars: skipped when baking the radiance map (nothing reflects them),
+	// a whole number of cells round the sky (no seam), faded near the top.
+	if (stars > 0.0 && d.y > 0.0 && d.y < 0.97 && !AT_CUBEMAP_PASS) {
+		vec2 uv = vec2(atan(d.x, d.z) / PI * 240.0, d.y * 114.0);
 		vec2 cell = floor(uv);
 		vec2 f = fract(uv) - 0.5;
 		float r = hash(cell);
@@ -47,7 +49,7 @@ void sky() {
 			float s = smoothstep(0.16, 0.0, length(f - o * 0.6));
 			// (No TIME here: a static sky keeps the radiance map from re-rendering every frame.)
 			float bright = 0.55 + 0.45 * hash(cell + 5.3);
-			col += vec3(1.0, 0.96, 0.85) * s * stars * bright * smoothstep(0.0, 0.25, d.y);
+			col += vec3(1.0, 0.96, 0.85) * s * stars * bright * smoothstep(0.0, 0.25, d.y) * smoothstep(0.97, 0.9, d.y);
 		}
 	}
 	COLOR = col;

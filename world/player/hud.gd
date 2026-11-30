@@ -8,6 +8,9 @@ var _yarn: Label
 var _toast_icon := ""
 var _toast_item: Dictionary = {}
 var _toast_t := 0.0
+var _toast_len := 2.2
+## Toasts waiting their turn (a chest gives yarn and a gift at once).
+var _queue: Array[Dictionary] = []
 var _coin_bump := 0.0
 var _yarn_bump := 0.0
 var yarn_goal := 5
@@ -26,12 +29,9 @@ func _ready() -> void:
 		_yarn_bump = 1.0)
 	Game.island_changed.connect(func(_id: String) -> void: _update_yarn())
 	Game.toast.connect(func(icon: String, _text: String) -> void:
-		_toast_icon = icon
-		_toast_t = 2.2)
+		_push_toast({"icon": icon, "len": 2.2}))
 	Game.item_unlocked.connect(func(id: String) -> void:
-		_toast_icon = "gift"
-		_toast_item = OutfitCatalog.get_item(id)
-		_toast_t = 2.6)
+		_push_toast({"icon": "gift", "item": OutfitCatalog.get_item(id), "len": 2.6}))
 	_coins.text = str(Game.coins)
 	_update_yarn()
 
@@ -55,15 +55,34 @@ func _label(pos: Vector2) -> Label:
 func _process(delta: float) -> void:
 	_coin_bump = maxf(0.0, _coin_bump - delta * 4.0)
 	_yarn_bump = maxf(0.0, _yarn_bump - delta * 3.0)
+	var showing := _toast_t > 0.0
 	_toast_t = maxf(0.0, _toast_t - delta)
-	queue_redraw()
+	if _toast_t <= 0.0 and not _queue.is_empty():
+		_show_toast(_queue.pop_front())
+	# Only redraw while something is animating (saves battery when idle).
+	if showing or _toast_t > 0.0 or _coin_bump > 0.0 or _yarn_bump > 0.0:
+		queue_redraw()
+
+
+func _push_toast(t: Dictionary) -> void:
+	if _toast_t > 0.0:
+		_queue.append(t)
+	else:
+		_show_toast(t)
+
+
+func _show_toast(t: Dictionary) -> void:
+	_toast_icon = t.icon
+	_toast_item = t.get("item", {})
+	_toast_len = t.len
+	_toast_t = t.len
 
 
 func _draw() -> void:
 	draw_fish(Vector2(56, 60), 1.0 + _coin_bump * 0.3)
 	draw_yarn(Vector2(56, 134), 1.0 + _yarn_bump * 0.4)
 	if _toast_t > 0.0:
-		var k := clampf(_toast_t / 0.3, 0.0, 1.0) * clampf((2.2 - _toast_t) / 0.25, 0.0, 1.0)
+		var k := clampf(_toast_t / 0.3, 0.0, 1.0) * clampf((_toast_len - _toast_t) / 0.25, 0.0, 1.0)
 		var s := 3.2 * (0.6 + 0.4 * k) + sin(_toast_t * 8.0) * 0.08
 		var c := Vector2(size.x * 0.5, size.y * 0.3)
 		draw_circle(c, 120.0 * k, Color(1, 1, 1, 0.35 * k))

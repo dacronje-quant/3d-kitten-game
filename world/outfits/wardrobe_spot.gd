@@ -31,9 +31,8 @@ func begin(p: KittenPlayer) -> void:
 
 func drive(p: KittenPlayer, _delta: float) -> void:
 	p.kitten.anim = Kitten.Anim.SIT
-	if p.camera:
-		# Look at her from the front.
-		p.camera.vista(p.kitten.rotation.y, 0.3)
+	# (The indoor camera keeps its framing: swinging round to her front would
+	# push the camera through the cottage wall.)
 	if p.controls and _ui:
 		p.controls.block_rect = _ui.panel_rect()
 
@@ -45,6 +44,12 @@ func finish(p: KittenPlayer) -> void:
 		_layer.queue_free()
 		_layer = null
 		_ui = null
+
+
+func _exit_tree() -> void:
+	if _layer and is_instance_valid(_layer):
+		_layer.queue_free()
+		_layer = null
 
 
 func on_jump(p: KittenPlayer) -> void:

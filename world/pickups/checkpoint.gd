@@ -40,6 +40,9 @@ func _ready() -> void:
 	lamp_mi.material_override = _lamp_mat
 	add_child(lamp_mi, false, Node.INTERNAL_MODE_BACK)
 	_light = OmniLight3D.new()
+	_light.distance_fade_enabled = true  # (mobile: max 8 omni lights per mesh)
+	_light.distance_fade_begin = 30.0
+	_light.distance_fade_length = 8.0
 	_light.position = o + Vector3(0.36, 1.0, 0)
 	_light.light_color = Color(1.0, 0.8, 0.5)
 	_light.omni_range = 4.0
