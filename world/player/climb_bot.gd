@@ -146,8 +146,9 @@ func _physics_process(delta: float) -> void:
 			player.ai_move = d0 * 0.45 if standing and not _at_edge(p, d0) else Vector3.ZERO
 			return
 		dir = Vector3(f.x, 0.0, f.z).normalized()
-	elif standing and standing.travel != Vector3.ZERO and edge_gap - standing.radius > limit:
-		# Riding a leaf: stay put until the next platform is in reach.
+	elif standing and standing.travel != Vector3.ZERO and (edge_gap - standing.radius > limit or rise > player.metrics.jump_height * 0.85):
+		# Riding a leaf or lift: stay put until the next platform is in reach
+		# (a lift has to carry her up before the hop is low enough).
 		player.ai_move = Vector3.ZERO
 		return
 	player.ai_move = dir

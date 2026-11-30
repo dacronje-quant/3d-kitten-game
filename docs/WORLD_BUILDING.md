@@ -177,7 +177,14 @@ full design. Each island is its own scene in `world/islands/`, streamed in by
 
 - **Getting there:** ride the dolphin (walk into deep water once the hub chest is open), or fire a cannon at an island she has already visited.
 - **The Wizard's Tower is an obby:** five themed floors, each a random mix of ten platform types including spinners, crumbling slabs, blinking pads, lifts, pendulums and orbiting planets. It re-rolls on every visit and ends with a pick-one-of-three treasure chest.
-- **Outfits:** 147 items to win (hats, glasses, pirate patches, scarves, wings, capes, special coats). They come from chests, the tower pick and the capsule machine, and she wears them at the cottage wardrobe.
+- **Outfits:** 147 items to win (hats, glasses, pirate patches, scarves, wings, capes, special coats). They come from chests, the tower pick and the capsule machine, and she wears them at the cottage wardrobe. Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
+- **Abilities:** three island chests teach a move, shown as a picture badge on the HUD:
+  - Fairy Ballet Isle: **Fairy Flutter**, one extra hop in the air.
+  - Candy Clouds: **Pounce Dash**, Action with nothing nearby, once per jump.
+  - Snowy Peaks: **Leaf Glide**, hold jump while falling.
+- **Roaming kittens:** `KittenCrowd` fills the hub (7) and every island (5) with randomly made kittens. They have random coats, names and outfits, and wander, nap, zoom, play chase, answer her meow, and follow her after a pet. Far-away kittens are hidden and frozen; mid-distance ones drop their fur shells.
+- **Music** follows where she is: each island's track, `ocean` between islands, and Home Meadow's track back home. Fairy Ballet and Jungle Forest borrow Candy Clouds' and Mushroom Forest's tracks until their own are generated. Their specs are in `tools/music_tracks.json`; to make them, run `tools/generate_music.py --only=fairy_ballet,jungle_forest`.
+- **Themes:** each island's lighthouse and cannon are dressed to match it.
 
 ## Adding the next island
 
@@ -269,6 +276,9 @@ godot --headless --path . --fixed-fps 60 -- --fresh --island=wizards_tower --tow
 godot --headless --path . --fixed-fps 60 -- --fresh --travel=beach_bay
 godot --headless --path . --fixed-fps 60 -- --fresh --cannontest
 
+# Fairy Flutter, Pounce Dash and Leaf Glide
+godot --headless --path . --fixed-fps 60 -- --fresh --abilitytest
+
 # Bake one island's climbs
 godot --headless --path . res://tools/bake_world.tscn -- res://world/islands/beach_bay.tscn
 ```
@@ -279,6 +289,8 @@ Current results:
 - All 4 extra yarns, both fall tests and all 15 activity checks pass.
 - Every island's main climb and all 16 mini climbs are beaten by the bot.
 - The dolphin reaches Beach Bay in about 20 s, and the cannons fly there and back.
+- All three abilities pass, and random Wizard's Tower layouts are beaten (8 seeds per run).
+- Every island has all 5 Golden Yarn Balls: the chest, two side yarns and two mini climbs.
 
 Screenshots, as used on this page:
 
@@ -297,5 +309,7 @@ starts her on route platform N; `--at=top` starts her on the deck.
 - The terrain is about 22k vertices.
 - The far islands are low-resolution and have no collision.
 - The player kitten uses 8 fur shells on mobile (`fur_quality = 1`).
+- On mobile: 2x MSAA, and small omni lights fade out by about 30 m. The Mobile renderer drops lights past 8 per mesh, and the terrain and sea are big meshes.
+- The ocean is a camera-following grid with a flat skirt out to 4 km, so it has no visible edge.
 - Not yet profiled on the device. Coins could move to a MultiMesh if draw calls
   turn out to matter.
