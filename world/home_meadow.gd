@@ -1384,13 +1384,17 @@ func _polish234_test() -> void:
 	await _wait(0.2)
 	results.append(["dolphin_wake", ok_wake, "ok=%s" % ok_wake])
 
-	# 5. TouchControls zero idle redraws when resting.
+	# 5. TouchControls zero idle redraws when resting. The kitten's prompt is
+	# paused meanwhile: a friend wandering past would show the action button.
 	player.place_at($HubLanding.global_position + Vector3.UP * 0.2)
+	await _wait(0.2)
+	player.set_physics_process(false)
 	controls.action_icon = -1
 	controls._action_flash = 0.0
 	await _wait(0.3)
 	var ok_idle := not controls._needs_redraw() and not controls._redraws_this_frame
 	results.append(["touch_idle_0", ok_idle, "needs=%s drew=%s" % [controls._needs_redraw(), controls._redraws_this_frame]])
+	player.set_physics_process(true)
 
 	# 6. WorldMapUI opens, fits all 9 islands inside ocean rect, and closes cleanly.
 	player.toggle_world_map()
