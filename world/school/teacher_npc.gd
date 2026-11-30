@@ -153,7 +153,7 @@ func finish(p: KittenPlayer) -> void:
 	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_fit_root):
 		get_viewport().size_changed.disconnect(_fit_root)
 	if _layer and is_instance_valid(_layer):
-		_layer.queue_free()
+		UiTheme.dismiss(_layer, root_ctrl)
 	_layer = null
 	root_ctrl = null
 	_panel = null

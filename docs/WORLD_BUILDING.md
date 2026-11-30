@@ -53,8 +53,28 @@ and so on. Tap it to start.
 **Day and night (`DayNight`).**
 
 - One sky shader draws the sun by day, a crescent moon and stars at night, and a sunset in between.
+  It must never read `TIME`: that switches Godot's sky to real-time mode and re-bakes the
+  lighting every frame, which is expensive on the tablet (the 3D `SkyClouds` drift instead).
 - At night, lamp posts, cottage windows and lighthouses glow and fireflies come out.
 - The time of day is saved.
+
+**Look and feel.** Everything is low-poly and vertex-coloured, so the art
+direction stays in the colours; shaders add the texture:
+
+- `stylized_world.gdshaderinc` (used by every `MeshKit` prop and island terrain)
+  reads a surface's colour and slope and paints matching detail from one small
+  baked texture: sunny patches and blade speckle on grass, grain and ripples on
+  sand, pebbles and cracks on stone, soft drifts and glitter on snow, and a gentle
+  bump everywhere. Fine detail fades out with distance so nothing shimmers.
+- The sea has two scrolling ripple layers, so the sun glitter and sky reflection move.
+- Particles use `FxMat` soft sprites (round dots, four-point twinkles), never squares.
+- Menus spring open and close with `UiTheme.dismiss` (fade and shrink, input off at once).
+- Fish schools swim entirely on the GPU (`fish_swim.gdshader`); only the kitten's
+  position is sent each frame so they can dart away from her.
+- The grade is filmic with no bloom wash: glow comes only from genuinely bright
+  things (lamps, fireflies, magic, sun glitter).
+
+The textures are baked by `tools/make_textures.gd`; re-run it after changing them.
 
 **Friends.** Four island kittens give Home Meadow a lived-in feel:
 
@@ -273,11 +293,17 @@ world/
             laser_gate.gd (the tower's laser fences), ladder_climb.gd (ladders)
   pickups/  fish_coin.gd, golden_yarn.gd, checkpoint.gd, treasure_chest.gd
   player/   kitten_player.gd, follow_camera.gd, touch_controls.gd, hud.gd, climb_bot.gd
-  props/    mesh_kit.gd (low-poly builder), cottage.gd, dock.gd, meadow_decor.gd
-  ocean/    ocean.gd, ocean.gdshader
+  props/    mesh_kit.gd (low-poly builder), cottage.gd, dock.gd, meadow_decor.gd,
+            stylized_world.gdshaderinc (+ one- and two-sided shaders), foliage_sway.gdshader,
+            detail_noise.png, biome_atmosphere.gd (island weather and butterflies)
+  ocean/    ocean.gd, ocean.gdshader, water_normal.png, sea_life.gd, fish_swim.gdshader
+  fx/       fx_mat.gd, soft_dot.png, sparkle.png (soft particle sprites)
+  ui/       ui_theme.gd (Storybook Glass look, dismiss animation), world_map_ui.gd
 tools/bake_world.tscn                  regenerate + save climbs, print the hop report
 tools/make_islands.py                  writes every island scene from one spec table
 tools/check_scripts.tscn               compiles every script, reports broken ones
+tools/make_textures.gd                 bakes the detail, ripple and particle textures
+tools/perf_probe.gd                    `--perf`: frame time and draw calls (run on the tablet)
 ```
 
 ## Testing
@@ -314,6 +340,16 @@ godot --headless --path . --fixed-fps 60 -- --fresh --wave1test
 
 # Cat School on Home Meadow (building, Miss Whiskers picker, Sky Schoolyard Stop/Go, Copy Teacher, Color Dash & return)
 godot --headless --path . --fixed-fps 60 -- --fresh --schooltest
+
+# Sea life, island weather, ocean/world shaders, dolphin wake, idle touch controls,
+# the archipelago map, ride picker and the day/night button
+godot --headless --path . --fixed-fps 60 -- --fresh --polish234test
+
+# Bake the shader textures (after changing tools/make_textures.gd)
+godot --headless --path . --script res://tools/make_textures.gd
+
+# Frame stats on a device or desktop (windowed, uncapped)
+godot --path . --disable-vsync -- --fresh --skip-creator --noui --perf
 
 # Screenshot a sea friend: --ride=dolphin|turtle|whale
 
