@@ -223,6 +223,22 @@ func build() -> Result:
 	var neck_c := hc + Vector3(0.0, -Rh * 0.45, -Rh * 0.25)
 	var neck_r_mid := 0.048 * (1.0 + 0.3 * b.chubby) + 0.016 * b.ruff
 	var neck_r_base := 0.052 * (1.0 + 0.3 * b.chubby)
+	var mouth_dir := Vector3(0.0, -0.34 + 0.12 * flat, 0.94).normalized()
+	var mouth_surf := hc + head_surface(mouth_dir)
+	var mouth_pos := Vector3(0.0, hc.y + nose_bottom_y - 0.085 * Rh, mouth_surf.z + 0.002)
+	var paws_info: Array = []
+	for leg in 4:
+		var lc: Dictionary = leg_ctrl[leg]
+		paws_info.append({
+			"center": lc.paw_center,
+			"ankle": (lc.pts as PackedVector3Array)[2],
+			"paw_r": lc.paw_r,
+			"ankle_r": (lc.radii as PackedVector2Array)[2],
+			"side": lc.side,
+			"front": leg < 2,
+			"bone_paw": Bone.FL_PAW + leg * 3,
+			"bone_lower": Bone.FL_LOWER + leg * 3,
+		})
 	res.info = {
 		"body_y": yb, "body_ry": ry, "body_rx": rx, "body_length": L, "leg_height": leg_h,
 		"head_radius": Rh, "head_center": hc, "eye_radius": re,
@@ -265,6 +281,8 @@ func build() -> Result:
 		"ruff": b.ruff,
 		"spine_top_y": yb + 0.005 - 0.008 * b.chubby + ry * (1.0 + 0.08 * b.chubby),
 		"chest_front_z": L * 0.5 + ry * 0.78,
+		"mouth_pos": mouth_pos,
+		"paws": paws_info,
 	}
 	return res
 

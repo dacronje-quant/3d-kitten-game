@@ -35,6 +35,8 @@ func _island_id() -> String:
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var th: Dictionary = THEMES.get(_island_id(), {})
 	if not th.is_empty():
 		stripe = th.stripe

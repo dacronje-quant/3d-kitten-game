@@ -147,6 +147,8 @@ static func enter(p: KittenPlayer, from_school: Node3D, id: String) -> SchoolAre
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.randomize()
 	_build_courtyard()
 	_build_teacher()

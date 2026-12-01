@@ -97,6 +97,8 @@ var _look_point := Vector3.ZERO
 var _has_look_point := false
 var _meow_t := -1.0
 var _mouth := 0.0
+var _out_pose: Pose
+var _tmp_pose: Pose
 
 
 class Pose:
@@ -172,6 +174,8 @@ func rebuild() -> void:
 		_rest_local[i] = local
 		skeleton.set_bone_rest(i, Transform3D(Basis.IDENTITY, local))
 	skeleton.reset_bone_poses()
+	_out_pose = Pose.new(res.bone_names.size())
+	_tmp_pose = Pose.new(res.bone_names.size())
 	mesh_instance.mesh = res.mesh
 	mesh_instance.skin = skeleton.create_skin_from_rest_transforms()
 	mesh_instance.skeleton = NodePath("..")
@@ -329,8 +333,13 @@ func _process(delta: float) -> void:
 		freq = (w_walk * 1.7 + w_run * 2.8) / (w_walk + w_run)
 	_phase = fmod(_phase + delta * TAU * freq * gait_speed, TAU * 100.0)
 
-	var out := Pose.new(count)
-	var tmp := Pose.new(count)
+	if _out_pose == null or _out_pose.rot.size() != count:
+		_out_pose = Pose.new(count)
+		_tmp_pose = Pose.new(count)
+	else:
+		_out_pose.reset()
+	var out := _out_pose
+	var tmp := _tmp_pose
 	var acc := 0.0
 	for a in Anim.size():
 		var w := _w[a]

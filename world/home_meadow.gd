@@ -182,6 +182,8 @@ func _apply_args() -> void:
 		_school_test()
 	if args.has("controllertest"):
 		_controller_test()
+	if args.has("sprintatest"):
+		_sprinta_test()
 	if args.has("school"):
 		var sid := str(args.school) if args.school is String else "stop_go"
 		await get_tree().create_timer(0.3).timeout
@@ -225,7 +227,7 @@ func _apply_args() -> void:
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
-		"schooltest", "controllertest", "stucktest", "school",
+		"schooltest", "controllertest", "stucktest", "sprintatest", "school",
 		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
 		if args.has(k):
 			return true
@@ -1916,3 +1918,129 @@ func _stuck_test() -> void:
 			print("STUCK ", stuck[-1])
 	print("STUCKTEST %s  (%d stuck of %d starts, %d popped free, shard %d/%d)" % ["PASS" if stuck.is_empty() else "FAIL", stuck.size(), tried, player.unwedges, shard, shards])
 	get_tree().quit(0 if stuck.is_empty() else 1)
+## Automated verification of Sprint A (#1-#14): Engine & Feel Turbo.
+func _sprinta_test() -> void:
+	var results: Array = []
+	await _wait(0.35)
+
+	# 1. 3D Physics Interpolation active and FollowCamera uninterpolated (reads interpolated target).
+	var interp_ok := bool(ProjectSettings.get_setting("physics/common/physics_interpolation", false))
+	var cam_interp_off := follow.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF
+	results.append(["phys_interp", interp_ok and cam_interp_off, "interp=%s cam_off=%s" % [interp_ok, cam_interp_off]])
+
+	# 2. Static ClimbPlatforms sleep (_physics_process off); dynamic ones stay active; CRUMBLE wakes on_stood.
+	var static_off := 0
+	var static_total := 0
+	var dyn_on := 0
+	for plat in climb.route():
+		if plat.travel == Vector3.ZERO and plat.style in [ClimbPlatform.Style.PAD, ClimbPlatform.Style.STUMP, ClimbPlatform.Style.BRANCH, ClimbPlatform.Style.CHECKPOINT, ClimbPlatform.Style.DECK]:
+			static_total += 1
+			if not plat.is_physics_processing():
+				static_off += 1
+		elif plat.travel != Vector3.ZERO:
+			if plat.is_physics_processing():
+				dyn_on += 1
+	var cr := ClimbPlatform.new()
+	cr.style = ClimbPlatform.Style.CRUMBLE
+	add_child(cr)
+	await get_tree().process_frame
+	var cr_sleep := not cr.is_physics_processing()
+	cr.on_stood(player)
+	var cr_wake := cr.is_physics_processing()
+	cr.queue_free()
+	var ok_plat := static_total > 0 and static_off == static_total and cr_sleep and cr_wake
+	results.append(["plat_sleep", ok_plat, "static_off=%d/%d dyn_on=%d cr=%s->%s" % [static_off, static_total, dyn_on, cr_sleep, cr_wake]])
+
+	# 3. Kitten Pose buffers reused across frames (no per-frame Pose.new()).
+	var id_out0 := player.kitten._out_pose.get_instance_id()
+	var id_tmp0 := player.kitten._tmp_pose.get_instance_id()
+	await _wait(0.15)
+	var ok_pose := player.kitten._out_pose.get_instance_id() == id_out0 and player.kitten._tmp_pose.get_instance_id() == id_tmp0
+	results.append(["pose_reuse", ok_pose, "reused=%s" % ok_pose])
+
+	# 4. Particles are the shared soft sprites (FxMat), not hard-edged squares.
+	var spk_qm := player._sparkle.mesh as QuadMesh
+	var spk_mat := spk_qm.material as StandardMaterial3D if spk_qm else null
+	var ok_ptex := spk_mat != null and spk_mat.albedo_texture == FxMat.SPARKLE and FxMat.DOT != null
+	results.append(["soft_sprites", ok_ptex, "sparkle_tex=%s" % ok_ptex])
+
+	# 5. FishCoin & GoldenYarn idle with _process off; FishCoin magnetizes at 2.0m & increments streak.
+	var spot := $HubLanding.global_position as Vector3
+	player.place_at(spot + Vector3.UP * 0.2)
+	await _wait(0.2)
+	var c1 := FishCoin.new()
+	c1.persistent = false
+	add_child(c1)
+	c1.global_position = player.global_position + Vector3(0.0, 0.5, 5.0)
+	var c2 := FishCoin.new()
+	c2.persistent = false
+	add_child(c2)
+	c2.global_position = player.global_position + Vector3(0.0, 0.5, 5.0)
+	var gy := GoldenYarn.new()
+	gy.pickable = false
+	add_child(gy)
+	gy.global_position = player.global_position + Vector3(5.0, 1.0, 0.0)
+	await get_tree().physics_frame
+	var idle_off := not c1.is_processing() and not gy.is_processing()
+	FishCoin._streak = 0
+	FishCoin._last_coin_ms = 0
+	var coins0 := Game.coins
+	c1.global_position = player.global_position + Vector3(0.0, 0.5, 1.9)
+	await _wait(0.35)
+	var s1 := FishCoin._streak
+	c2.global_position = player.global_position + Vector3(0.0, 0.5, 1.9)
+	await _wait(0.35)
+	var s2 := FishCoin._streak
+	var ok_coin := idle_off and Game.coins >= coins0 + 2 and s2 == s1 + 1
+	gy.queue_free()
+	results.append(["coin_magnet", ok_coin, "idle_off=%s coins=%d->%d streak=%d->%d" % [idle_off, coins0, Game.coins, s1, s2]])
+
+	# 6. DayNight 3-phase cycle: DAY -> SUNSET (bright golden sun) -> NIGHT -> DAY.
+	day_night.set_phase(DayNight.Phase.DAY, 0.01)
+	await _wait(0.08)
+	day_night.cycle(0.01)
+	await _wait(0.08)
+	var sunset_ok := day_night.phase == DayNight.Phase.SUNSET and absf(day_night.amount - 0.5) < 0.05 and day_night.sun.light_energy > 0.5 and not day_night.is_night()
+	day_night.cycle(0.01)
+	await _wait(0.08)
+	var night_ok := day_night.phase == DayNight.Phase.NIGHT and day_night.amount > 0.95 and day_night.is_night()
+	day_night.cycle(0.01)
+	await _wait(0.08)
+	var day_ok := day_night.phase == DayNight.Phase.DAY and day_night.amount < 0.05
+	var ok_dn := sunset_ok and night_ok and day_ok
+	results.append(["sunset_cycle", ok_dn, "sunset=%s night=%s day=%s" % [sunset_ok, night_ok, day_ok]])
+
+	# 7. FollowCamera trauma shake decays cleanly & FOV shifts for fov_boost and showcase.
+	follow.add_trauma(0.7)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var shook := absf(follow.camera.v_offset) > 0.001 or absf(follow.camera.h_offset - follow._base_h_offset) > 0.001
+	await _wait(0.6)
+	var settled := follow._trauma <= 0.001 and absf(follow.camera.v_offset) < 0.001
+	var fov0 := follow.camera.fov
+	follow.fov_boost = 10.0
+	await _wait(0.25)
+	var fov_hi := follow.camera.fov
+	follow.fov_boost = 0.0
+	follow.showcase = true
+	await _wait(0.35)
+	var fov_show := follow.camera.fov
+	follow.showcase = false
+	var ok_cam := shook and settled and fov_hi > fov0 + 3.0 and fov_show < fov0 - 3.0
+	results.append(["cam_shake_fov", ok_cam, "shook=%s settled=%s fov=%.1f/%.1f/%.1f" % [shook, settled, fov0, fov_hi, fov_show]])
+
+	# 8. Cannon aim queues threaded preload on IslandStreamer.
+	Game.set_flag("visited_candy_clouds")
+	var can := $HubCannon as Cannon
+	can._choices = ["candy_clouds"]
+	can._choice = 0
+	can._aim(player)
+	var ok_preload := streamer._pending.has("candy_clouds") or streamer.loaded.has("candy_clouds")
+	results.append(["cannon_preload", ok_preload, "pending=%s loaded=%s" % [streamer._pending.has("candy_clouds"), streamer.loaded.has("candy_clouds")]])
+
+	var all_ok := true
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("SPRINTA %-14s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	print("SPRINTATEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)

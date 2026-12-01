@@ -175,14 +175,15 @@ func _run_queue(delta: float) -> void:
 		item.t -= delta
 	while not _queue.is_empty() and _queue[0].t <= 0.0:
 		var item: Dictionary = _queue.pop_front()
+		# Check before casting: a re-rolled tower frees queued pieces, and
+		# casting a freed object is an error.
 		if item.has("cast"):
-			var target := item.cast as Node3D
-			if is_instance_valid(target):
-				_cast(target.global_position)
+			if is_instance_valid(item.cast):
+				_cast((item.cast as Node3D).global_position)
+			continue
+		if not is_instance_valid(item.node):
 			continue
 		var n := item.node as Node3D
-		if not is_instance_valid(n):
-			continue
 		_show(n, true)
 		if n is ClimbPlatform:
 			_burst(n.global_position + Vector3.UP * 0.3)

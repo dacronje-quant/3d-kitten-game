@@ -107,7 +107,7 @@ The tower is **climbed on the inside**. It's a wide, hollow stone tower (26 m ac
   - A magic portal further round the balcony takes her back down to the front door. Climb again for another pick, on a new tower.
 - Coins on the tower don't save, so they're there to collect again on every new layout.
 
-## Outfits (147 items)
+## Outfits (333 items)
 
 | Slot | Items |
 |---|---|

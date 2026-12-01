@@ -56,7 +56,11 @@ enum Look { OAK, BEACH, MUSHROOM, CANDY, SNOW, WIZARD, SKY, FAIRY, JUNGLE, POTIO
 		attach = v
 		_queue_build()
 ## LEAF: offset of the far end of the ride, and the round-trip time.
-@export var travel := Vector3.ZERO
+@export var travel := Vector3.ZERO:
+	set(v):
+		travel = v
+		if is_inside_tree():
+			_sync_physics()
 @export var period := 5.0
 @export var bounce_height := 4.6
 @export var color_seed := 0:
@@ -125,6 +129,26 @@ func _ready() -> void:
 	collision_layer = Layers.PLATFORM
 	collision_mask = 0
 	_build()
+	_sync_physics()
+
+
+func _needs_physics() -> bool:
+	if Engine.is_editor_hint():
+		return false
+	if travel != Vector3.ZERO or _crumble >= 0.0 or _squash > 0.0:
+		return true
+	match style:
+		Style.SPINNER, Style.BLINK, Style.SPIKES, Style.SWEEPER:
+			return true
+		Style.BRIDGE:
+			return not hurdles.is_empty()
+		Style.CONVEYOR:
+			return _part != null and push != Vector3.ZERO
+	return false
+
+
+func _sync_physics() -> void:
+	set_physics_process(_needs_physics())
 
 
 func _queue_build() -> void:
@@ -171,6 +195,7 @@ func _physics_process(delta: float) -> void:
 						_visual.visible = true
 						_visual.scale = Vector3.ONE * 0.2
 						create_tween().tween_property(_visual, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK)
+						_sync_physics()
 		Style.SPIKES:
 			_update_spikes()
 		Style.SWEEPER:
@@ -193,6 +218,8 @@ func _physics_process(delta: float) -> void:
 		_squash = maxf(0.0, _squash - delta * 3.0)
 		var s := sin(_squash * PI * 2.0) * _squash * 0.25
 		_visual.scale = Vector3(1.0 + s, 1.0 - s, 1.0 + s)
+		if _squash <= 0.0:
+			_sync_physics()
 
 
 ## Local-parent position of a moving platform at time `t` (starts at its origin).
@@ -226,6 +253,7 @@ func _blink_phase(t: float) -> float:
 func on_stood(p: Node) -> void:
 	if style == Style.CRUMBLE and _crumble < 0.0:
 		_crumble = 0.0
+		set_physics_process(true)
 		Sfx.play("click", global_position, 0.6)
 	elif style == Style.SPIKES and spikes_up(0.0):
 		zap(p as KittenPlayer)
@@ -409,6 +437,7 @@ func is_bouncy() -> bool:
 ## Called by the player when she lands on a bouncy platform.
 func bounce() -> float:
 	_squash = 1.0
+	set_physics_process(true)
 	return bounce_height
 
 
@@ -495,6 +524,7 @@ func _build() -> void:
 		cs.set_meta("_plat_built", true)
 		add_child(cs, false, Node.INTERNAL_MODE_BACK)
 		_shapes.append(cs)
+	_sync_physics()
 
 
 func _cyl_shape(r: float, h: float, y_center: float) -> Array:

@@ -12,6 +12,8 @@ var _cooldown := 0.0
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	collision_layer = 0
 	collision_mask = Layers.PLAYER
 	monitorable = false

@@ -9,10 +9,11 @@ signal collected
 ## When false it ignores touches (the chest sets this while it pops out).
 @export var pickable := true
 
-static var _mesh: ArrayMesh
-static var _mat: StandardMaterial3D
+const SPIN_SHADER := preload("res://world/pickups/pickup_spin.gdshader")
 
-var _t := 0.0
+static var _mesh: ArrayMesh
+static var _mat: ShaderMaterial
+
 var _taken := false
 var _vis: Node3D
 
@@ -29,14 +30,15 @@ static func yarn_mesh() -> ArrayMesh:
 			mk.cylinder(Transform3D(b, b * Vector3(0, -0.03, 0)), 0.43, 0.43, 0.06, 18, wrap, false)
 		mk.cylinder(Transform3D(Basis(Vector3(0, 0, 1), 1.9), Vector3(0.35, -0.15, 0.1)), 0.035, 0.02, 0.5, 5, wrap)
 		_mesh = mk.commit()
-		_mat = StandardMaterial3D.new()
-		_mat.vertex_color_use_as_albedo = true
-		_mat.vertex_color_is_srgb = true
-		_mat.roughness = 0.4
-		_mat.metallic = 0.3
-		_mat.emission_enabled = true
-		_mat.emission = Color(1.0, 0.75, 0.25)
-		_mat.emission_energy_multiplier = 0.8
+		_mat = ShaderMaterial.new()
+		_mat.shader = SPIN_SHADER
+		_mat.set_shader_parameter("spin_speed", 1.5)
+		_mat.set_shader_parameter("bob_speed", 2.0)
+		_mat.set_shader_parameter("bob_amp", 0.12)
+		_mat.set_shader_parameter("metallic_val", 0.3)
+		_mat.set_shader_parameter("roughness_val", 0.4)
+		_mat.set_shader_parameter("emission_col", Color(1.0, 0.75, 0.25))
+		_mat.set_shader_parameter("emission_energy", 0.8)
 		_mesh.surface_set_material(0, _mat)
 	return _mesh
 
@@ -45,6 +47,7 @@ func _ready() -> void:
 	collision_layer = 0
 	collision_mask = Layers.PLAYER
 	monitorable = false
+	set_process(false)
 	_vis = Node3D.new()
 	add_child(_vis, false, Node.INTERNAL_MODE_BACK)
 	var mi := MeshInstance3D.new()
@@ -89,14 +92,6 @@ func _ready() -> void:
 		queue_free()
 		return
 	body_entered.connect(_on_body)
-
-
-func _process(delta: float) -> void:
-	_t += delta
-	if _taken:
-		return
-	_vis.rotation.y = _t * 1.5
-	_vis.position.y = sin(_t * 2.0) * 0.12
 
 
 func _on_body(body: Node) -> void:

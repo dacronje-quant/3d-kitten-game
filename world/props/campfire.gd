@@ -13,6 +13,8 @@ var _t := 0.0
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var mk := MeshKit.new()
 	var stone := Color(0.62, 0.6, 0.58)
 	for k in 10:

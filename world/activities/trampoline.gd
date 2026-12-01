@@ -30,6 +30,7 @@ func _ready() -> void:
 	collision_layer = Layers.PLATFORM
 	collision_mask = 0
 	_build()
+	set_physics_process(false)
 
 
 func _queue() -> void:
@@ -63,12 +64,15 @@ func bounce_for(p: KittenPlayer) -> float:
 		_height *= 0.55
 	_last = now
 	_squash = clampf(_height / 4.0, 0.4, 1.0)
+	set_physics_process(true)
 	if _height < 0.8:
 		_height = 0.0
 		return 0.0
 	Sfx.play("boing", global_position, lerpf(0.85, 1.45, _height / max_height))
 	var rk := clampf(_height / max_height, 0.2, 1.0)
 	Game.rumble(0.2 + 0.35 * rk, 0.15 + 0.4 * rk, 0.10 + 0.06 * rk)
+	if p.camera:
+		p.camera.add_trauma(0.14 + 0.24 * rk)
 	if _height > 4.6:
 		var g := p.metrics.gravity_up()
 		var up := sqrt(2.0 * _height / g)
@@ -78,11 +82,14 @@ func bounce_for(p: KittenPlayer) -> float:
 
 func _physics_process(delta: float) -> void:
 	if _mat == null or _squash <= 0.0:
+		set_physics_process(false)
 		return
 	_squash = maxf(0.0, _squash - delta * 2.5)
 	var s := sin(_squash * PI * 3.0) * _squash * 0.25
 	_mat.position.y = -s * 0.6
 	_mat.scale = Vector3(1.0 + s * 0.1, 1.0, 1.0 + s * 0.1)
+	if _squash <= 0.0:
+		set_physics_process(false)
 
 
 func _build() -> void:

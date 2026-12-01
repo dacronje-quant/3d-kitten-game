@@ -102,13 +102,18 @@ func _input(event: InputEvent) -> void:
 		set_gamepad_mode(false)
 
 
-## Gentle controller vibration when playing with a gamepad (safe no-op otherwise).
+## Gentle vibration for both gamepad controllers and Android touch devices.
 func rumble(weak := 0.3, strong := 0.5, duration := 0.12) -> void:
-	if not gamepad_mode or Engine.is_editor_hint():
+	if Engine.is_editor_hint():
 		return
-	if Input.get_connected_joypads().is_empty():
-		return
-	Input.start_joy_vibration(active_joypad, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), clampf(duration, 0.02, 0.8))
+	if gamepad_mode:
+		if Input.get_connected_joypads().is_empty():
+			return
+		Input.start_joy_vibration(active_joypad, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), clampf(duration, 0.02, 0.8))
+	elif OS.has_feature("mobile"):
+		var ms := clampi(int(duration * 180.0), 10, 45)
+		var amp := clampf(maxf(weak, strong) * 0.55, 0.15, 0.75)
+		Input.vibrate_handheld(ms, amp)
 
 
 ## Unique id for a collectible node: scene file plus node path. Nodes made at
@@ -143,10 +148,11 @@ func collect_coin(id: String, amount := 1) -> void:
 
 
 ## Coins that aren't tied to a pickup (goals scored, minigames).
-func add_coins(amount: int) -> void:
+func add_coins(amount: int, play_sfx := true) -> void:
 	coins += amount
 	coins_changed.emit(coins)
-	Sfx.play("coin")
+	if play_sfx:
+		Sfx.play("coin")
 	add_xp(5 * clampi(amount, 1, 4))
 	_mark_dirty(1.5)
 

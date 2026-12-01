@@ -33,6 +33,7 @@ var _help_t := 0.0
 var _help_on := false
 var _pad_prompt_badge := ""
 var _pad_prompt_text := ""
+var _safe := Vector4.ZERO
 const HELP_LINES := [
 	["W A S D / arrows", "walk (away from camera = forward)"],
 	["Space", "jump (hold to glide / boost at sea)"],
@@ -42,7 +43,7 @@ const HELP_LINES := [
 	["G", "emote wheel"],
 	["Tab / B", "wardrobe anywhere"],
 	["I", "archipelago map"],
-	["T", "switch day / night"],
+	["T", "day → sunset → night"],
 	["H", "show / hide help"],
 ]
 const GAMEPAD_HELP_LINES := [
@@ -56,15 +57,17 @@ const GAMEPAD_HELP_LINES := [
 	["LB", "hold or tap for emote wheel"],
 	["D-Pad ↑ / Start", "archipelago map"],
 	["D-Pad ↓ / Back", "wardrobe anywhere"],
-	["D-Pad ← / →", "day & night  ·  show / hide help"],
+	["D-Pad ← / →", "day · sunset · night  ·  show / hide help"],
 ]
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_coins = _label(Vector2(92, 27))
-	_yarn = _label(Vector2(92, 99))
+	_safe = UiTheme.safe_margins(get_viewport())
+	_coins = _label(Vector2(92.0 + _safe.x, 27.0 + _safe.y))
+	_yarn = _label(Vector2(92.0 + _safe.x, 99.0 + _safe.y))
+	get_viewport().size_changed.connect(_on_viewport_resized)
 	Game.coins_changed.connect(_on_coins_changed)
 	Game.yarn_changed.connect(_on_yarn_changed)
 	Game.island_changed.connect(_on_island_changed)
@@ -83,6 +86,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.disconnect(_on_viewport_resized)
 	if not is_instance_valid(Game):
 		return
 	if Game.coins_changed.is_connected(_on_coins_changed):
@@ -99,6 +104,15 @@ func _exit_tree() -> void:
 		Game.item_unlocked.disconnect(_on_item_unlocked)
 	if Game.input_mode_changed.is_connected(_on_input_mode_changed):
 		Game.input_mode_changed.disconnect(_on_input_mode_changed)
+
+
+func _on_viewport_resized() -> void:
+	_safe = UiTheme.safe_margins(get_viewport())
+	if _coins:
+		_coins.position = Vector2(92.0 + _safe.x, 27.0 + _safe.y)
+	if _yarn:
+		_yarn.position = Vector2(92.0 + _safe.x, 99.0 + _safe.y)
+	queue_redraw()
 
 
 func _on_input_mode_changed(_is_gamepad: bool) -> void:
@@ -268,16 +282,18 @@ func _show_toast(t: Dictionary) -> void:
 
 func _draw() -> void:
 	# Top-left frosted glass counter pills.
+	var sl := _safe.x
+	var st := _safe.y
 	var coin_w := maxf(178.0, 108.0 + float(_coins.text.length()) * 24.0)
-	var coin_r := Rect2(Vector2(20, 20), Vector2(coin_w, 60))
+	var coin_r := Rect2(Vector2(20.0 + sl, 20.0 + st), Vector2(coin_w, 60))
 	UiTheme.draw_glass_rect(self, coin_r, UiTheme.GLASS_DARK, Color(1.0, 0.90, 0.56, 0.72), 30, 8, 2)
-	draw_fish(Vector2(54, 50), 0.92 + _coin_bump * 0.25)
+	draw_fish(Vector2(54.0 + sl, 50.0 + st), 0.92 + _coin_bump * 0.25)
 
-	var yarn_r := Rect2(Vector2(20, 92), Vector2(188, 60))
+	var yarn_r := Rect2(Vector2(20.0 + sl, 92.0 + st), Vector2(188, 60))
 	var yarn_done := Game.island_yarn(Game.current_island) >= yarn_goal
 	var yarn_rim := UiTheme.MINT if yarn_done else Color(1.0, 0.88, 0.52, 0.72)
 	UiTheme.draw_glass_rect(self, yarn_r, UiTheme.GLASS_DARK, yarn_rim, 30, 8, 2)
-	draw_yarn(Vector2(54, 122), 0.92 + _yarn_bump * 0.30)
+	draw_yarn(Vector2(54.0 + sl, 122.0 + st), 0.92 + _yarn_bump * 0.30)
 
 	_draw_xp_pill()
 
@@ -293,14 +309,14 @@ func _draw() -> void:
 
 
 func _draw_xp_pill() -> void:
-	var pill := Rect2(Vector2(20, 164), Vector2(236, 48))
+	var pill := Rect2(Vector2(20.0 + _safe.x, 164.0 + _safe.y), Vector2(236, 48))
 	UiTheme.draw_glass_rect(self, pill, UiTheme.GLASS_DARK, Color(1, 1, 1, 0.55), 24, 8, 2)
 	var sc := 1.0 + _xp_bump * 0.18
-	var star_c := Vector2(52, 188)
+	var star_c := Vector2(52.0 + _safe.x, 188.0 + _safe.y)
 	_draw_star5(star_c, 22.0 * sc, UiTheme.GOLD)
 	var fb := UiTheme.font_bold()
 	draw_string(fb, star_c + Vector2(-18, 7), str(Game.level), HORIZONTAL_ALIGNMENT_CENTER, 36, 19, UiTheme.INK)
-	var bar := Rect2(Vector2(84, 179), Vector2(154, 18))
+	var bar := Rect2(Vector2(84.0 + _safe.x, 179.0 + _safe.y), Vector2(154, 18))
 	UiTheme.draw_glass_rect(self, bar, Color(1, 1, 1, 0.22), Color(1, 1, 1, 0.45), 9, 0, 1)
 	var fill_w := bar.size.x * clampf(_xp_shown, 0.0, 1.0)
 	if fill_w > 6.0:
@@ -323,7 +339,7 @@ func _draw_island_banner() -> void:
 	var slide := (1.0 - UiTheme.ease_out_back(enter)) * -26.0
 	var bw := 320.0
 	var bh := 66.0
-	var rect := Rect2(Vector2((size.x - bw) * 0.5, 22.0 + slide), Vector2(bw, bh))
+	var rect := Rect2(Vector2((size.x - bw) * 0.5, 22.0 + _safe.y + slide), Vector2(bw, bh))
 	var bg := Color(UiTheme.GLASS_DARK.r, UiTheme.GLASS_DARK.g, UiTheme.GLASS_DARK.b, 0.68 * a)
 	var rim := Color(_banner_color.r, _banner_color.g, _banner_color.b, 0.90 * a)
 	UiTheme.draw_glass_rect(self, rect, bg, rim, 24, 12, 2)
@@ -434,7 +450,7 @@ func _draw_help(a: float) -> void:
 	var fs := 17
 	var row := 26.0
 	var lines: Array = GAMEPAD_HELP_LINES if Game.gamepad_mode else HELP_LINES
-	var r := Rect2(Vector2(20, 224), Vector2(540, 26 + row * lines.size()))
+	var r := Rect2(Vector2(20.0 + _safe.x, 224.0 + _safe.y), Vector2(540, 26 + row * lines.size()))
 	UiTheme.draw_glass_rect(self, r, Color(0.14, 0.10, 0.24, 0.62 * a), Color(1, 1, 1, 0.35 * a), 18, 8, 2)
 	for i in lines.size():
 		var y := r.position.y + 30.0 + i * row
@@ -447,7 +463,7 @@ func _draw_gamepad_prompt() -> void:
 	var txt_w := fb.get_string_size(_pad_prompt_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	var pw := maxf(164.0, txt_w + 84.0)
 	var ph := 54.0
-	var r := Rect2(Vector2(size.x - pw - 28.0, size.y - ph - 26.0), Vector2(pw, ph))
+	var r := Rect2(Vector2(size.x - pw - 28.0 - _safe.z, size.y - ph - 26.0 - _safe.w), Vector2(pw, ph))
 	UiTheme.draw_glass_rect(self, r, UiTheme.GLASS_DARK, Color(1.0, 0.94, 0.72, 0.82), 27, 10, 2)
 	var badge_col := Color(0.24, 0.56, 0.96)
 	if _pad_prompt_badge == "A":
@@ -499,28 +515,7 @@ func _draw_item(c: Vector2, k: float, item: Dictionary, alpha := 1.0) -> void:
 
 
 func _draw_slot(item: Dictionary) -> void:
-	var a: Color = item.colors[0]
-	var b: Color = item.colors[1]
-	match int(item.slot):
-		0:
-			var pts := PackedVector2Array()
-			for i in 13:
-				var ang := PI + PI * i / 12.0
-				pts.append(Vector2(cos(ang) * 28.0, sin(ang) * 26.0 + 12.0))
-			draw_colored_polygon(pts, a)
-			draw_rect(Rect2(Vector2(-32, 10), Vector2(64, 8)), b)
-		1:
-			for sx: float in [-1.0, 1.0]:
-				draw_circle(Vector2(sx * 16, 0), 13.0, a)
-				draw_circle(Vector2(sx * 16, 0), 8.0, Color(0.75, 0.9, 1.0))
-		2:
-			draw_arc(Vector2(0, -6), 24.0, 0.2, PI - 0.2, 14, a, 12.0, true)
-			draw_rect(Rect2(Vector2(6, 8), Vector2(12, 22)), b)
-		3:
-			for sx: float in [-1.0, 1.0]:
-				draw_colored_polygon(PackedVector2Array([Vector2(sx * 4, 4), Vector2(sx * 34, -22), Vector2(sx * 30, 14)]), a)
-		_:
-			WardrobeUI.draw_coat_icon(self, Vector2.ZERO, 1.0, item.colors, str(item.get("shape", "coat")))
+	WardrobeUI.draw_slot_icon(self, int(item.slot), Vector2.ZERO, 1.0, item.colors, str(item.get("shape", "")))
 
 
 func _draw_ability(c: Vector2, s: float, id: String, col: Color) -> void:

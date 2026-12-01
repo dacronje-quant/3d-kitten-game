@@ -31,6 +31,9 @@ const KITTEN_SCALE := 2.5
 @export var jump_cut := 0.5
 @export var coyote_time := 0.18
 @export var jump_buffer := 0.15
+## Near the jump peak (|vy| < apex_vel), gravity softens for extra steering hang time.
+@export var apex_vel := 1.35
+@export var apex_gravity_mult := 0.58
 
 @export_group("Assists")
 ## Gentle ledge grab: if she reaches a ledge this far below her paws' jump arc, she pops up.

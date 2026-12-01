@@ -67,7 +67,9 @@ and so on. Tap it to start.
   It must never read `TIME`: that switches Godot's sky to real-time mode and re-bakes the
   lighting every frame, which is expensive on the tablet (the 3D `SkyClouds` drift instead).
 - At night, lamp posts, cottage windows and lighthouses glow and fireflies come out.
-- The time of day is saved.
+- The sun button in the dock (or T) cycles Day, Golden Sunset and Starry Night. A nap
+  in bed still goes straight between day and night.
+- The time of day is saved (`time_phase`, plus the old `night` flag).
 
 **Look and feel.** Everything is low-poly and vertex-coloured, so the art
 direction stays in the colours; shaders add the texture:
@@ -250,7 +252,7 @@ full design. Each island is its own scene in `world/islands/`, streamed in by
 
 - **Getting there:** walk into deep water anywhere, any time, and a sea friend pops up to ride: a dolphin, a sea turtle or a big whale, taking turns. Or fire a cannon at an island she has already visited.
 - **The Wizard's Tower is an obby, climbed on the inside:** five themed floors climb the inner wall, each a random mix of platform types. Alongside spinners, crumbling slabs, blinking pads, lifts, pendulums and orbiting planets there are floating blocks, pop-up spikes, laser sweepers, laser gates and treadmills, plus glass bridges with hurdles that cross the tower wall to wall, and ladders up to high ledges. Merlin the Wizard floats in the open middle and conjures each floor as she reaches it. The tower re-rolls on every visit (and whenever she taps his rune circle), and ends with a pick-one-of-three treasure chest and a portal home. See `ISLANDS_PLAN.md`.
-- **Outfits:** 147 items to win (hats, glasses, pirate patches, scarves, wings, capes, special coats). They come from chests, the tower pick and the capsule machine, and she wears them from the hanger button anywhere (or the cottage wardrobe). Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
+- **Outfits:** 333 items to win across seven wardrobe tabs (hats, face, things to carry in her mouth, neck, back, paws, special coats). They come from chests, the tower pick and the capsule machine, and she wears them from the hanger button anywhere (or the cottage wardrobe). Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
 - **Abilities:** three island chests teach a move, shown as a picture badge on the HUD:
   - Fairy Ballet Isle: **Fairy Flutter**, one extra hop in the air.
   - Candy Clouds: **Pounce Dash**, Action with nothing nearby, once per jump.
@@ -298,7 +300,7 @@ world/
   day_night.gd, sky.gdshader           sunny day / starry night
   islands/     island.gd, island_streamer.gd and one .tscn per island
   npc/         npc_kitten.gd (friends who wander, swing, dance and meow back)
-  outfits/     outfit_catalog.gd (152 items), outfit_builder.gd + outfit_mesh.gd (3D garments),
+  outfits/     outfit_catalog.gd (333 items), outfit_builder.gd (fitting) + outfit_shapes_head.gd / outfit_shapes_body.gd (the garments) + outfit_mesh.gd,
                outfit_material.gdshader + outfit_translucent.gdshader, chest_trio.gd,
                capsule_machine.gd, reward_pop.gd, wardrobe_ui.gd, wardrobe_spot.gd,
                outfit_icons.gd (the wardrobe's real item pictures)
@@ -358,7 +360,7 @@ godot --headless --path . --fixed-fps 60 -- --fresh --falltest
 # and dash, emote wheel, map, Cat School picker (D-pad + A), Copy Teacher and the HUD prompts
 godot --headless --path . --fixed-fps 60 -- --fresh --controllertest
 
-# Build all 152 outfit items and dress 7 extreme breeds in every shape
+# Build all 333 outfit items and dress 8 extreme breeds in every shape
 godot --headless --path . --script res://tools/test_outfits.gd
 
 # Open and close the wardrobe out in the meadow
@@ -367,7 +369,7 @@ godot --headless --path . --fixed-fps 60 -- --fresh --wardrobetest
 # Contact sheet of every wardrobe picture (windowed; --slot=3 for one tab, bigger)
 godot --path . res://tools/icon_sheet.tscn -- --fresh --shot=sheet.png
 
-# Screenshot the wardrobe owning every item, on a chosen tab (0 hats ... 4 coats)
+# Screenshot the wardrobe owning every item, on a chosen tab (0 hats, 1 face, 2 mouth, 3 neck, 4 back, 5 paws, 6 coats)
 godot --path . -- --fresh --allitems --wardrobe --wardrobe-slot=3 --shot=w.png --frames=200
 
 # Start-of-game Cat Creator (breed, sliders, colors, starter accessory, save round-trip)
@@ -412,6 +414,10 @@ godot --headless --path . --fixed-fps 60 -- --fresh --cannontest
 
 # Fairy Flutter, Pounce Dash and Leaf Glide
 godot --headless --path . --fixed-fps 60 -- --fresh --abilitytest
+
+# Feel and performance: physics interpolation, sleeping platforms, reused kitten poses,
+# soft particle sprites, coin magnet + streak, Day/Sunset/Night cycle, camera shake and FOV, cannon preload
+godot --headless --path . --fixed-fps 60 -- --fresh --sprintatest
 
 # Bake one island's climbs
 godot --headless --path . res://tools/bake_world.tscn -- res://world/islands/beach_bay.tscn

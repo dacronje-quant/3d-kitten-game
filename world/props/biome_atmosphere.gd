@@ -21,6 +21,8 @@ static var _bf_mat: ShaderMaterial
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if Engine.is_editor_hint():
 		return
 	_build_particles()
@@ -70,7 +72,8 @@ func _build_particles() -> void:
 	FxMat.sprite(qm, mat, "dot")
 	p.mesh = qm
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.position = Vector3(0.0, float(cfg.y_off), 0.0)
+	_y_off = float(cfg.y_off)
+	p.position = Vector3(0.0, _y_off, 0.0)
 	add_child(p)
 	_particles = p
 

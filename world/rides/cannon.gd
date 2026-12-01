@@ -141,6 +141,7 @@ func finish(p: KittenPlayer) -> void:
 	_barrel.rotation = Vector3(-0.55, 0.0, 0.0)
 	if p.camera:
 		p.camera.ride_distance = 0.0
+		p.camera.fov_boost = 0.0
 
 
 func _target(id: String) -> Transform3D:
@@ -175,6 +176,10 @@ func _target_pos(id: String) -> Vector3:
 func _aim(p: KittenPlayer) -> void:
 	var id := _choices[_choice]
 	_label.text = TITLES.get(id, id)
+	if id != "home_meadow":
+		var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
+		if streamer:
+			streamer.preload_island(id)
 	var to := _target_pos(id) - global_position
 	# Turn the short way round (local yaw, no wrap across +-PI).
 	var local_yaw := atan2(to.x, to.z) - global_rotation.y
@@ -237,6 +242,8 @@ func on_jump(p: KittenPlayer) -> void:
 	Game.rumble(0.45, 0.85, 0.26)
 	if p.camera:
 		p.camera.ride_distance = 4.0
+		p.camera.fov_boost = 10.0
+		p.camera.add_trauma(0.52)
 	p.clear_checkpoint()
 
 
@@ -256,3 +263,6 @@ func _fly(p: KittenPlayer, delta: float) -> void:
 		p.last_safe = Transform3D(Basis.IDENTITY, _to)
 		Sfx.play("pop", p.global_position, 0.8)
 		Game.rumble(0.25, 0.45, 0.14)
+		if p.camera:
+			p.camera.fov_boost = 0.0
+			p.camera.add_trauma(0.28)

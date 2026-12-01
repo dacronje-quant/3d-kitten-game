@@ -114,6 +114,7 @@ func begin(p: KittenPlayer) -> void:
 func finish(p: KittenPlayer) -> void:
 	if p.camera:
 		p.camera.ride_distance = 0.0
+		p.camera.fov_boost = 0.0
 	# Swim away and vanish.
 	var tw := create_tween()
 	tw.tween_property(self, "global_position", global_position + _fwd() * 6.0 + Vector3.DOWN * 2.0, 1.2)
@@ -136,6 +137,8 @@ func drive(p: KittenPlayer, delta: float) -> void:
 	elif p.jump_is_held() and _air:
 		want = maxf(want, speed)
 	speed = move_toward(speed, want, (8.0 if want > speed else 5.0) * delta)
+	if p.camera:
+		p.camera.fov_boost = clampf((speed - CRUISE) / (BOOST - CRUISE), 0.0, 1.0) * 8.5
 	if p.jump_is_held() and speed > CRUISE:
 		_spray.emitting = true
 	else:
@@ -150,6 +153,8 @@ func drive(p: KittenPlayer, delta: float) -> void:
 			_air = false
 			_leaps = 0
 			Sfx.play("splash", global_position, randf_range(0.9, 1.1), -4.0)
+			if p.camera:
+				p.camera.add_trauma(0.22)
 			if _spray:
 				_spray.restart()
 				_spray.emitting = true

@@ -68,6 +68,7 @@ var _dock_layer: Control
 var _dock_state := -1
 ## Pad buttons shown under the dock icons in gamepad mode (index = DOCK_ROLES).
 const DOCK_PAD_GLYPHS := ["", "left", "up", "down", "LB"]
+var _safe := Vector4.ZERO
 
 
 func _ready() -> void:
@@ -75,6 +76,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_use_mouse = true
 	_ci = self
+	_safe = UiTheme.safe_margins(get_viewport())
+	get_viewport().size_changed.connect(_on_viewport_resized)
 	_pad_alpha = 0.0 if Game.gamepad_mode else 1.0
 	self_modulate.a = _pad_alpha
 	_dock_layer = Control.new()
@@ -88,8 +91,17 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.disconnect(_on_viewport_resized)
 	if is_instance_valid(Game) and Game.input_mode_changed.is_connected(_on_input_mode_changed):
 		Game.input_mode_changed.disconnect(_on_input_mode_changed)
+
+
+func _on_viewport_resized() -> void:
+	_safe = UiTheme.safe_margins(get_viewport())
+	queue_redraw()
+	if _dock_layer:
+		_dock_layer.queue_redraw()
 
 
 func _on_input_mode_changed(is_gamepad: bool) -> void:
@@ -100,7 +112,7 @@ func _on_input_mode_changed(is_gamepad: bool) -> void:
 
 
 func jump_center() -> Vector2:
-	return size - Vector2(70.0 + JUMP_RADIUS, 70.0 + JUMP_RADIUS)
+	return size - Vector2(70.0 + JUMP_RADIUS + _safe.z, 70.0 + JUMP_RADIUS + _safe.w)
 
 
 func meow_center() -> Vector2:
@@ -112,7 +124,7 @@ func action_center() -> Vector2:
 
 
 func mute_center() -> Vector2:
-	return Vector2(size.x - 56.0, 56.0)
+	return Vector2(size.x - 56.0 - _safe.z, 56.0 + _safe.y)
 
 
 func day_night_center() -> Vector2:
@@ -375,7 +387,7 @@ func _process(delta: float) -> void:
 		dock_anim = dock_anim or _dock_press[i] > 0.0
 		_dock_press[i] = maxf(0.0, _dock_press[i] - delta * 5.0)
 	# The dock only redraws while a button springs back or its state changes.
-	var st := int(Game.has_flag("night")) | (int(Game.has_flag("muted")) << 1) | (int(Game.gamepad_mode) << 2)
+	var st := int(Game.flags.get("time_phase", 2 if Game.has_flag("night") else 0)) | (int(Game.has_flag("muted")) << 2) | (int(Game.gamepad_mode) << 3)
 	if dock_anim or st != _dock_state:
 		_dock_state = st
 		_dock_layer.queue_redraw()
@@ -394,7 +406,7 @@ func _draw() -> void:
 		var knob := _stick_center + move * STICK_RADIUS
 		UiTheme.draw_gloss_circle(_ci, knob, 44.0, Color(1, 1, 1, 0.82), white, false)
 	else:
-		var hint := Vector2(188.0, size.y - 188.0)
+		var hint := Vector2(188.0 + _safe.x, size.y - 188.0 - _safe.w)
 		_ci.draw_circle(hint, STICK_RADIUS * 0.68, Color(0.16, 0.12, 0.28, 0.14))
 		_ci.draw_arc(hint, STICK_RADIUS * 0.68, 0, TAU, 40, Color(1, 1, 1, 0.26), 2.5, true)
 		_ci.draw_circle(hint, 28.0, Color(1, 1, 1, 0.24))
@@ -433,7 +445,7 @@ func _draw_dock_layer() -> void:
 func _draw_dock() -> void:
 	var dock_l := emote_center().x - TOP_RADIUS - 14.0
 	var dock_r := mute_center().x + TOP_RADIUS + 14.0
-	var dock_rect := Rect2(Vector2(dock_l, 12.0), Vector2(dock_r - dock_l, TOP_RADIUS * 2.0 + 16.0))
+	var dock_rect := Rect2(Vector2(dock_l, 12.0 + _safe.y), Vector2(dock_r - dock_l, TOP_RADIUS * 2.0 + 16.0))
 	UiTheme.draw_glass_rect(_ci, dock_rect, UiTheme.GLASS_DARK, Color(1, 1, 1, 0.45), 42, 10, 2)
 
 	var muted := Game.has_flag("muted")
@@ -441,10 +453,15 @@ func _draw_dock() -> void:
 	UiTheme.draw_gloss_circle(_ci, uc, _dock_r(0), Color(0.42, 0.44, 0.58, 0.82), Color(1, 1, 1, 0.78), _dock_press[0] > 0.5)
 	_draw_speaker(uc, muted)
 
-	var is_night := Game.has_flag("night")
+	var time_phase := int(Game.flags.get("time_phase", 2 if Game.has_flag("night") else 0))
 	var dc := day_night_center()
-	UiTheme.draw_gloss_circle(_ci, dc, _dock_r(1), Color(0.32, 0.34, 0.72, 0.88) if is_night else Color(1.0, 0.76, 0.28, 0.88), Color(1, 1, 1, 0.82), _dock_press[1] > 0.5)
-	_draw_day_night(dc, is_night)
+	var dn_fill := Color(1.0, 0.76, 0.28, 0.88)
+	if time_phase == 1:
+		dn_fill = Color(0.98, 0.50, 0.36, 0.90)
+	elif time_phase == 2:
+		dn_fill = Color(0.32, 0.34, 0.72, 0.88)
+	UiTheme.draw_gloss_circle(_ci, dc, _dock_r(1), dn_fill, Color(1, 1, 1, 0.82), _dock_press[1] > 0.5)
+	_draw_day_night(dc, time_phase)
 
 	var mapc := map_center()
 	UiTheme.draw_gloss_circle(_ci, mapc, _dock_r(2), Color(0.24, 0.74, 0.94, 0.86), Color(1, 1, 1, 0.82), _dock_press[2] > 0.5)
@@ -503,12 +520,24 @@ func _draw_speaker(c: Vector2, muted: bool) -> void:
 		_ci.draw_arc(c + Vector2(4, 0), 14.5, -0.9, 0.9, 10, w, 2.8, true)
 
 
-func _draw_day_night(c: Vector2, night: bool) -> void:
+func _draw_day_night(c: Vector2, phase: int) -> void:
 	var w := Color(1, 1, 1, 0.96)
-	if night:
+	if phase == 2:
 		_ci.draw_circle(c + Vector2(-2, 1), 13.0, w)
 		_ci.draw_circle(c + Vector2(5, -4), 11.0, Color(0.32, 0.34, 0.72))
 		_star(c + Vector2(11, -11), 5.0, Color(1.0, 0.95, 0.65))
+	elif phase == 1:
+		# Golden Sunset: half-sun resting on a horizon line with 5 upper rays.
+		var hy := c.y + 6.0
+		var pts := PackedVector2Array()
+		for k in 13:
+			var a := PI + PI * float(k) / 12.0
+			pts.append(Vector2(c.x + cos(a) * 11.0, hy + sin(a) * 11.0))
+		_ci.draw_colored_polygon(pts, w)
+		_ci.draw_line(Vector2(c.x - 17.0, hy + 1.0), Vector2(c.x + 17.0, hy + 1.0), w, 3.0, true)
+		for k in 5:
+			var a := lerpf(PI * 1.12, PI * 1.88, float(k) / 4.0)
+			_ci.draw_line(Vector2(c.x, hy) + Vector2(cos(a), sin(a)) * 14.0, Vector2(c.x, hy) + Vector2(cos(a), sin(a)) * 19.0, w, 2.8, true)
 	else:
 		_ci.draw_circle(c, 10.5, w)
 		for k in 8:

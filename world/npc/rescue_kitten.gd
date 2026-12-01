@@ -62,6 +62,8 @@ static func make_for_island(island_id: String) -> RescueKitten:
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	super()
 	if not Engine.is_editor_hint() and Game.rescued.has(rescue_id):
 		queue_free()

@@ -74,6 +74,8 @@ var _wedge_t := 0.0
 ## How many times she has been popped free (tests read this).
 var unwedges := 0
 var _land_squash := 0.0
+var _jump_stretch := 0.0
+var _bank := 0.0
 var _yaw := 0.0
 var _shadow: MeshInstance3D
 var _wade_ripple: MeshInstance3D
@@ -275,7 +277,7 @@ func _physics_process(delta: float) -> void:
 	if not blocked and _day_night_input() and not (activity != null and activity.is_menu):
 		var dn := get_tree().get_first_node_in_group("day_night") as DayNight
 		if dn:
-			dn.toggle()
+			dn.cycle()
 			Sfx.play("chime", global_position, 1.25, -4.0)
 			if controls:
 				controls.queue_redraw()
@@ -332,6 +334,8 @@ func _physics_process(delta: float) -> void:
 	var vy := velocity.y
 	if not on_floor:
 		var g := m.gravity_up() if (vy > 0.0) else m.gravity_fall()
+		if absf(vy) < m.apex_vel and not _gliding:
+			g *= m.apex_gravity_mult
 		vy = maxf(vy - g * delta, -m.terminal_speed)
 		if _jumping and vy > 0.0 and not held:
 			vy *= m.jump_cut
@@ -341,6 +345,7 @@ func _physics_process(delta: float) -> void:
 		_buffer = 0.0
 		_coyote = 0.0
 		_jumping = true
+		_jump_stretch = 1.0
 		on_floor = false
 	elif pressed and not on_floor and _coyote <= 0.0 and _flutters < 1 and Game.has_flag("ability_flutter"):
 		# Fairy Flutter: one sparkly extra hop in the air.
@@ -348,6 +353,7 @@ func _physics_process(delta: float) -> void:
 		_flutters += 1
 		_buffer = 0.0
 		_jumping = true
+		_jump_stretch = 0.85
 		_sparkle.global_position = global_position + Vector3.UP * 0.4
 		_sparkle.restart()
 		Sfx.play("sparkle", global_position, 1.5, -4.0)
@@ -397,12 +403,15 @@ func _start_dash() -> void:
 	_dash_dir = facing()
 	_dash_t = DASH_TIME
 	_dash_cd = 0.5
+	_jump_stretch = 0.75
 	if not is_on_floor():
 		_dash_used = true
 	_sparkle.global_position = global_position + Vector3.UP * 0.4
 	_sparkle.restart()
 	Sfx.play("swoosh", global_position, 1.6, -2.0)
 	Game.rumble(0.35, 0.25, 0.11)
+	if camera:
+		camera.add_trauma(0.18)
 
 
 func _set_gliding(on: bool) -> void:
@@ -429,6 +438,7 @@ func _set_gliding(on: bool) -> void:
 
 func _on_landed() -> void:
 	_cancel_flip()
+	_jump_stretch = 0.0
 	# A big drop from up by a lit lantern: offer (never force) a trip back up.
 	if checkpoint and is_instance_valid(checkpoint):
 		var cp_y := checkpoint.global_position.y
@@ -445,9 +455,16 @@ func _on_landed() -> void:
 			_land_squash = 1.0
 			if not plat.has_method("bounce_for"):
 				Sfx.play("boing", global_position, randf_range(0.95, 1.1))
+				Game.rumble(0.25, 0.35, 0.10)
+				if camera:
+					camera.add_trauma(0.24)
 			return
 	var fall := _air_peak_y - global_position.y
 	_land_squash = clampf(fall / 4.0, 0.25, 1.0)
+	if fall > 3.5:
+		Game.rumble(0.18, 0.25, 0.07)
+	if fall > 4.0 and camera:
+		camera.add_trauma(clampf((fall - 3.5) / 14.0, 0.12, 0.24))
 
 
 ## The body she is standing on (null in the air).
@@ -597,6 +614,9 @@ func respawn(xf: Transform3D) -> void:
 	_sparkle.global_position = global_position + Vector3.UP * 0.5
 	_sparkle.restart()
 	global_position = xf.origin
+	reset_physics_interpolation()
+	if _shadow:
+		_shadow.reset_physics_interpolation()
 	velocity = Vector3.ZERO
 	_air_peak_y = xf.origin.y
 	if camera:
@@ -610,6 +630,9 @@ func respawn(xf: Transform3D) -> void:
 ## Teleports without counting a fall (used by tests and screenshots).
 func place_at(p: Vector3, face_yaw := NAN) -> void:
 	global_position = p
+	reset_physics_interpolation()
+	if _shadow:
+		_shadow.reset_physics_interpolation()
 	velocity = Vector3.ZERO
 	_air_peak_y = p.y
 	last_safe = Transform3D(Basis.IDENTITY, p)
@@ -694,10 +717,17 @@ func _animate(delta: float, wish: Vector3) -> void:
 			meow()
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	var speed := hv.length()
+	var want_bank := 0.0
 	if hv.length() > 0.3:
 		var target := atan2(hv.x, hv.z)
+		var diff := wrapf(target - _yaw, -PI, PI)
 		_yaw = lerp_angle(_yaw, target, 1.0 - exp(-metrics.turn_rate * delta))
+		if is_on_floor() and speed > 2.5 and _flip_t <= 0.0:
+			want_bank = clampf(-diff * 0.35 * clampf(speed / metrics.run_speed, 0.0, 1.0), -0.22, 0.22)
+	_bank = lerpf(_bank, want_bank, 1.0 - exp(-delta * 10.0))
 	kitten.rotation.y = _yaw
+	if _flip_t <= 0.0:
+		kitten.rotation.z = _bank
 	_celebrate = maxf(0.0, _celebrate - delta)
 	_update_flip(delta)
 
@@ -723,11 +753,15 @@ func _animate(delta: float, wish: Vector3) -> void:
 		if active_emote == "" and _idle > 25.0:
 			kitten.anim = Kitten.Anim.LOAF
 
-	# A quick squash on landing.
+	# A quick squash on landing, or stretch on takeoff.
 	if _land_squash > 0.0:
 		_land_squash = maxf(0.0, _land_squash - delta * 5.0)
 		var s := sin(_land_squash * PI) * 0.16 * _land_squash
 		kitten.scale = Vector3(1.0 + s, 1.0 - s, 1.0 + s) * MoveMetrics.KITTEN_SCALE * _scale
+	elif _jump_stretch > 0.0:
+		_jump_stretch = maxf(0.0, _jump_stretch - delta * 6.5)
+		var st := sin(_jump_stretch * PI) * 0.17 * _jump_stretch
+		kitten.scale = Vector3(1.0 - st * 0.65, 1.0 + st, 1.0 - st * 0.65) * MoveMetrics.KITTEN_SCALE * _scale
 	elif _size_tween == null or not _size_tween.is_running():
 		kitten.scale = Vector3.ONE * MoveMetrics.KITTEN_SCALE * _scale
 
@@ -773,6 +807,7 @@ func _update_shadow() -> void:
 	if hit.is_empty():
 		_shadow.visible = false
 		return
+	var was_vis := _shadow.visible
 	_shadow.visible = true
 	var n: Vector3 = hit.normal
 	var h := global_position.y - (hit.position as Vector3).y
@@ -784,6 +819,8 @@ func _update_shadow() -> void:
 	var bz := -fz
 	var b := Basis(n.cross(bz).normalized(), n, bz)
 	_shadow.global_transform = Transform3D(b.orthonormalized().scaled(Vector3.ONE * lerpf(0.6, 1.0, k)), hit.position + n * 0.03)
+	if not was_vis:
+		_shadow.reset_physics_interpolation()
 	var sm := _shadow.material_override as ShaderMaterial
 	sm.set_shader_parameter("strength", 0.5 * k)
 	# The arrow only while she's on her own feet (not riding or sitting).
@@ -821,10 +858,13 @@ void fragment() {
 func _update_wade_ripple() -> void:
 	if _wade_ripple == null:
 		return
+	var was_vis := _wade_ripple.visible
 	var wading := activity == null and global_position.y < sea_level + 0.22 and global_position.y > sea_level - 0.65
 	_wade_ripple.visible = wading
 	if wading:
 		_wade_ripple.global_position = Vector3(global_position.x, sea_level + 0.04, global_position.z)
+		if not was_vis:
+			_wade_ripple.reset_physics_interpolation()
 
 
 func _build_sparkle() -> void:
@@ -1099,6 +1139,9 @@ func start_activity(a: Interactable, force := false) -> bool:
 	a.rider = self
 	return_offer = 0.0
 	velocity = Vector3.ZERO
+	_bank = 0.0
+	_jump_stretch = 0.0
+	kitten.rotation.z = 0.0
 	_cancel_flip()
 	a.begin(self)
 	return true
@@ -1115,6 +1158,8 @@ func end_activity(launch := Vector3.ZERO, cuttable := false) -> void:
 	a.finish(self)
 	if a is WardrobeSpot or a is RidePicker or a is TeacherNpc or a is CatCreatorSpot:
 		_overlay_block_t = 0.16
+	_bank = 0.0
+	_jump_stretch = 0.0
 	kitten.rotation = Vector3(0.0, _yaw, 0.0)
 	kitten.position = Vector3.ZERO
 	velocity = launch
@@ -1217,6 +1262,7 @@ func _update_flip(delta: float) -> void:
 func _cancel_flip() -> void:
 	if _flip_t > 0.0:
 		_flip_t = 0.0
+		_bank = 0.0
 		kitten.rotation = Vector3(0.0, _yaw, 0.0)
 		kitten.position = Vector3.ZERO
 

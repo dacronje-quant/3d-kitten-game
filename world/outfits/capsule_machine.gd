@@ -20,6 +20,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	super()
 	var mk := MeshKit.new()
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3.ZERO), 0.75, 0.65, 1.3, 16, color, true, 1, color.lightened(0.1))

@@ -30,6 +30,15 @@ func find(id: String) -> DistantIsland:
 	return null
 
 
+## Starts loading an island in the background (e.g. while aiming a cannon).
+func preload_island(id: String) -> void:
+	if loaded.has(id) or _pending.has(id):
+		return
+	var d := find(id)
+	if d and ResourceLoader.load_threaded_request(d.island_scene) == OK:
+		_pending[id] = d.island_scene
+
+
 ## Loads an island right now (cannons and tests). Returns it, or null.
 func ensure_loaded(id: String) -> Island:
 	if loaded.has(id):
@@ -37,8 +46,14 @@ func ensure_loaded(id: String) -> Island:
 	var d := find(id)
 	if d == null:
 		return null
-	var packed := load(d.island_scene) as PackedScene
-	_pending.erase(id)
+	var packed: PackedScene = null
+	if _pending.has(id):
+		var path: String = _pending[id]
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+			packed = ResourceLoader.load_threaded_get(path) as PackedScene
+		_pending.erase(id)
+	if packed == null:
+		packed = load(d.island_scene) as PackedScene
 	return _attach(d, packed)
 
 

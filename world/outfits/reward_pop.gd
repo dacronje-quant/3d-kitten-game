@@ -29,6 +29,8 @@ static func spawn(parent: Node, from: Vector3, id: String, player: KittenPlayer,
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	global_position = _start
 	var item := OutfitCatalog.get_item(item_id)
 	_mesh = MeshInstance3D.new()

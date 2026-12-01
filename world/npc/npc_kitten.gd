@@ -61,6 +61,8 @@ var _copy_anim: Kitten.Anim = Kitten.Anim.SIT
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	kitten = Kitten.new()
 	kitten.breed = breed if breed else load("res://kittens/breeds/calico.tres")
 	kitten.fur_quality = _full_fur()

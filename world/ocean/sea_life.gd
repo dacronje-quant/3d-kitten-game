@@ -35,6 +35,8 @@ var _whales: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if Engine.is_editor_hint():
 		return
 	add_to_group("night_shader")

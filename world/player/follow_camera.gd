@@ -20,6 +20,9 @@ extends Node3D
 @export var max_distance := 15.0
 @export var height := 1.1
 
+const BASE_FOV := 62.0
+const SHOWCASE_FOV := 50.0
+
 var yaw := 0.0
 var pitch := -0.3
 var camera: Camera3D
@@ -27,6 +30,8 @@ var camera: Camera3D
 var indoor := 0
 ## Extra distance while riding (the dolphin pulls the camera back).
 var ride_distance := 0.0
+## Extra FOV applied during rides, boosts, or cannon flights.
+var fov_boost := 0.0
 ## The wardrobe (outdoors): swing round to her front, close up, with her a
 ## little right of centre so the wardrobe panel on the left doesn't cover her.
 var showcase := false:
@@ -35,6 +40,9 @@ var showcase := false:
 		_showcase_free = false
 var showcase_distance := 3.8
 var showcase_h_offset := -0.75
+var _base_h_offset := 0.0
+var _trauma := 0.0
+var _shake_t := 0.0
 var _showcase_free := false
 var _recenter_t := 0.0
 
@@ -50,6 +58,7 @@ var _spin := 0.0
 
 func _ready() -> void:
 	top_level = true
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_arm = SpringArm3D.new()
 	_arm.collision_mask = Layers.WORLD
 	var s := SphereShape3D.new()
@@ -76,7 +85,16 @@ func snap_to_target() -> void:
 	_floor_y = target.global_position.y
 	_focus = target.global_position + Vector3.UP * height
 	global_position = _focus
+	_trauma = 0.0
+	if camera:
+		camera.h_offset = _base_h_offset
+		camera.v_offset = 0.0
 	_apply()
+
+
+## Adds micro camera shake (0..1) that decays smoothly with quadratic falloff.
+func add_trauma(amount: float) -> void:
+	_trauma = clampf(_trauma + amount, 0.0, 1.0)
 
 
 ## Swing straight back behind her (double-tap the right side, or R).
@@ -96,7 +114,7 @@ func _process(delta: float) -> void:
 	if target == null:
 		return
 	_handle_input(delta)
-	var p := target.global_position
+	var p := target.get_global_transform_interpolated().origin
 	# Only follow height once she lands, falls below the last floor, or climbs far above it.
 	if target.is_on_floor():
 		_floor_y = p.y
@@ -113,7 +131,19 @@ func _process(delta: float) -> void:
 	_vista_timer = maxf(0.0, _vista_timer - delta)
 	_recenter_t = maxf(0.0, _recenter_t - delta)
 	var hv := Vector3(target.velocity.x, 0.0, target.velocity.z)
-	camera.h_offset = lerpf(camera.h_offset, showcase_h_offset if showcase else 0.0, 1.0 - exp(-delta * 4.0))
+	_base_h_offset = lerpf(_base_h_offset, showcase_h_offset if showcase else 0.0, 1.0 - exp(-delta * 4.0))
+	var sx := 0.0
+	var sy := 0.0
+	if _trauma > 0.0:
+		_shake_t += delta
+		var sh := _trauma * _trauma
+		sx = (sin(_shake_t * 53.0) * 0.65 + cos(_shake_t * 31.0) * 0.35) * 0.18 * sh
+		sy = (cos(_shake_t * 47.0) * 0.65 + sin(_shake_t * 29.0) * 0.35) * 0.14 * sh
+		_trauma = maxf(0.0, _trauma - delta * 1.9)
+	camera.h_offset = _base_h_offset + sx
+	camera.v_offset = sy
+	var want_fov := SHOWCASE_FOV if showcase else (BASE_FOV + fov_boost + (7.0 if target._dash_t > 0.0 else 0.0) + clampf((hv.length() - 6.8) * 0.7, 0.0, 5.5))
+	camera.fov = lerpf(camera.fov, want_fov, 1.0 - exp(-delta * 6.0))
 	if showcase:
 		if not _showcase_free and target.kitten:
 			# Look at her face (the camera sits on her facing side).

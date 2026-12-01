@@ -9,7 +9,7 @@ extends Control
 signal closed
 signal edit_cat_requested
 
-const TAB_R := 38.0
+const TAB_R := 31.0
 const CHIP := 112.0
 const GAP := 14.0
 const FOOTER_H := 56.0
@@ -37,7 +37,7 @@ func _ready() -> void:
 	add_child(_grid_clip)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--wardrobe-slot="):
-			slot = clampi(int(a.substr(16)), 0, 4)
+			slot = clampi(int(a.substr(16)), 0, OutfitCatalog.SLOT_NAMES.size() - 1)
 	_fit()
 	_prefetch_icons()
 	get_viewport().size_changed.connect(_fit)
@@ -67,7 +67,7 @@ func _fit() -> void:
 
 
 func panel_rect() -> Rect2:
-	return Rect2(Vector2(24, 72), Vector2(maxf(size.x * 0.42, 560.0), size.y - 100.0))
+	return Rect2(Vector2(24, 72), Vector2(maxf(size.x * 0.44, 620.0), size.y - 100.0))
 
 
 func _grid_rect() -> Rect2:
@@ -86,7 +86,10 @@ func _sync_clip_rect() -> void:
 
 func _tab_center(i: int) -> Vector2:
 	var r := panel_rect()
-	return r.position + Vector2(58 + i * (TAB_R * 2.0 + 16.0), 56)
+	var count := OutfitCatalog.SLOT_NAMES.size()
+	var usable := r.size.x - 112.0
+	var step := minf(TAB_R * 2.0 + 12.0, usable / float(count))
+	return r.position + Vector2(24.0 + TAB_R + i * step, 56.0)
 
 
 func _close_center() -> Vector2:
@@ -210,7 +213,7 @@ func _tap(p: Vector2) -> void:
 		Sfx.play("click", null, 1.15)
 		edit_cat_requested.emit()
 		return
-	for i in 5:
+	for i in OutfitCatalog.SLOT_NAMES.size():
 		if p.distance_to(_tab_center(i)) < TAB_R * 1.15:
 			slot = i
 			_scroll = 0.0
@@ -247,14 +250,14 @@ func _draw() -> void:
 		"border_w": 4, "shadow": 18, "stitch": Color(0.96, 0.56, 0.72, 0.45), "stitch_inset": 10.0,
 		"dots": Color(0.96, 0.56, 0.72, 0.06)})
 
-	# Category tabs.
-	for i in 5:
+	# Category tabs (7 slots: Hat, Face, Mouth, Neck, Back, Paws, Coat).
+	for i in OutfitCatalog.SLOT_NAMES.size():
 		var c := _tab_center(i)
 		var active := i == slot
 		var fill := Color(1.0, 0.68, 0.80) if active else Color(1.0, 1.0, 1.0, 0.95)
 		var rim := Color.WHITE if active else Color(0.84, 0.72, 0.80)
 		UiTheme.draw_gloss_circle(self, c, TAB_R, fill, rim, false, 0.6 if active else 0.0)
-		draw_slot_icon(self, i, c, 0.80, [Color(0.54, 0.28, 0.48) if not active else Color.WHITE, Color(1, 1, 1)], "coat" if i == 4 else "")
+		draw_slot_icon(self, i, c, 0.68, [Color(0.54, 0.28, 0.48) if not active else Color.WHITE, Color(1, 1, 1)], "coat" if i == OutfitCatalog.Slot.COAT else "")
 
 	# Close X button.
 	var cc := _close_center()
@@ -331,19 +334,50 @@ func _draw_grid_contents(canvas: CanvasItem) -> void:
 			canvas.draw_polyline(PackedVector2Array([cr.end - Vector2(20, 14), cr.end - Vector2(14, 8), cr.end - Vector2(7, 19)]), Color.WHITE, 3.2, true)
 
 
-## Simple, readable silhouettes per slot (and per hat family), in the item's colours.
+## Simple, readable silhouettes per slot (and per item family), in the item's colours.
 static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, colors: Array, shape: String) -> void:
 	var a: Color = colors[0]
 	var b: Color = colors[1]
 	match s:
-		0:
-			if shape in ["party_hat", "wizard_hat", "witch_hat", "santa_hat"]:
+		OutfitCatalog.Slot.HAT:
+			if shape in ["party_hat", "wizard_hat", "witch_hat", "santa_hat", "unicorn_horn"]:
 				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-26, 22) * k, c + Vector2(26, 22) * k, c + Vector2(0, -32) * k]), a)
 				canvas.draw_rect(Rect2(c + Vector2(-32, 18) * k, Vector2(64, 8) * k), b)
 			elif shape in ["crown", "tiara"]:
 				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-28, 18) * k, c + Vector2(28, 18) * k, c + Vector2(28, -16) * k, c + Vector2(14, 0) * k, c + Vector2(0, -22) * k, c + Vector2(-14, 0) * k, c + Vector2(-28, -16) * k]), a)
 				canvas.draw_circle(c + Vector2(0, 8) * k, 6.0 * k, b)
-			elif shape in ["bunny_ears", "antlers", "headphones", "halo", "bow"]:
+			elif shape == "pumpkin_hat":
+				canvas.draw_circle(c + Vector2(-10, 4) * k, 18.0 * k, a)
+				canvas.draw_circle(c + Vector2(10, 4) * k, 18.0 * k, a)
+				canvas.draw_circle(c + Vector2(0, 4) * k, 19.0 * k, a.lightened(0.06))
+				canvas.draw_rect(Rect2(c + Vector2(-4, -24) * k, Vector2(8, 12) * k), b)
+				canvas.draw_circle(c + Vector2(-8, 2) * k, 4.0 * k, Color(1.0, 0.9, 0.25))
+				canvas.draw_circle(c + Vector2(8, 2) * k, 4.0 * k, Color(1.0, 0.9, 0.25))
+			elif shape == "ghost_hood":
+				canvas.draw_circle(c + Vector2(0, -4) * k, 20.0 * k, a)
+				canvas.draw_rect(Rect2(c + Vector2(-20, -4) * k, Vector2(40, 24) * k), a)
+				canvas.draw_circle(c + Vector2(-7, -2) * k, 3.8 * k, Color(0.1, 0.1, 0.15))
+				canvas.draw_circle(c + Vector2(7, -2) * k, 3.8 * k, Color(0.1, 0.1, 0.15))
+			elif shape == "frog_hat":
+				canvas.draw_circle(c + Vector2(0, 8) * k, 22.0 * k, a)
+				for sx: float in [-1.0, 1.0]:
+					canvas.draw_circle(c + Vector2(sx * 14, -12) * k, 9.0 * k, a)
+					canvas.draw_circle(c + Vector2(sx * 14, -12) * k, 5.5 * k, Color.WHITE)
+					canvas.draw_circle(c + Vector2(sx * 14, -12) * k, 2.8 * k, Color(0.1, 0.1, 0.12))
+			elif shape == "mushroom_hat":
+				var pts := PackedVector2Array()
+				for i in 13:
+					var ang := PI + PI * float(i) / 12.0
+					pts.append(c + Vector2(cos(ang) * 30.0, sin(ang) * 24.0 + 10.0) * k)
+				canvas.draw_colored_polygon(pts, a)
+				canvas.draw_circle(c + Vector2(-10, -2) * k, 5.0 * k, Color.WHITE)
+				canvas.draw_circle(c + Vector2(10, -4) * k, 4.5 * k, Color.WHITE)
+				canvas.draw_circle(c + Vector2(0, -10) * k, 4.0 * k, Color.WHITE)
+			elif shape == "astronaut_helmet":
+				canvas.draw_circle(c, 24.0 * k, Color(a.r, a.g, a.b, 0.35))
+				canvas.draw_arc(c, 24.0 * k, 0.0, TAU, 24, b, 4.0 * k, true)
+				canvas.draw_rect(Rect2(c + Vector2(-18, 18) * k, Vector2(36, 7) * k), a)
+			elif shape in ["bunny_ears", "antlers", "headphones", "halo", "bow", "devil_horns", "cat_ear_beanie"]:
 				canvas.draw_circle(c + Vector2(-16, -4) * k, 15.0 * k, a)
 				canvas.draw_circle(c + Vector2(16, -4) * k, 15.0 * k, a)
 				canvas.draw_circle(c + Vector2(0, 2) * k, 7.0 * k, b)
@@ -351,7 +385,7 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 				canvas.draw_rect(Rect2(c + Vector2(-18, -28) * k, Vector2(36, 44) * k), a)
 				canvas.draw_rect(Rect2(c + Vector2(-30, 14) * k, Vector2(60, 9) * k), a)
 				canvas.draw_rect(Rect2(c + Vector2(-18, 4) * k, Vector2(36, 8) * k), b)
-			elif shape in ["flower_crown"]:
+			elif shape in ["flower_crown", "easter_bonnet"]:
 				for i in 5:
 					canvas.draw_circle(c + Vector2(-28 + i * 14, 4 - absf(i - 2.0) * -3.0) * k, 9.0 * k, a if i % 2 == 0 else b)
 			else:
@@ -361,11 +395,20 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 					pts.append(c + Vector2(cos(ang) * 28.0, sin(ang) * 26.0 + 12.0) * k)
 				canvas.draw_colored_polygon(pts, a)
 				canvas.draw_rect(Rect2(c + Vector2(-32, 10) * k, Vector2(64, 8) * k), b)
-		1:
+		OutfitCatalog.Slot.FACE:
 			if shape == "eye_patch":
 				canvas.draw_line(c + Vector2(-30, -14) * k, c + Vector2(30, 6) * k, a.lightened(0.2), 4.0 * k, true)
 				canvas.draw_circle(c + Vector2(12, 4) * k, 14.0 * k, a)
 				canvas.draw_circle(c + Vector2(18, -3) * k, 2.5 * k, Color(1.0, 0.85, 0.35))
+			elif shape == "mustache":
+				canvas.draw_circle(c + Vector2(-12, 2) * k, 11.0 * k, a)
+				canvas.draw_circle(c + Vector2(12, 2) * k, 11.0 * k, a)
+				canvas.draw_arc(c + Vector2(-22, -4) * k, 7.0 * k, 0.2, PI, 10, a, 5.0 * k, true)
+				canvas.draw_arc(c + Vector2(22, -4) * k, 7.0 * k, 0.0, PI - 0.2, 10, a, 5.0 * k, true)
+			elif shape == "blush_stickers":
+				for sx: float in [-1.0, 1.0]:
+					canvas.draw_circle(c + Vector2(sx * 16, 4) * k, 11.0 * k, a)
+					_draw_star4(canvas, c + Vector2(sx * 16, 4) * k, 7.0 * k, b)
 			elif shape == "heart_glasses":
 				for sx: float in [-1.0, 1.0]:
 					var hc := c + Vector2(sx * 16, 0) * k
@@ -395,7 +438,7 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 				canvas.draw_circle(c + Vector2(4, -4) * k, 15.0 * k, Color(0.75, 0.9, 1.0, 0.45))
 				canvas.draw_arc(c + Vector2(4, -4) * k, 15.0 * k, 0.0, TAU, 24, a, 4.0 * k, true)
 				canvas.draw_line(c + Vector2(18, 2) * k, c + Vector2(22, 26) * k, b, 2.5 * k, true)
-			elif shape == "mask":
+			elif shape in ["mask", "butterfly_mask"]:
 				var pts := PackedVector2Array([
 					c + Vector2(-32, -8) * k, c + Vector2(-16, -16) * k, c + Vector2(0, -8) * k,
 					c + Vector2(16, -16) * k, c + Vector2(32, -8) * k, c + Vector2(26, 10) * k,
@@ -412,9 +455,45 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 			else:
 				for sx: float in [-1.0, 1.0]:
 					canvas.draw_circle(c + Vector2(sx * 16, 0) * k, 13.0 * k, a)
-					canvas.draw_circle(c + Vector2(sx * 16, 0) * k, 8.5 * k, Color(0.75, 0.9, 1.0) if shape != "sunglasses" else Color(0.15, 0.15, 0.2))
+					canvas.draw_circle(c + Vector2(sx * 16, 0) * k, 8.5 * k, Color(0.75, 0.9, 1.0) if not (shape in ["sunglasses", "pumpkin_shades"]) else Color(0.15, 0.15, 0.2))
 				canvas.draw_line(c + Vector2(-4, -2) * k, c + Vector2(4, -2) * k, a, 4.0 * k)
-		2:
+		OutfitCatalog.Slot.MOUTH:
+			if shape == "rose":
+				canvas.draw_line(c + Vector2(-22, 18) * k, c + Vector2(10, -8) * k, Color(0.24, 0.68, 0.28), 5.0 * k, true)
+				canvas.draw_circle(c + Vector2(12, -10) * k, 14.0 * k, a)
+				canvas.draw_circle(c + Vector2(12, -10) * k, 6.5 * k, b)
+			elif shape == "fish_snack":
+				canvas.draw_circle(c + Vector2(6, 0) * k, 14.0 * k, a)
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 0) * k, c + Vector2(-24, -12) * k, c + Vector2(-24, 12) * k]), b)
+				canvas.draw_circle(c + Vector2(12, -3) * k, 3.0 * k, Color(0.1, 0.1, 0.15))
+			elif shape == "pumpkin_bucket":
+				canvas.draw_arc(c + Vector2(0, -8) * k, 14.0 * k, PI, TAU, 14, Color(0.25, 0.22, 0.28), 4.0 * k, true)
+				canvas.draw_circle(c + Vector2(0, 8) * k, 18.0 * k, a)
+				canvas.draw_circle(c + Vector2(-6, 6) * k, 3.5 * k, Color(1.0, 0.9, 0.25))
+				canvas.draw_circle(c + Vector2(6, 6) * k, 3.5 * k, Color(1.0, 0.9, 0.25))
+			elif shape == "carrot":
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-24, 14) * k, c + Vector2(14, -16) * k, c + Vector2(22, -4) * k]), a)
+				canvas.draw_circle(c + Vector2(22, -14) * k, 8.0 * k, Color(0.26, 0.72, 0.30))
+			elif shape == "love_letter":
+				canvas.draw_rect(Rect2(c + Vector2(-24, -15) * k, Vector2(48, 30) * k), Color(0.99, 0.96, 0.90))
+				canvas.draw_circle(c, 7.0 * k, a)
+			elif shape == "clover":
+				for i in 4:
+					var ang := TAU * float(i) / 4.0 + 0.4
+					canvas.draw_circle(c + Vector2(cos(ang) * 11.0, sin(ang) * 11.0 - 4.0) * k, 9.0 * k, a)
+				canvas.draw_line(c + Vector2(0, 6) * k, c + Vector2(0, 24) * k, a.darkened(0.15), 4.0 * k, true)
+			elif shape == "candy_cane":
+				canvas.draw_line(c + Vector2(0, -6) * k, c + Vector2(0, 24) * k, a, 8.0 * k, true)
+				canvas.draw_arc(c + Vector2(8, -6) * k, 10.0 * k, PI, TAU, 12, b, 8.0 * k, true)
+			elif shape == "mini_wand":
+				canvas.draw_line(c + Vector2(-20, 20) * k, c + Vector2(8, -8) * k, b, 5.0 * k, true)
+				_draw_star4(canvas, c + Vector2(10, -10) * k, 15.0 * k, a)
+			else:
+				# Lollipop / default Mouth tab icon!
+				canvas.draw_line(c + Vector2(-16, 22) * k, c + Vector2(4, 2) * k, b, 5.0 * k, true)
+				canvas.draw_circle(c + Vector2(8, -8) * k, 16.0 * k, a)
+				canvas.draw_arc(c + Vector2(8, -8) * k, 9.0 * k, 0.0, TAU, 16, b, 4.0 * k, true)
+		OutfitCatalog.Slot.NECK:
 			if shape == "bow_tie":
 				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-28, -16) * k, c + Vector2(-4, 0) * k, c + Vector2(-28, 16) * k]), a)
 				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(28, -16) * k, c + Vector2(4, 0) * k, c + Vector2(28, 16) * k]), a)
@@ -427,15 +506,17 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-28, -12) * k, c + Vector2(28, -12) * k, c + Vector2(0, 24) * k]), a)
 				for px: float in [-10.0, 0.0, 10.0]:
 					canvas.draw_circle(c + Vector2(px, -2) * k, 3.0 * k, b)
-			elif shape == "pearls":
+			elif shape in ["pearls", "gem_necklace", "easter_collar"]:
 				for i in 9:
 					var ang := lerpf(0.2, PI - 0.2, float(i) / 8.0)
-					canvas.draw_circle(c + Vector2(cos(ang) * 24.0, sin(ang) * 20.0 - 6.0) * k, 5.5 * k, a.lightened(0.12))
+					canvas.draw_circle(c + Vector2(cos(ang) * 24.0, sin(ang) * 20.0 - 6.0) * k, 5.5 * k, a.lightened(0.12) if i % 2 == 0 else b)
+			elif shape in ["heart_locket", "star_pendant", "gold_chain", "bat_collar"]:
+				canvas.draw_arc(c + Vector2(0, -8) * k, 22.0 * k, 0.15, PI - 0.15, 16, a, 5.0 * k, true)
+				_draw_star4(canvas, c + Vector2(0, 16) * k, 11.0 * k, b if shape != "gold_chain" else a)
 			elif shape == "lei":
 				for i in 7:
 					var ang := lerpf(0.15, PI - 0.15, float(i) / 6.0)
-					var fc := a if i % 2 == 0 else b
-					canvas.draw_circle(c + Vector2(cos(ang) * 23.0, sin(ang) * 19.0 - 6.0) * k, 8.0 * k, fc)
+					canvas.draw_circle(c + Vector2(cos(ang) * 23.0, sin(ang) * 19.0 - 6.0) * k, 8.0 * k, a if i % 2 == 0 else b)
 					canvas.draw_circle(c + Vector2(cos(ang) * 23.0, sin(ang) * 19.0 - 6.0) * k, 2.8 * k, Color(1.0, 0.88, 0.3))
 			elif shape == "ruff":
 				for i in 9:
@@ -444,8 +525,8 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 			else:
 				canvas.draw_arc(c + Vector2(0, -6) * k, 24.0 * k, 0.2, PI - 0.2, 14, a, 12.0 * k, true)
 				canvas.draw_rect(Rect2(c + Vector2(6, 8) * k, Vector2(12, 22) * k), b)
-		3:
-			if shape == "sweater":
+		OutfitCatalog.Slot.BACK:
+			if shape in ["sweater", "hoodie"]:
 				canvas.draw_colored_polygon(PackedVector2Array([
 					c + Vector2(-18, -22) * k, c + Vector2(18, -22) * k,
 					c + Vector2(32, -4) * k, c + Vector2(24, 6) * k, c + Vector2(18, 0) * k,
@@ -454,13 +535,19 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 				]), a)
 				canvas.draw_rect(Rect2(c + Vector2(-18, -2) * k, Vector2(36, 9) * k), b)
 				canvas.draw_rect(Rect2(c + Vector2(-11, -24) * k, Vector2(22, 6) * k), b)
-			elif shape == "cape":
+			elif shape == "sundress":
+				canvas.draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-14, -24) * k, c + Vector2(14, -24) * k,
+					c + Vector2(30, 24) * k, c + Vector2(-30, 24) * k,
+				]), a)
+				canvas.draw_rect(Rect2(c + Vector2(-16, -4) * k, Vector2(32, 7) * k), b)
+			elif shape in ["cape", "pumpkin_cape"]:
 				canvas.draw_colored_polygon(PackedVector2Array([
 					c + Vector2(-14, -22) * k, c + Vector2(14, -22) * k,
 					c + Vector2(28, 24) * k, c + Vector2(-28, 24) * k,
 				]), a)
-				canvas.draw_circle(c + Vector2(0, -18) * k, 5.5 * k, Color(1.0, 0.84, 0.32))
-			elif shape == "backpack":
+				canvas.draw_circle(c + Vector2(0, -18) * k, 5.5 * k, b if shape == "pumpkin_cape" else Color(1.0, 0.84, 0.32))
+			elif shape in ["backpack", "easter_basket"]:
 				canvas.draw_rect(Rect2(c + Vector2(-19, -20) * k, Vector2(38, 42) * k), a)
 				canvas.draw_rect(Rect2(c + Vector2(-13, 2) * k, Vector2(26, 14) * k), b)
 				canvas.draw_arc(c + Vector2(0, -20) * k, 9.0 * k, PI, TAU, 12, a.darkened(0.15), 4.0 * k, true)
@@ -474,12 +561,20 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 			elif shape == "jetpack":
 				for sx: float in [-1.0, 1.0]:
 					canvas.draw_rect(Rect2(c + Vector2(sx * 11 - 7, -18) * k, Vector2(14, 32) * k), a)
-					canvas.draw_colored_polygon(PackedVector2Array([
-						c + Vector2(sx * 11 - 7, -18) * k, c + Vector2(sx * 11 + 7, -18) * k, c + Vector2(sx * 11, -28) * k,
-					]), b)
-					canvas.draw_colored_polygon(PackedVector2Array([
-						c + Vector2(sx * 11 - 5, 16) * k, c + Vector2(sx * 11 + 5, 16) * k, c + Vector2(sx * 11, 28) * k,
-					]), Color(1.0, 0.65, 0.2))
+					canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(sx * 11 - 7, -18) * k, c + Vector2(sx * 11 + 7, -18) * k, c + Vector2(sx * 11, -28) * k]), b)
+					canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(sx * 11 - 5, 16) * k, c + Vector2(sx * 11 + 5, 16) * k, c + Vector2(sx * 11, 28) * k]), Color(1.0, 0.65, 0.2))
+			elif shape == "rainbow_cloud":
+				canvas.draw_arc(c + Vector2(0, 6) * k, 24.0 * k, PI, TAU, 18, a, 6.0 * k, true)
+				canvas.draw_arc(c + Vector2(0, 6) * k, 18.0 * k, PI, TAU, 16, b, 5.0 * k, true)
+				canvas.draw_circle(c + Vector2(-12, 10) * k, 10.0 * k, Color.WHITE)
+				canvas.draw_circle(c + Vector2(0, 8) * k, 12.0 * k, Color.WHITE)
+				canvas.draw_circle(c + Vector2(12, 10) * k, 10.0 * k, Color.WHITE)
+			elif shape == "guitar":
+				canvas.draw_line(c + Vector2(-22, -22) * k, c + Vector2(4, 4) * k, Color(0.35, 0.22, 0.14), 6.0 * k, true)
+				canvas.draw_circle(c + Vector2(10, 10) * k, 15.0 * k, a)
+				canvas.draw_circle(c + Vector2(8, 8) * k, 5.0 * k, Color(0.15, 0.10, 0.08))
+			elif shape == "shark_fin":
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-22, 20) * k, c + Vector2(22, 20) * k, c + Vector2(4, -24) * k]), a)
 			elif shape == "shell":
 				var pts := PackedVector2Array()
 				for i in 13:
@@ -493,7 +588,18 @@ static func draw_slot_icon(canvas: CanvasItem, s: int, c: Vector2, k: float, col
 					var pts := PackedVector2Array([c + Vector2(sx * 4, 4) * k, c + Vector2(sx * 34, -22) * k, c + Vector2(sx * 30, 14) * k])
 					canvas.draw_colored_polygon(pts, a)
 					canvas.draw_circle(c + Vector2(sx * 22, -2) * k, 6.0 * k, b)
-		4:
+		OutfitCatalog.Slot.PAWS:
+			# Cute boot/shoe/skate silhouette!
+			canvas.draw_rect(Rect2(c + Vector2(-16, -22) * k, Vector2(18, 34) * k), a)
+			canvas.draw_rect(Rect2(c + Vector2(-16, 0) * k, Vector2(36, 16) * k), a)
+			canvas.draw_circle(c + Vector2(20, 8) * k, 8.0 * k, a)
+			canvas.draw_rect(Rect2(c + Vector2(-18, -24) * k, Vector2(22, 7) * k), b)
+			if shape == "roller_skates":
+				canvas.draw_circle(c + Vector2(-10, 22) * k, 6.0 * k, b)
+				canvas.draw_circle(c + Vector2(14, 22) * k, 6.0 * k, b)
+			else:
+				canvas.draw_rect(Rect2(c + Vector2(-18, 14) * k, Vector2(44, 6) * k), b)
+		OutfitCatalog.Slot.COAT:
 			draw_coat_icon(canvas, c, k, colors, shape)
 
 

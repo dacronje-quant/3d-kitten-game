@@ -66,6 +66,25 @@ static func dismiss(layer: Node, ctl: Control, secs := 0.18) -> void:
 	tw.tween_property(ctl, "scale", Vector2.ONE * 0.94, secs)
 	var target: Node = layer if layer and is_instance_valid(layer) else ctl
 	tw.chain().tween_callback(target.queue_free)
+## Display cutout / rounded-corner safe margins (left, top, right, bottom) in
+## viewport coordinates. Returns Vector4.ZERO on desktop and headless runs.
+static func safe_margins(vp: Viewport) -> Vector4:
+	if vp == null or Engine.is_editor_hint() or DisplayServer.get_name() == "headless":
+		return Vector4.ZERO
+	var win := Vector2(DisplayServer.window_get_size())
+	if win.x <= 0.0 or win.y <= 0.0:
+		return Vector4.ZERO
+	var safe := DisplayServer.get_display_safe_area()
+	if safe.size.x <= 0 or safe.size.y <= 0:
+		return Vector4.ZERO
+	var vsz := vp.get_visible_rect().size
+	var sx := vsz.x / win.x
+	var sy := vsz.y / win.y
+	return Vector4(
+		clampf(float(safe.position.x) * sx, 0.0, 96.0),
+		clampf(float(safe.position.y) * sy, 0.0, 96.0),
+		clampf((win.x - float(safe.end.x)) * sx, 0.0, 96.0),
+		clampf((win.y - float(safe.end.y)) * sy, 0.0, 96.0))
 
 
 static func make_stylebox(bg: Color, border: Color, radius := 20, border_w := 2, shadow := 10, shadow_off := Vector2(0, 4)) -> StyleBoxFlat:

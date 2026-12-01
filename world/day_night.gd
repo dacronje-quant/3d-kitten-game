@@ -7,9 +7,12 @@ extends Node
 ## At night, every node in the group "night_lights" (lamps, windows) turns on
 ## and "day_only" nodes hide; "night_only" nodes (fireflies) show.
 
+enum Phase { DAY, SUNSET, NIGHT }
+
 const SKY_SHADER := preload("res://world/sky.gdshader")
 
 signal night_changed(is_night: bool)
+signal phase_changed(new_phase: Phase)
 
 const DAY := {
 	"top": Color(0.30, 0.56, 0.96), "horizon": Color(0.76, 0.87, 0.99), "ground": Color(0.2, 0.42, 0.62),
@@ -18,8 +21,8 @@ const DAY := {
 }
 const DUSK := {
 	"top": Color(0.32, 0.36, 0.7), "horizon": Color(1.0, 0.66, 0.5), "ground": Color(0.22, 0.25, 0.45),
-	"disc": Color(1.0, 0.62, 0.38), "light": Color(1.0, 0.68, 0.48), "energy": 0.7, "ambient": 0.55,
-	"fog": Color(0.95, 0.72, 0.62), "rot": Vector3(-9.0, -35.0, 0.0), "glow": 0.55,
+	"disc": Color(1.0, 0.62, 0.38), "light": Color(1.0, 0.68, 0.48), "energy": 0.78, "ambient": 0.62,
+	"fog": Color(0.95, 0.72, 0.62), "rot": Vector3(-11.0, -35.0, 0.0), "glow": 0.58,
 }
 const NIGHT := {
 	"top": Color(0.03, 0.05, 0.16), "horizon": Color(0.16, 0.2, 0.4), "ground": Color(0.04, 0.07, 0.16),
@@ -30,8 +33,9 @@ const NIGHT := {
 var env: Environment
 var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
-## 0 = day, 1 = night.
+## 0 = day, 0.5 = golden sunset, 1 = night.
 var amount := 0.0
+var phase: Phase = Phase.DAY
 var _tween: Tween
 
 
@@ -77,10 +81,21 @@ func _ready() -> void:
 	sun.directional_shadow_split_1 = 0.28
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
-	amount = 1.0 if Game.has_flag("night") else 0.0
+	var saved_phase := int(Game.flags.get("time_phase", Phase.NIGHT if Game.has_flag("night") else Phase.DAY))
+	phase = clampi(saved_phase, Phase.DAY, Phase.NIGHT) as Phase
+	amount = phase_amount(phase)
 	apply(amount)
 	refresh.call_deferred()
 
+
+static func phase_amount(p: Phase) -> float:
+	match p:
+		Phase.SUNSET:
+			return 0.5
+		Phase.NIGHT:
+			return 1.0
+		_:
+			return 0.0
 
 
 ## Re-applies the current time of day (call after new lights are added).
@@ -89,20 +104,41 @@ func refresh() -> void:
 
 
 func is_night() -> bool:
-	return amount > 0.5
+	return amount > 0.65
 
 
+## Direct Day <-> Night switch (used by Bed naps).
 func toggle() -> void:
-	set_night(not Game.has_flag("night"))
+	set_night(not is_night())
 
 
-func set_night(on: bool, seconds := 3.5) -> void:
-	Game.set_flag("night", on)
-	night_changed.emit(on)
+## Cycles Day -> Golden Sunset -> Starry Night -> Day (HUD button / T key).
+func cycle(seconds := 2.4) -> void:
+	var next := ((int(phase) + 1) % 3) as Phase
+	set_phase(next, seconds)
+
+
+func set_phase(p: Phase, seconds := 2.8) -> void:
+	var was_night := phase == Phase.NIGHT
+	phase = p
+	var now_night := p == Phase.NIGHT
+	Game.set_flag("time_phase", int(p))
+	Game.set_flag("night", now_night)
+	phase_changed.emit(p)
+	if now_night != was_night:
+		night_changed.emit(now_night)
 	if _tween:
 		_tween.kill()
 	_tween = create_tween()
-	_tween.tween_method(apply, amount, 1.0 if on else 0.0, seconds).set_trans(Tween.TRANS_SINE)
+	_tween.tween_method(apply, amount, phase_amount(p), seconds).set_trans(Tween.TRANS_SINE)
+
+
+func set_night(on: bool, seconds := 3.5) -> void:
+	var target := Phase.NIGHT if on else Phase.DAY
+	var was_night := phase == Phase.NIGHT
+	set_phase(target, seconds)
+	if on == was_night:
+		night_changed.emit(on)
 
 
 func apply(t: float) -> void:
@@ -118,24 +154,26 @@ func apply(t: float) -> void:
 		a = DUSK
 		b = NIGHT
 		k = (t - 0.5) * 2.0
+	var swap := 0.68
 	sky_mat.set_shader_parameter("top_color", (a.top as Color).lerp(b.top, k))
 	sky_mat.set_shader_parameter("horizon_color", (a.horizon as Color).lerp(b.horizon, k))
 	sky_mat.set_shader_parameter("ground_color", (a.ground as Color).lerp(b.ground, k))
 	sky_mat.set_shader_parameter("disc_color", (a.disc as Color).lerp(b.disc, k))
 	sky_mat.set_shader_parameter("glow", lerpf(a.glow, b.glow, k))
-	sky_mat.set_shader_parameter("stars", smoothstep(0.62, 1.0, t))
-	sky_mat.set_shader_parameter("moon", 1.0 if t > 0.5 else 0.0)
-	sky_mat.set_shader_parameter("disc_size", 0.045 if t < 0.5 else 0.06)
+	sky_mat.set_shader_parameter("stars", smoothstep(swap, 1.0, t))
+	sky_mat.set_shader_parameter("moon", 1.0 if t > swap else 0.0)
+	sky_mat.set_shader_parameter("disc_size", 0.045 if t <= swap else 0.06)
 	sun.light_color = (a.light as Color).lerp(b.light, k)
-	# The sun sets towards the horizon, then the moon rises on the other side
-	# (the light dims right at the swap so the shadows don't jump).
-	var dip := clampf(1.0 - absf(t - 0.5) / 0.12, 0.0, 1.0)
+	# Sunset (t = 0.5) stays warmly lit; the sun-to-moon shadow swap happens at t = 0.68.
+	var dip := clampf(1.0 - absf(t - swap) / 0.10, 0.0, 1.0)
 	sun.light_energy = lerpf(a.energy, b.energy, k) * (1.0 - 0.85 * dip)
-	if t < 0.5:
-		sun.rotation_degrees = (a.rot as Vector3).lerp(b.rot, k)
+	if t <= 0.5:
+		sun.rotation_degrees = (DAY.rot as Vector3).lerp(DUSK.rot, t * 2.0)
+	elif t <= swap:
+		sun.rotation_degrees = (DUSK.rot as Vector3).lerp(Vector3(-3.0, -35.0, 0.0), (t - 0.5) / (swap - 0.5))
 	else:
-		var moon_low := Vector3(-8.0, 150.0, 0.0)
-		sun.rotation_degrees = moon_low.lerp(NIGHT.rot, k)
+		var moon_low := Vector3(-6.0, 150.0, 0.0)
+		sun.rotation_degrees = moon_low.lerp(NIGHT.rot, (t - swap) / (1.0 - swap))
 	env.ambient_light_energy = lerpf(a.ambient, b.ambient, k)
 	env.fog_light_color = (a.fog as Color).lerp(b.fog, k)
 	env.glow_intensity = lerpf(0.32, 0.58, t)
@@ -143,7 +181,7 @@ func apply(t: float) -> void:
 	for n in get_tree().get_nodes_in_group("night_shader"):
 		if n.has_method("set_night_amount"):
 			n.set_night_amount(t)
-	var on := t > 0.55
+	var on := t > swap
 	for n in get_tree().get_nodes_in_group("night_lights"):
 		_set_light(n, t)
 	for n in get_tree().get_nodes_in_group("night_only"):
@@ -183,7 +221,7 @@ func _sync_ocean(t: float, a: Dictionary, b: Dictionary, k: float) -> void:
 
 
 func _set_light(n: Node, t: float) -> void:
-	var w := smoothstep(0.45, 0.85, t)
+	var w := smoothstep(0.42, 0.85, t)
 	if n is Light3D:
 		var l := n as Light3D
 		if not l.has_meta("full_energy"):

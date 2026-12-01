@@ -12,6 +12,7 @@ const TEST_BREEDS := [
 	"scottish_fold",
 	"siamese",
 	"maine_coon",
+	"munchkin",
 ]
 
 

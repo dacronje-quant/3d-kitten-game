@@ -82,6 +82,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		state.transform = Transform3D(Basis.IDENTITY, home + Vector3.UP * 0.6)
 		state.linear_velocity = Vector3.ZERO
 		state.angular_velocity = Vector3.ZERO
+		reset_physics_interpolation.call_deferred()
 
 
 func _ball_mesh() -> ArrayMesh:
