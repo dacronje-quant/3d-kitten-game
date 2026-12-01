@@ -24,4 +24,5 @@ The kitten gallery and live **Kitten Maker** (17 procedural breeds, every slider
 - How the procedural kitten rig, fur and breeds work, and how to add more: [docs/KITTEN_MODELS.md](./docs/KITTEN_MODELS.md).
 - How islands, landmarks and generated climbs are built and tested: [docs/WORLD_BUILDING.md](./docs/WORLD_BUILDING.md).
 - Every island, the Wizard's Tower obby and the outfit list: [docs/ISLANDS_PLAN.md](./docs/ISLANDS_PLAN.md).
+- Fall Guys-style themed island obstacle courses, 5-layer Hex-A-Gone, Ski Fall, Jump Showdown, and Whisker Cup plan: [docs/OBSTACLE_COURSES_PLAN.md](./docs/OBSTACLE_COURSES_PLAN.md).
 - Building the Android APK on GitHub and installing it on the Galaxy Tab S9: [docs/ANDROID_RELEASE.md](./docs/ANDROID_RELEASE.md).
