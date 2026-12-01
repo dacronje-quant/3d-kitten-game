@@ -15,8 +15,18 @@ signal level_up(new_level: int)
 signal badge_unlocked(badge_id: String, title: String, subtitle: String)
 signal ride_changed
 signal input_mode_changed(is_gamepad: bool)
+signal settings_changed
 
 const SAVE_PATH := "user://save.json"
+const DEFAULT_SETTINGS := {
+	"easy_mode": false,
+	"fps_120": false,
+	"music_vol": 1.0,
+	"sfx_vol": 1.0,
+	"haptics": true,
+	"cam_sens": 1.0,
+	"left_handed": false,
+}
 
 var coins := 0
 var yarn := 0
@@ -50,10 +60,13 @@ var saved_my_cat: Dictionary = {}
 var fresh := false
 var gamepad_mode := false
 var active_joypad := 0
+var settings: Dictionary = DEFAULT_SETTINGS.duplicate()
 
 var _cli_breed := false
 var _dirty := false
 var _save_timer := 0.0
+var _hit_stop_active := false
+var _hit_stop_count := 0
 
 
 func _ready() -> void:
@@ -68,6 +81,11 @@ func _ready() -> void:
 		# Screenshots and icon checks: own every outfit (never saved, --fresh only).
 		for it in OutfitCatalog.items():
 			owned[it.id] = true
+	apply_settings.call_deferred()
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 func _process(delta: float) -> void:
@@ -104,7 +122,7 @@ func _input(event: InputEvent) -> void:
 
 ## Gentle vibration for both gamepad controllers and Android touch devices.
 func rumble(weak := 0.3, strong := 0.5, duration := 0.12) -> void:
-	if Engine.is_editor_hint():
+	if Engine.is_editor_hint() or not bool(settings.get("haptics", true)):
 		return
 	if gamepad_mode:
 		if Input.get_connected_joypads().is_empty():
@@ -114,6 +132,52 @@ func rumble(weak := 0.3, strong := 0.5, duration := 0.12) -> void:
 		var ms := clampi(int(duration * 180.0), 10, 45)
 		var amp := clampf(maxf(weak, strong) * 0.55, 0.15, 0.75)
 		Input.vibrate_handheld(ms, amp)
+
+
+func is_easy_mode() -> bool:
+	return bool(settings.get("easy_mode", false))
+
+
+func get_setting(key: String, default: Variant = null) -> Variant:
+	if settings.has(key):
+		return settings[key]
+	return DEFAULT_SETTINGS.get(key, default)
+
+
+func set_setting(key: String, value: Variant) -> void:
+	settings[key] = value
+	apply_settings()
+	settings_changed.emit()
+	_mark_dirty(0.25)
+
+
+func apply_settings() -> void:
+	if not Engine.is_editor_hint() and DisplayServer.get_name() != "headless":
+		# Locked 60 by default (the design plan: cool, long battery sessions on the
+		# plane); 120 is the opt-in Smooth setting. --perf measures uncapped.
+		Engine.max_fps = 0 if "--perf" in OS.get_cmdline_user_args() else (120 if bool(settings.get("fps_120", false)) else 60)
+	if is_instance_valid(Music) and Music.has_method("set_user_volume"):
+		Music.set_user_volume(float(settings.get("music_vol", 1.0)))
+	if is_instance_valid(Sfx) and Sfx.has_method("set_user_volume"):
+		Sfx.set_user_volume(float(settings.get("sfx_vol", 1.0)))
+
+
+## Brief impact freeze for chests, cannons, goals, and big trampoline tricks.
+func hit_stop(duration := 0.04, scale := 0.14) -> void:
+	_hit_stop_count += 1
+	if Engine.is_editor_hint() or DisplayServer.get_name() == "headless" or _hit_stop_active:
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	var p := tree.get_first_node_in_group("player")
+	if p and p.get("ai_active"):
+		return
+	_hit_stop_active = true
+	Engine.time_scale = clampf(scale, 0.06, 0.5)
+	await tree.create_timer(clampf(duration, 0.015, 0.08), true, false, true).timeout
+	Engine.time_scale = 1.0
+	_hit_stop_active = false
 
 
 ## Unique id for a collectible node: scene file plus node path. Nodes made at
@@ -422,6 +486,7 @@ func save_game() -> void:
 		"player_breed": player_breed,
 		"custom_breed": custom_breed,
 		"saved_my_cat": saved_my_cat,
+		"settings": settings,
 	}
 	var tmp := SAVE_PATH + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -472,4 +537,10 @@ func load_game() -> void:
 			custom_breed = cb if cb is Dictionary else {}
 			var smc: Variant = data.get("saved_my_cat", {})
 			saved_my_cat = smc if smc is Dictionary else {}
+			settings = DEFAULT_SETTINGS.duplicate()
+			var st: Variant = data.get("settings", {})
+			if st is Dictionary:
+				for k in DEFAULT_SETTINGS:
+					if (st as Dictionary).has(k):
+						settings[k] = (st as Dictionary)[k]
 			return

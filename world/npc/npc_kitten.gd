@@ -412,6 +412,9 @@ func petted(p: KittenPlayer) -> void:
 	act = Act.PET
 	_act_t = 2.8
 	kitten.slow_blink()
+	kitten.set_face(Kitten.Face.HAPPY, 3.2)
+	if p and p.kitten:
+		p.kitten.set_face(Kitten.Face.HAPPY, 2.5)
 	_show_hearts()
 	Sfx.play("purr", global_position, 1.1 / size)
 	Game.add_xp(10)

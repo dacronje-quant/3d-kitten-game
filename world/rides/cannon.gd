@@ -240,6 +240,9 @@ func on_jump(p: KittenPlayer) -> void:
 	Sfx.play("swoosh", global_position, 0.8)
 	Sfx.play("pop", global_position, 0.6)
 	Game.rumble(0.45, 0.85, 0.26)
+	Game.hit_stop(0.045, 0.14)
+	if p.kitten:
+		p.kitten.set_face(Kitten.Face.SURPRISED, 1.8)
 	if p.camera:
 		p.camera.ride_distance = 4.0
 		p.camera.fov_boost = 10.0

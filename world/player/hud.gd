@@ -44,6 +44,7 @@ const HELP_LINES := [
 	["Tab / B", "wardrobe anywhere"],
 	["I", "archipelago map"],
 	["T", "day → sunset → night"],
+	["O", "settings"],
 	["H", "show / hide help"],
 ]
 const GAMEPAD_HELP_LINES := [
@@ -56,7 +57,8 @@ const GAMEPAD_HELP_LINES := [
 	["Y", "meow to friends"],
 	["LB", "hold or tap for emote wheel"],
 	["D-Pad ↑ / Start", "archipelago map"],
-	["D-Pad ↓ / Back", "wardrobe anywhere"],
+	["D-Pad ↓", "wardrobe anywhere"],
+	["Select / Back", "settings"],
 	["D-Pad ← / →", "day · sunset · night  ·  show / hide help"],
 ]
 
@@ -441,7 +443,7 @@ func _draw_star5(c: Vector2, r: float, col: Color) -> void:
 
 func _menu_open() -> bool:
 	var p := get_tree().get_first_node_in_group("player") as KittenPlayer
-	return p != null and (p.activity is WardrobeSpot or p.activity is RidePicker or p.activity is TeacherNpc or p._emote_wheel != null or p._map_ui != null)
+	return p != null and (p.activity is WardrobeSpot or p.activity is RidePicker or p.activity is TeacherNpc or p._emote_wheel != null or p._map_ui != null or p._settings_ui != null)
 
 
 func _draw_help(a: float) -> void:

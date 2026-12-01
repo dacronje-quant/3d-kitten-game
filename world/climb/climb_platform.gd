@@ -119,6 +119,8 @@ var _visual: Node3D
 var _pending := false
 ## Moving parts drawn apart from the body: spikes, the sweeper arm, belt arrows.
 var _part: Node3D
+var _ghost: MeshInstance3D
+var _warn_ring: MeshInstance3D
 var _spike_state := 0
 var _player: KittenPlayer
 
@@ -163,7 +165,8 @@ func _queue_build() -> void:
 func _physics_process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
-	_time += delta
+	var haz_scale := 0.75 if (Game.is_easy_mode() and style in [Style.BLINK, Style.SPIKES, Style.SWEEPER]) else 1.0
+	_time += delta * haz_scale
 	if travel != Vector3.ZERO:
 		position = position_at(_time)
 	match style:
@@ -173,9 +176,16 @@ func _physics_process(delta: float) -> void:
 			var on := will_be_solid(0.0)
 			if on != _solid:
 				_set_solid(on)
+			var ph := _blink_phase(_time)
 			if _visual:
-				var ph := _blink_phase(_time)
 				_visual.visible = ph < 3.2 or (ph < 3.8 and fmod(ph * 10.0, 2.0) < 1.0)
+			if _ghost:
+				_ghost.visible = ph >= 3.2
+				if _ghost.visible:
+					var gm := _ghost.material_override as StandardMaterial3D
+					if gm:
+						var a := 0.22 if ph < 3.8 else (0.26 + 0.46 * smoothstep(3.9, 4.55, ph))
+						gm.albedo_color = Color(0.55, 0.92, 1.0, a)
 		Style.CRUMBLE:
 			if _crumble >= 0.0:
 				_crumble += delta
@@ -412,11 +422,23 @@ func _update_spikes() -> void:
 	match state:
 		0:
 			_part.position = Vector3(0, -0.52, 0)
+			if _warn_ring:
+				_warn_ring.visible = false
 		1:
 			# Warning: the tips peek out and rattle.
 			_part.position = Vector3(sin(_time * 60.0) * 0.02, -0.36, 0)
+			if _warn_ring:
+				_warn_ring.visible = true
+				var wm := _warn_ring.material_override as StandardMaterial3D
+				if wm:
+					wm.albedo_color = Color(1.0, 0.72, 0.18, 0.45 + 0.35 * absf(sin(_time * 16.0)))
 		2:
 			_part.position = Vector3(0, lerpf(-0.36, 0.0, clampf((ph - SPIKE_UP) / 0.08, 0.0, 1.0)), 0)
+			if _warn_ring:
+				_warn_ring.visible = true
+				var wm := _warn_ring.material_override as StandardMaterial3D
+				if wm:
+					wm.albedo_color = Color(1.0, 0.25, 0.36, 0.86)
 
 
 func _set_solid(on: bool) -> void:
@@ -455,6 +477,8 @@ func _build() -> void:
 	rng.seed = color_seed
 	var shapes: Array = []
 	_part = null
+	_ghost = null
+	_warn_ring = null
 	match style:
 		Style.PAD:
 			_pad(mk, rng, shapes)
@@ -516,6 +540,18 @@ func _build() -> void:
 	if _part:
 		# Moving parts ride inside the visual so a conjure pop-in scales them too.
 		_visual.add_child(_part)
+	if style == Style.BLINK:
+		_ghost = _make_ring(radius - 0.16, radius + 0.04, 24, 0.02, Color(0.55, 0.92, 1.0, 0.32), true)
+		_ghost.set_meta("_plat_built", true)
+		_ghost.visible = false
+		add_child(_ghost, false, Node.INTERNAL_MODE_BACK)
+	elif style == Style.SPIKES:
+		_warn_ring = _make_ring(radius - 0.16, radius + 0.04, 24, 0.02, Color(1.0, 0.72, 0.18, 0.6), false)
+		_warn_ring.visible = false
+		_visual.add_child(_warn_ring)
+	elif style == Style.SWEEPER:
+		_warn_ring = _make_ring(radius - 0.12, radius + 0.03, 28, 0.015, Color(1.0, 0.42, 0.54, 0.38), false)
+		_visual.add_child(_warn_ring)
 	_shapes.clear()
 	for s in shapes:
 		var cs := CollisionShape3D.new()
@@ -538,6 +574,31 @@ func _box_shape(size: Vector3, xf: Transform3D) -> Array:
 	var b := BoxShape3D.new()
 	b.size = size
 	return [b, xf]
+
+
+func _make_ring(r_in: float, r_out: float, segs: int, y: float, col: Color, dashed := false) -> MeshInstance3D:
+	var mk := MeshKit.new()
+	mk.jitter = 0.0
+	for k in segs:
+		if dashed and k % 2 == 1:
+			continue
+		var a0 := TAU * float(k) / float(segs)
+		var a1 := TAU * float(k + 1) / float(segs)
+		var p0 := Vector3(cos(a0) * r_in, y, sin(a0) * r_in)
+		var p1 := Vector3(cos(a0) * r_out, y, sin(a0) * r_out)
+		var p2 := Vector3(cos(a1) * r_out, y, sin(a1) * r_out)
+		var p3 := Vector3(cos(a1) * r_in, y, sin(a1) * r_in)
+		mk.quad(p0, p1, p2, p3, Color.WHITE, Vector3.UP)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mk.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = col
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 func _axis_basis() -> Basis:

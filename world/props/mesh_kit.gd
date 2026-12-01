@@ -109,7 +109,7 @@ func box(xf: Transform3D, size: Vector3, col: Color, top_col := Color(0, 0, 0, 0
 	var dirs := [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT, Vector3.UP, Vector3.DOWN]
 	for i in 6:
 		var f: Array = faces[i]
-		var fc := top_col if (i == 4 and top_col.a > 0.0) else col
+		var fc := top_col if (i == 4 and top_col.a > 0.0) else (col.darkened(0.16) if i == 5 else col)
 		quad(c[f[0]], c[f[1]], c[f[2]], c[f[3]], fc, xf.basis * (dirs[i] as Vector3))
 
 
@@ -119,6 +119,7 @@ func cylinder(xf: Transform3D, r0: float, r1: float, h: float, segs: int, col: C
 		caps := true, rings := 1, top_col := Color(0, 0, 0, 0), wobble := 0.0, bend := 0.0) -> void:
 	var base := verts.size()
 	var tc := top_col if top_col.a > 0.0 else col
+	var base_c := col.darkened(0.11) if top_col.a == 0.0 else col
 	for j in rings + 1:
 		var t := float(j) / rings
 		var r := lerpf(r0, r1, t)
@@ -130,7 +131,7 @@ func cylinder(xf: Transform3D, r0: float, r1: float, h: float, segs: int, col: C
 			var p := Vector3(cos(a) * r * w, y, sin(a) * r * w) + off
 			var slope := (r0 - r1) / maxf(h, 0.001)
 			var n := Vector3(cos(a), slope, sin(a)).normalized()
-			add_vertex(xf * p, (xf.basis * n).normalized(), col.lerp(tc, t))
+			add_vertex(xf * p, (xf.basis * n).normalized(), base_c.lerp(tc, t))
 	for j in rings:
 		for i in segs:
 			var a := base + j * (segs + 1) + i
@@ -148,11 +149,12 @@ func cylinder(xf: Transform3D, r0: float, r1: float, h: float, segs: int, col: C
 				continue
 			var n := xf.basis * (Vector3.DOWN if end == 0 else Vector3.UP)
 			var off := Vector3(bend if end == 1 else 0.0, 0.0, 0.0)
-			var cc := add_vertex(xf * (Vector3(0, y, 0) + off), n.normalized(), col if end == 0 else tc)
+			var cap_c := col.darkened(0.16) if end == 0 else tc
+			var cc := add_vertex(xf * (Vector3(0, y, 0) + off), n.normalized(), cap_c)
 			var first := verts.size()
 			for i in segs:
 				var a := TAU * float(i) / segs
-				add_vertex(xf * (Vector3(cos(a) * r, y, sin(a) * r) + off), n.normalized(), col if end == 0 else tc)
+				add_vertex(xf * (Vector3(cos(a) * r, y, sin(a) * r) + off), n.normalized(), cap_c)
 			for i in segs:
 				add_tri_idx(cc, first + i, first + (i + 1) % segs, n)
 
@@ -161,7 +163,7 @@ func cylinder(xf: Transform3D, r0: float, r1: float, h: float, segs: int, col: C
 func sphere(xf: Transform3D, r: float, col: Color, rings := 8, segs := 12,
 		lump := 0.0, seed := 0.0, squash := 1.0, bottom_col := Color(0, 0, 0, 0)) -> void:
 	var base := verts.size()
-	var bc := bottom_col if bottom_col.a > 0.0 else col
+	var bc := bottom_col if bottom_col.a > 0.0 else col.darkened(0.14)
 	for j in rings + 1:
 		var v := float(j) / rings
 		var phi := PI * v
@@ -191,7 +193,7 @@ func sphere(xf: Transform3D, r: float, col: Color, rings := 8, segs := 12,
 ## height `h`, with a flat bottom cap. Mushroom caps, cake tops.
 func dome(xf: Transform3D, r: float, h: float, col: Color, rings := 6, segs := 16, rim_col := Color(0, 0, 0, 0)) -> void:
 	var base := verts.size()
-	var rc := rim_col if rim_col.a > 0.0 else col
+	var rc := rim_col if rim_col.a > 0.0 else col.darkened(0.09)
 	for j in rings + 1:
 		var phi := PI * 0.5 * float(j) / rings
 		for i in segs + 1:

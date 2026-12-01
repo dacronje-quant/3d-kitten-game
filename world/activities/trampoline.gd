@@ -77,6 +77,9 @@ func bounce_for(p: KittenPlayer) -> float:
 		var g := p.metrics.gravity_up()
 		var up := sqrt(2.0 * _height / g)
 		p.flip(up * 1.7)
+		Game.hit_stop(0.032, 0.18)
+		if p.kitten:
+			p.kitten.set_face(Kitten.Face.SURPRISED, 1.4)
 	return _height
 
 

@@ -72,7 +72,7 @@ func off_for(dt0: float, span: float) -> bool:
 func _physics_process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
-	_time += delta
+	_time += delta * (0.75 if Game.is_easy_mode() else 1.0)
 	var ph := phase()
 	var state := 0 if ph < OFF_UNTIL else (1 if ph < WARN_UNTIL else 2)
 	if _beams:

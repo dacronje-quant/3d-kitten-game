@@ -27,10 +27,15 @@ var _tween: Tween
 var _positions: Dictionary = {}
 
 var _base_volume_db := DEFAULT_VOLUME_DB
+var _user_vol := 1.0
 var _duck_db := 0.0
 var _duck_target := 0.0
 var _duck_hold := 0.0
 var _applied_bus_db := DEFAULT_VOLUME_DB
+var _lp_effect: AudioEffectLowPassFilter
+var _lp_idx := -1
+var _lp_hz := 20000.0
+var _lp_target := 20000.0
 
 var _pending_track := ""
 var _pending_fade := 2.0
@@ -59,6 +64,11 @@ func _exit_tree() -> void:
 	if _b:
 		_b.stop()
 		_b.stream = null
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx != -1 and _lp_idx >= 0 and _lp_idx < AudioServer.get_bus_effect_count(idx):
+		AudioServer.remove_bus_effect(idx, _lp_idx)
+	_lp_effect = null
+	_lp_idx = -1
 
 
 func _ensure_bus() -> void:
@@ -68,18 +78,45 @@ func _ensure_bus() -> void:
 		AudioServer.add_bus(idx)
 		AudioServer.set_bus_name(idx, BUS_NAME)
 		AudioServer.set_bus_send(idx, "Master")
+	for e in AudioServer.get_bus_effect_count(idx):
+		if AudioServer.get_bus_effect(idx, e) is AudioEffectLowPassFilter:
+			_lp_effect = AudioServer.get_bus_effect(idx, e) as AudioEffectLowPassFilter
+			_lp_idx = e
+			break
+	if _lp_effect == null:
+		_lp_effect = AudioEffectLowPassFilter.new()
+		_lp_effect.cutoff_hz = 20000.0
+		_lp_effect.resonance = 0.5
+		_lp_idx = AudioServer.get_bus_effect_count(idx)
+		AudioServer.add_bus_effect(idx, _lp_effect, _lp_idx)
+	AudioServer.set_bus_effect_enabled(idx, _lp_idx, false)
 	AudioServer.set_bus_volume_db(idx, _base_volume_db)
 	_applied_bus_db = _base_volume_db
 
 
 func _apply_bus_volume() -> void:
-	var want := _base_volume_db + _duck_db
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx == -1:
+		return
+	var muted := _user_vol <= 0.01
+	AudioServer.set_bus_mute(idx, muted)
+	if muted:
+		return
+	var want := _base_volume_db + linear_to_db(maxf(_user_vol, 0.01)) + _duck_db
 	if absf(want - _applied_bus_db) < 0.02:
 		return
-	var idx := AudioServer.get_bus_index(BUS_NAME)
-	if idx != -1:
-		AudioServer.set_bus_volume_db(idx, want)
-		_applied_bus_db = want
+	AudioServer.set_bus_volume_db(idx, want)
+	_applied_bus_db = want
+
+
+func set_user_volume(linear: float) -> void:
+	_user_vol = clampf(linear, 0.0, 1.0)
+	_applied_bus_db = -999.0
+	_apply_bus_volume()
+
+
+func set_lowpass(cutoff_hz: float) -> void:
+	_lp_target = clampf(cutoff_hz, 500.0, 20000.0)
 
 
 func _process(delta: float) -> void:
@@ -102,6 +139,15 @@ func _process(delta: float) -> void:
 		if absf(_duck_db - _duck_target) < 0.05:
 			_duck_db = _duck_target
 		_apply_bus_volume()
+
+	if absf(_lp_hz - _lp_target) > 5.0:
+		_lp_hz = lerpf(_lp_hz, _lp_target, 1.0 - exp(-delta * 6.0))
+		if absf(_lp_hz - _lp_target) <= 5.0:
+			_lp_hz = _lp_target
+		var idx := AudioServer.get_bus_index(BUS_NAME)
+		if idx != -1 and _lp_effect and _lp_idx >= 0:
+			_lp_effect.cutoff_hz = _lp_hz
+			AudioServer.set_bus_effect_enabled(idx, _lp_idx, _lp_hz < 19500.0)
 
 
 func set_volume_db(db: float) -> void:

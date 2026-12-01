@@ -10,6 +10,9 @@ uniform float pupil = 0.45;        // 0 = slit, 1 = round and dilated
 uniform float blink = 0.0;         // 0 = open, 1 = closed
 uniform float almond = 0.15;       // 0 = round, 1 = slanted almond (Siamese)
 uniform float iris_angle = 1.05;   // angular radius of the iris
+uniform float happy = 0.0;         // 0..1 joyful crescent ^ ^ smile
+uniform float surprised = 0.0;     // 0..1 widened lids & dilated pupils
+uniform float sleepy = 0.0;        // 0..1 cozy half-closed upper lids
 
 varying vec4 v_e;
 
@@ -34,7 +37,8 @@ void fragment() {
 		col = mix(inner, iris_c * 0.6, smoothstep(0.15, 0.95, r)) * streak;
 		col = mix(col, iris_c * 0.12, smoothstep(0.85, 1.0, r));
 		vec2 e = q.xy / sin(iris_angle);
-		float pw = mix(0.1, 0.62, pupil);
+		float p_eff = clamp(pupil + surprised * 0.40 - happy * 0.08, 0.0, 1.0);
+		float pw = mix(0.1, 0.62, p_eff);
 		float pd = length(e / vec2(pw, 0.82));
 		col = mix(col, vec3(0.015, 0.015, 0.03), 1.0 - smoothstep(0.88, 1.0, pd));
 	} else {
@@ -46,12 +50,17 @@ void fragment() {
 	float c2 = smoothstep(0.995, 0.997, dot(q, normalize(vec3(0.3, -0.34, 0.89))));
 	float sparkle = max(c1, c2 * 0.85);
 	col = mix(col, vec3(1.0), sparkle);
-	vec3 emission = vec3(1.0) * (c1 * 1.2 + c2 * 0.7);
+	vec3 emission = vec3(1.0) * (c1 * (1.2 + surprised * 0.45) + c2 * 0.7);
 
 	// Eyelids.
 	// Closed (blink = 1) the lids overlap slightly so no iris slit shows.
-	float upper = mix(0.8 - almond * 0.22 + almond * 0.28 * ox, -0.21, blink);
-	float lower = mix(-0.76 + almond * 0.26 - almond * 0.1 * ox, -0.16, blink);
+	float up_open = 0.8 - almond * 0.22 + almond * 0.28 * ox + surprised * 0.14 - sleepy * 0.44;
+	float lo_open = -0.76 + almond * 0.26 - almond * 0.1 * ox - surprised * 0.12;
+	float smile_arc = 0.18 - 0.58 * q.x * q.x;
+	lo_open = mix(lo_open, smile_arc, happy);
+	up_open = mix(up_open, smile_arc + 0.09, happy);
+	float upper = mix(up_open, -0.21, blink);
+	float lower = mix(lo_open, -0.16, blink);
 	float lid_up = smoothstep(upper - 0.015, upper + 0.015, q.y);
 	float lid_lo = 1.0 - smoothstep(lower - 0.015, lower + 0.015, q.y);
 	float lid = max(lid_up, lid_lo);

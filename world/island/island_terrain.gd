@@ -127,7 +127,10 @@ func build() -> void:
 			var nrm := Vector3(hl - hr, 2.0 * step, hd - hu).normalized()
 			verts[k] = Vector3(x, h, z)
 			normals[k] = nrm
-			colors[k] = _ground_color(x, z, h, nrm)
+			var concav := (hl + hr + hd + hu) * 0.25 - h
+			var ao := clampf(1.0 - maxf(concav, 0.0) * 1.45, 0.80, 1.0) * clampf(0.92 + nrm.y * 0.08, 0.90, 1.0)
+			var col := _ground_color(x, z, h, nrm)
+			colors[k] = Color(col.r * ao, col.g * ao, col.b * ao, col.a)
 
 	var idx := PackedInt32Array()
 	for j in n:

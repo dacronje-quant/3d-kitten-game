@@ -20,6 +20,7 @@ extends Node3D
 signal rebuilt
 
 enum Anim { IDLE, WALK, RUN, SIT, LOAF, SLEEP, JUMP, STRETCH, WAVE, ROLL, GROOM, DANCE, TRUMPET, MAGIC_SPELL, ROYAL_BOW }
+enum Face { NORMAL, HAPPY, SURPRISED, SLEEPY }
 
 const FUR_BASE_SHADER := preload("res://kittens/shaders/kitten_fur_base.gdshader")
 const FUR_SHELL_SHADER := preload("res://kittens/shaders/kitten_fur_shell.gdshader")
@@ -59,6 +60,10 @@ static var _built: Dictionary = {}
 
 ## Multiplies walk and run cadence (match it to your movement speed).
 var gait_speed := 1.0
+var face: Face = Face.NORMAL
+var air_vy := 0.0
+var air_gliding := false
+var air_dashing := false
 var skeleton: Skeleton3D
 var mesh_instance: MeshInstance3D
 var model: Node3D
@@ -67,6 +72,10 @@ var info: Dictionary = {}
 var _surfaces: Dictionary = {}
 var _rest_local: PackedVector3Array = PackedVector3Array()
 var _fur_mats: Array[ShaderMaterial] = []
+var _face_timer := 0.0
+var _face_happy := 0.0
+var _face_surprised := 0.0
+var _face_sleepy := 0.0
 var _eye_mat: ShaderMaterial
 var _nose_mat: ShaderMaterial
 var _whisker_mat: ShaderMaterial
@@ -551,21 +560,67 @@ func _pose_loaf(p: Pose, sleeping: bool) -> void:
 		_tail_flat(p, 0.06, 0.32)
 
 
+func set_face(f: Face, duration := 0.0) -> void:
+	face = f
+	_face_timer = maxf(duration, 0.0)
+
+
 func _pose_jump(p: Pose) -> void:
-	p.rot[B.FL_UPPER] = qx(-0.9)
-	p.rot[B.FR_UPPER] = qx(-0.85)
-	p.rot[B.FL_LOWER] = qx(0.25)
-	p.rot[B.FR_LOWER] = qx(0.25)
-	p.rot[B.RL_UPPER] = qx(0.75)
-	p.rot[B.RR_UPPER] = qx(0.7)
-	p.rot[B.RL_LOWER] = qx(0.4)
-	p.rot[B.RR_LOWER] = qx(0.4)
+	if air_dashing:
+		# Streamlined horizontal pounce-dash lunge.
+		p.rot[B.HIPS] = qx(0.14)
+		p.rot[B.SPINE] = qx(0.08)
+		p.rot[B.FL_UPPER] = qx(-1.15)
+		p.rot[B.FR_UPPER] = qx(-1.15)
+		p.rot[B.FL_LOWER] = qx(0.1)
+		p.rot[B.FR_LOWER] = qx(0.1)
+		p.rot[B.RL_UPPER] = qx(1.15)
+		p.rot[B.RR_UPPER] = qx(1.15)
+		p.rot[B.RL_LOWER] = qx(0.15)
+		p.rot[B.RR_LOWER] = qx(0.15)
+		p.rot[B.NECK] = qx(-0.22)
+		p.rot[B.TAIL_0] = qx(0.75)
+		p.rot[B.EAR_L] = qx(0.35) * qz(-0.22)
+		p.rot[B.EAR_R] = qx(0.35) * qz(0.22)
+		p.off[B.ROOT] = Vector3(0.0, 0.02, 0.0)
+		return
+	if air_gliding:
+		# Flying-squirrel starfish float.
+		p.rot[B.HIPS] = qx(0.02)
+		p.rot[B.SPINE] = qx(0.02)
+		p.rot[B.FL_UPPER] = qx(-0.55) * qz(-0.52)
+		p.rot[B.FR_UPPER] = qx(-0.55) * qz(0.52)
+		p.rot[B.FL_LOWER] = qx(0.18)
+		p.rot[B.FR_LOWER] = qx(0.18)
+		p.rot[B.RL_UPPER] = qx(0.55) * qz(-0.48)
+		p.rot[B.RR_UPPER] = qx(0.55) * qz(0.48)
+		p.rot[B.RL_LOWER] = qx(0.2)
+		p.rot[B.RR_LOWER] = qx(0.2)
+		p.rot[B.NECK] = qx(-0.18)
+		p.rot[B.TAIL_0] = qx(0.15) * qy(sin(_t * 4.5) * 0.18)
+		p.rot[B.EAR_L] = qz(-0.12)
+		p.rot[B.EAR_R] = qz(0.12)
+		p.off[B.ROOT] = Vector3(0.0, 0.02, 0.0)
+		return
+	# Multi-phase jump: rising tuck -> apex arch -> falling spread.
+	var rise := clampf(air_vy / 5.0, -1.0, 1.0)
+	var fall_k := maxf(-rise, 0.0)
+	var rise_k := maxf(rise, 0.0)
+	p.rot[B.HIPS] = qx(-0.20 * rise_k + 0.16 * fall_k)
+	p.rot[B.FL_UPPER] = qx(lerpf(-0.90, -0.45, fall_k)) * qz(-0.28 * fall_k)
+	p.rot[B.FR_UPPER] = qx(lerpf(-0.85, -0.45, fall_k)) * qz(0.28 * fall_k)
+	p.rot[B.FL_LOWER] = qx(lerpf(0.25, 0.12, fall_k))
+	p.rot[B.FR_LOWER] = qx(lerpf(0.25, 0.12, fall_k))
+	p.rot[B.RL_UPPER] = qx(lerpf(0.80, 0.45, fall_k)) * qz(-0.22 * fall_k)
+	p.rot[B.RR_UPPER] = qx(lerpf(0.75, 0.45, fall_k)) * qz(0.22 * fall_k)
+	p.rot[B.RL_LOWER] = qx(lerpf(0.40, 0.22, fall_k))
+	p.rot[B.RR_LOWER] = qx(lerpf(0.40, 0.22, fall_k))
 	p.rot[B.SPINE] = qx(0.05)
 	p.rot[B.NECK] = qx(-0.18)
-	p.rot[B.TAIL_0] = qx(0.45)
+	p.rot[B.TAIL_0] = qx(lerpf(0.50, -0.32, fall_k))
 	p.off[B.ROOT] = Vector3(0.0, 0.02, 0.0)
-	p.rot[B.EAR_L] = qx(0.25)
-	p.rot[B.EAR_R] = qx(0.25)
+	p.rot[B.EAR_L] = qx(lerpf(-0.08, 0.28, fall_k))
+	p.rot[B.EAR_R] = qx(lerpf(-0.08, 0.28, fall_k))
 
 
 func _pose_stretch(p: Pose) -> void:
@@ -824,5 +879,20 @@ func _overlay(p: Pose, delta: float) -> void:
 			if _blink_len > 0.5:
 				lids = minf(1.0, lids * 1.6) * 0.85
 	lids = maxf(lids, w_sleep)
+	if _face_timer > 0.0:
+		_face_timer -= delta
+		if _face_timer <= 0.0:
+			_face_timer = 0.0
+			face = Face.NORMAL
+	var t_happy := 1.0 if face == Face.HAPPY else 0.0
+	var t_surp := 1.0 if face == Face.SURPRISED else 0.0
+	var t_sleepy := 1.0 if face == Face.SLEEPY else (0.55 if (face == Face.NORMAL and anim == Anim.LOAF) else 0.0)
+	var fk := 1.0 - exp(-delta * 10.0)
+	_face_happy = lerpf(_face_happy, t_happy, fk)
+	_face_surprised = lerpf(_face_surprised, t_surp, fk)
+	_face_sleepy = lerpf(_face_sleepy, t_sleepy, fk)
 	if _eye_mat:
 		_eye_mat.set_shader_parameter("blink", lids)
+		_eye_mat.set_shader_parameter("happy", _face_happy)
+		_eye_mat.set_shader_parameter("surprised", _face_surprised)
+		_eye_mat.set_shader_parameter("sleepy", _face_sleepy)

@@ -109,6 +109,10 @@ func _on_body(body: Node) -> void:
 	_confetti.restart()
 	Sfx.play("chime", global_position)
 	Game.add_coins(1)
+	Game.hit_stop(0.038, 0.16)
+	var p := get_tree().get_first_node_in_group("player") as KittenPlayer
+	if p and p.kitten:
+		p.kitten.set_face(Kitten.Face.HAPPY, 2.5)
 	scored.emit()
 	var ball := body as KickBall
 	get_tree().create_timer(1.6).timeout.connect(ball.send_home)

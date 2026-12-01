@@ -76,10 +76,14 @@ var unwedges := 0
 var _land_squash := 0.0
 var _jump_stretch := 0.0
 var _bank := 0.0
+var _slope_pitch := 0.0
+var _last_step_half := -1
+var _skid_cd := 0.0
 var _yaw := 0.0
 var _shadow: MeshInstance3D
 var _wade_ripple: MeshInstance3D
 var _sparkle: CPUParticles3D
+var _dust: CPUParticles3D
 var _celebrate := 0.0
 var _nearby: Array[Interactable] = []
 var _prompt: MeshInstance3D
@@ -99,6 +103,8 @@ var _emote_layer: CanvasLayer
 var _emote_wheel: EmoteWheel
 var _map_layer: CanvasLayer
 var _map_ui: WorldMapUI
+var _settings_layer: CanvasLayer
+var _settings_ui: SettingsUI
 var _emote_hearts: CPUParticles3D
 
 
@@ -141,6 +147,7 @@ func _ready() -> void:
 	_build_shadow()
 	_build_wade_ripple()
 	_build_sparkle()
+	_build_dust()
 	_build_prompt()
 	_emote_hearts = Seat.make_hearts()
 	add_child(_emote_hearts)
@@ -169,10 +176,11 @@ static func setup_input_actions() -> void:
 		"dash": [{"pad": JOY_BUTTON_B}, {"pad": JOY_BUTTON_RIGHT_SHOULDER}],
 		"meow": [KEY_M, {"pad": JOY_BUTTON_Y}],
 		"interact": [KEY_F, KEY_ENTER, {"pad": JOY_BUTTON_X}],
-		"wardrobe": [KEY_TAB, KEY_B, {"pad": JOY_BUTTON_BACK}, {"pad": JOY_BUTTON_DPAD_DOWN}],
+		"wardrobe": [KEY_TAB, KEY_B, {"pad": JOY_BUTTON_DPAD_DOWN}],
 		"emote": [KEY_G, {"pad": JOY_BUTTON_LEFT_SHOULDER}],
 		"map": [KEY_I, {"pad": JOY_BUTTON_DPAD_UP}, {"pad": JOY_BUTTON_START}],
 		"day_night": [KEY_T, {"pad": JOY_BUTTON_DPAD_LEFT}],
+		"settings": [KEY_O, {"pad": JOY_BUTTON_BACK}],
 		"help": [KEY_H, KEY_F1, {"pad": JOY_BUTTON_DPAD_RIGHT}],
 		"walk": [KEY_SHIFT, {"pad": JOY_BUTTON_LEFT_STICK}],
 	}
@@ -223,6 +231,7 @@ func _jump_input() -> bool:
 func has_overlay_open() -> bool:
 	return (_emote_wheel != null and is_instance_valid(_emote_wheel)) \
 		or (_map_ui != null and is_instance_valid(_map_ui)) \
+		or (_settings_ui != null and is_instance_valid(_settings_ui)) \
 		or SchoolArena.is_victory_open()
 
 
@@ -236,6 +245,7 @@ func _dash_input() -> bool:
 
 func _physics_process(delta: float) -> void:
 	var m := metrics
+	MeshKit.foliage_material().set_shader_parameter("player_pos", global_position)
 	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
 	_overlay_block_t = maxf(0.0, _overlay_block_t - delta)
 	if _size_timer > 0.0:
@@ -264,16 +274,23 @@ func _physics_process(delta: float) -> void:
 	if not blocked and not copy_game and _wardrobe_input():
 		close_emote_wheel()
 		close_world_map()
+		close_settings()
 		if activity is WardrobeSpot:
 			end_activity()
 		else:
 			open_wardrobe()
 	if not blocked and not copy_game and _emote_input() and activity == null:
 		close_world_map()
+		close_settings()
 		toggle_emote_wheel()
 	if not blocked and not copy_game and _map_input() and activity == null:
 		close_emote_wheel()
+		close_settings()
 		toggle_world_map()
+	if not blocked and not copy_game and _settings_input() and activity == null:
+		close_emote_wheel()
+		close_world_map()
+		toggle_settings()
 	if not blocked and _day_night_input() and not (activity != null and activity.is_menu):
 		var dn := get_tree().get_first_node_in_group("day_night") as DayNight
 		if dn:
@@ -298,13 +315,14 @@ func _physics_process(delta: float) -> void:
 			_start_dash()
 	elif dash and can_dash():
 		_start_dash()
+	var easy := Game.is_easy_mode()
 	if pressed:
-		_buffer = m.jump_buffer
+		_buffer = 0.22 if easy else m.jump_buffer
 	_buffer = maxf(0.0, _buffer - delta)
 
 	var on_floor := is_on_floor() and _air_frames <= 0
 	_air_frames -= 1
-	_coyote = m.coyote_time if on_floor else maxf(0.0, _coyote - delta)
+	_coyote = (0.26 if easy else m.coyote_time) if on_floor else maxf(0.0, _coyote - delta)
 	_momentum = 0.0 if on_floor else maxf(0.0, _momentum - delta)
 	_dash_cd = maxf(0.0, _dash_cd - delta)
 	if on_floor:
@@ -347,6 +365,7 @@ func _physics_process(delta: float) -> void:
 		_jumping = true
 		_jump_stretch = 1.0
 		on_floor = false
+		_emit_dust(0.65, _detect_surface())
 	elif pressed and not on_floor and _coyote <= 0.0 and _flutters < 1 and Game.has_flag("ability_flutter"):
 		# Fairy Flutter: one sparkly extra hop in the air.
 		vy = m.jump_velocity() * 0.85
@@ -360,8 +379,9 @@ func _physics_process(delta: float) -> void:
 		Game.rumble(0.22, 0.0, 0.08)
 	if _dash_t > 0.0:
 		vy = maxf(vy, 0.6)
-	# Leaf Glide: hold jump while falling to float gently down.
-	var glide := not on_floor and held and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide")
+	# Leaf Glide: hold jump while falling to float gently down (auto in Easy Mode).
+	var auto_glide := easy and vy < -2.2
+	var glide := not on_floor and (held or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide")
 	if glide:
 		vy = maxf(vy, -GLIDE_FALL)
 	_set_gliding(glide)
@@ -461,6 +481,10 @@ func _on_landed() -> void:
 			return
 	var fall := _air_peak_y - global_position.y
 	_land_squash = clampf(fall / 4.0, 0.25, 1.0)
+	var surf := _detect_surface()
+	Sfx.play("land_soft", global_position, randf_range(0.92, 1.08), clampf(-16.0 + fall * 1.4, -16.0, -5.0))
+	Sfx.play("step_" + surf, global_position, 0.85, -13.0)
+	_emit_dust(clampf(fall / 3.5, 0.5, 1.25), surf)
 	if fall > 3.5:
 		Game.rumble(0.18, 0.25, 0.07)
 	if fall > 4.0 and camera:
@@ -483,8 +507,9 @@ func _ledge_assist(hv: Vector3) -> void:
 		return
 	var fwd := hv.normalized()
 	var space := get_world_3d().direct_space_state
-	var top := global_position + fwd * (metrics.capsule_radius + 0.25) + Vector3.UP * (metrics.ledge_assist_height + 0.2)
-	var q := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * (metrics.ledge_assist_height + 0.25), collision_mask, [get_rid()])
+	var assist_h := metrics.ledge_assist_height * (1.45 if Game.is_easy_mode() else 1.0)
+	var top := global_position + fwd * (metrics.capsule_radius + 0.25) + Vector3.UP * (assist_h + 0.2)
+	var q := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * (assist_h + 0.25), collision_mask, [get_rid()])
 	var hit := space.intersect_ray(q)
 	if hit.is_empty() or (hit.normal as Vector3).y < 0.7:
 		return
@@ -705,6 +730,7 @@ func celebrate() -> void:
 	_celebrate = 3.0
 	kitten.meow()
 	kitten.slow_blink()
+	kitten.set_face(Kitten.Face.HAPPY, 3.0)
 
 
 # ---------------------------------------------------------------------------
@@ -725,11 +751,37 @@ func _animate(delta: float, wish: Vector3) -> void:
 		if is_on_floor() and speed > 2.5 and _flip_t <= 0.0:
 			want_bank = clampf(-diff * 0.35 * clampf(speed / metrics.run_speed, 0.0, 1.0), -0.22, 0.22)
 	_bank = lerpf(_bank, want_bank, 1.0 - exp(-delta * 10.0))
+	var want_pitch := 0.0
+	if is_on_floor() and _flip_t <= 0.0:
+		want_pitch = clampf(asin(clampf(get_floor_normal().dot(facing()), -0.5, 0.5)), -0.34, 0.34)
+	_slope_pitch = lerpf(_slope_pitch, want_pitch, 1.0 - exp(-delta * 10.0))
 	kitten.rotation.y = _yaw
 	if _flip_t <= 0.0:
+		kitten.rotation.x = _slope_pitch
 		kitten.rotation.z = _bank
+	kitten.air_vy = velocity.y
+	kitten.air_gliding = _gliding
+	kitten.air_dashing = _dash_t > 0.0
 	_celebrate = maxf(0.0, _celebrate - delta)
+	_skid_cd = maxf(0.0, _skid_cd - delta)
 	_update_flip(delta)
+
+	if is_on_floor() and speed > 0.45:
+		var step_half := int(floor(kitten._phase / PI))
+		if step_half != _last_step_half:
+			_last_step_half = step_half
+			var surf := _detect_surface()
+			var vol := -14.0 if speed > 3.6 else -19.0
+			Sfx.play("step_" + surf, global_position, randf_range(0.90, 1.14), vol)
+			if speed > 3.6:
+				_emit_dust(0.45, surf)
+		if speed > 3.2 and wish.length() > 0.35 and wish.normalized().dot(hv.normalized()) < -0.45 and _skid_cd <= 0.0:
+			_skid_cd = 0.28
+			var surf := _detect_surface()
+			_emit_dust(0.85, surf)
+			Sfx.play("step_" + surf, global_position, 0.82, -12.0)
+	else:
+		_last_step_half = -1
 
 	if not is_on_floor():
 		kitten.anim = Kitten.Anim.JUMP
@@ -892,6 +944,87 @@ func _build_sparkle() -> void:
 	add_child(_sparkle)
 
 
+func _build_dust() -> void:
+	_dust = CPUParticles3D.new()
+	_dust.emitting = false
+	_dust.one_shot = true
+	_dust.amount = 10
+	_dust.lifetime = 0.42
+	_dust.explosiveness = 0.9
+	_dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_dust.emission_sphere_radius = 0.24
+	_dust.direction = Vector3.UP
+	_dust.spread = 78.0
+	_dust.initial_velocity_min = 0.55
+	_dust.initial_velocity_max = 1.65
+	_dust.gravity = Vector3(0, 0.6, 0)
+	_dust.scale_amount_min = 0.55
+	_dust.scale_amount_max = 1.15
+	# A soft round puff, tinted per surface by the particles' colour.
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.2, 0.2)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	sm.vertex_color_use_as_albedo = true
+	FxMat.sprite(qm, sm, "dot")
+	_dust.mesh = qm
+	_dust.top_level = true
+	add_child(_dust)
+
+
+func _detect_surface() -> String:
+	if global_position.y < sea_level + 0.25:
+		return "water"
+	var under := floor_collider()
+	if under is ClimbPlatform:
+		var cp := under as ClimbPlatform
+		match cp.style:
+			ClimbPlatform.Style.BRANCH, ClimbPlatform.Style.STUMP, ClimbPlatform.Style.DECK:
+				return "wood"
+			ClimbPlatform.Style.LEAF, ClimbPlatform.Style.MUSHROOM:
+				return "grass"
+			_:
+				return "stone" if Game.current_island in ["wizards_tower", "jungle_forest", "sky_castle"] else "wood"
+	if camera != null and camera.indoor > 0:
+		return "wood"
+	match Game.current_island:
+		"beach_bay":
+			return "sand" if global_position.y < 3.5 else "grass"
+		"snowy_peaks", "candy_clouds":
+			return "snow"
+		"wizards_tower", "sky_castle":
+			return "stone"
+		_:
+			return "grass"
+
+
+func _surface_dust_color(surf: String) -> Color:
+	match surf:
+		"water":
+			return Color(0.75, 0.94, 1.0, 0.78)
+		"sand":
+			return Color(0.98, 0.88, 0.64, 0.72)
+		"snow":
+			return Color(1.0, 0.92, 0.97, 0.80) if Game.current_island == "candy_clouds" else Color(0.94, 0.98, 1.0, 0.82)
+		"stone":
+			return Color(1.0, 0.94, 0.72, 0.72) if Game.current_island == "sky_castle" else Color(0.84, 0.82, 0.88, 0.65)
+		"wood":
+			return Color(0.88, 0.78, 0.62, 0.65)
+		_:
+			return Color(0.88, 0.94, 0.78, 0.65)
+
+
+func _emit_dust(amount_scale := 1.0, surf := "") -> void:
+	if _dust == null:
+		return
+	var s := surf if surf != "" else _detect_surface()
+	_dust.color = _surface_dust_color(s)
+	_dust.global_position = global_position + Vector3.UP * 0.08
+	_dust.initial_velocity_max = lerpf(0.9, 2.2, clampf(amount_scale, 0.0, 1.4))
+	_dust.restart()
+
+
 # ---------------------------------------------------------------------------
 # Activities (swings, slides, beds...) and the action button
 # ---------------------------------------------------------------------------
@@ -1005,7 +1138,7 @@ func close_emote_wheel() -> void:
 		_overlay_block_t = 0.16
 	_emote_layer = null
 	_emote_wheel = null
-	if controls and activity == null and _map_ui == null:
+	if controls and activity == null and _map_ui == null and _settings_ui == null:
 		controls.block_rect = Rect2()
 
 
@@ -1025,6 +1158,59 @@ func _day_night_input() -> bool:
 	if controls and controls.consume_day_night():
 		pressed = true
 	return pressed
+
+
+func _settings_input() -> bool:
+	if ai_active:
+		return false
+	var pressed := InputMap.has_action("settings") and Input.is_action_just_pressed("settings")
+	if controls and controls.consume_settings():
+		pressed = true
+	return pressed
+
+
+func toggle_settings() -> void:
+	if _settings_layer and is_instance_valid(_settings_layer):
+		close_settings()
+		return
+	if activity != null:
+		return
+	_settings_layer = CanvasLayer.new()
+	_settings_layer.layer = 5
+	get_tree().current_scene.add_child(_settings_layer)
+	_settings_ui = SettingsUI.new()
+	_settings_layer.add_child(_settings_ui)
+	_settings_ui.closed.connect(close_settings)
+	_settings_ui.warp_home_requested.connect(warp_home)
+	if controls:
+		controls.block_rect = Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	Sfx.play("click")
+
+
+func close_settings() -> void:
+	if _settings_layer and is_instance_valid(_settings_layer):
+		UiTheme.dismiss(_settings_layer, _settings_ui)
+		_overlay_block_t = 0.16
+	_settings_layer = null
+	_settings_ui = null
+	if controls and activity == null and _emote_wheel == null and _map_ui == null:
+		controls.block_rect = Rect2()
+
+
+func warp_home() -> void:
+	close_settings()
+	close_emote_wheel()
+	close_world_map()
+	if activity != null:
+		end_activity()
+	var hub := get_tree().get_first_node_in_group("hub_landing") as Node3D
+	var dest := (hub.global_position + Vector3.UP * 0.25) if hub else Vector3(0.0, 2.5, 0.0)
+	place_at(dest)
+	Game.current_island = "home_meadow"
+	_sparkle.global_position = dest + Vector3.UP * 0.5
+	_sparkle.restart()
+	Sfx.play("sparkle", dest)
+	Sfx.play("chime", dest, 1.15)
 
 
 func toggle_world_map() -> void:
@@ -1050,7 +1236,7 @@ func close_world_map() -> void:
 		_overlay_block_t = 0.16
 	_map_layer = null
 	_map_ui = null
-	if controls and activity == null and _emote_wheel == null:
+	if controls and activity == null and _emote_wheel == null and _settings_ui == null:
 		controls.block_rect = Rect2()
 
 
@@ -1064,10 +1250,12 @@ func play_emote(id: String) -> void:
 		"purr":
 			Sfx.play("purr", global_position)
 			kitten.slow_blink()
+			kitten.set_face(Kitten.Face.HAPPY, 3.5)
 			_burst_hearts()
 		"follow":
 			Sfx.play("meow", global_position + Vector3.UP, 1.3)
 			kitten.meow()
+			kitten.set_face(Kitten.Face.HAPPY, 3.5)
 			_burst_hearts()
 		"trumpet":
 			Sfx.play("trumpet", global_position + Vector3.UP)
@@ -1078,6 +1266,7 @@ func play_emote(id: String) -> void:
 		"dance", "wave", "roll":
 			Sfx.play("meow", global_position + Vector3.UP, 1.2)
 			kitten.meow()
+			kitten.set_face(Kitten.Face.HAPPY, 3.5)
 		_:
 			Sfx.play("click", global_position, 1.1)
 	emoted.emit(id)
@@ -1134,13 +1323,16 @@ func start_activity(a: Interactable, force := false) -> bool:
 		return false
 	close_emote_wheel()
 	close_world_map()
+	close_settings()
 	clear_emote()
 	activity = a
 	a.rider = self
 	return_offer = 0.0
 	velocity = Vector3.ZERO
 	_bank = 0.0
+	_slope_pitch = 0.0
 	_jump_stretch = 0.0
+	kitten.rotation.x = 0.0
 	kitten.rotation.z = 0.0
 	_cancel_flip()
 	a.begin(self)
@@ -1159,6 +1351,7 @@ func end_activity(launch := Vector3.ZERO, cuttable := false) -> void:
 	if a is WardrobeSpot or a is RidePicker or a is TeacherNpc or a is CatCreatorSpot:
 		_overlay_block_t = 0.16
 	_bank = 0.0
+	_slope_pitch = 0.0
 	_jump_stretch = 0.0
 	kitten.rotation = Vector3(0.0, _yaw, 0.0)
 	kitten.position = Vector3.ZERO
@@ -1263,6 +1456,7 @@ func _cancel_flip() -> void:
 	if _flip_t > 0.0:
 		_flip_t = 0.0
 		_bank = 0.0
+		_slope_pitch = 0.0
 		kitten.rotation = Vector3(0.0, _yaw, 0.0)
 		kitten.position = Vector3.ZERO
 

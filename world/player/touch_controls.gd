@@ -4,13 +4,13 @@ extends Control
 ##   left side    floating thumbstick that appears wherever the thumb lands
 ##   right side   drag to orbit camera, pinch to zoom, double-tap to recenter
 ##   bottom right big coral paw = Jump, sky cat face = Meow, gold pulsing Action
-##   top right    quick-action dock: Emotes, Wardrobe, Map, Day/Night, Mute
+##   top right    quick-action dock: Settings, Emotes, Wardrobe, Map, Day/Night, Mute
 ##
 ## With a gamepad the stick and jump/meow/action buttons fade away, but the
 ## dock stays (on its own layer, with little pad-button badges) so day/night,
 ## wardrobe and friends are always one glance away.
 
-enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE }
+enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE, SETTINGS }
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 92.0
@@ -44,6 +44,7 @@ var _wardrobe := false
 var _emote := false
 var _map := false
 var _day_night := false
+var _settings := false
 var _recenter := false
 var _rmb := false
 var _last_cam_tap := -10.0
@@ -56,9 +57,9 @@ var _redraws_this_frame := false
 # Action button pop: 0 = hidden, 1 = fully shown (springs in, shrinks away).
 var _action_pop := 0.0
 var _shown_icon := -1
-# Top dock tap squash per button: MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE.
-var _dock_press := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
-const DOCK_ROLES := [Role.MUTE, Role.DAY_NIGHT, Role.MAP, Role.WARDROBE, Role.EMOTE]
+# Top dock tap squash per button: MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE, SETTINGS.
+var _dock_press := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+const DOCK_ROLES := [Role.MUTE, Role.DAY_NIGHT, Role.MAP, Role.WARDROBE, Role.EMOTE, Role.SETTINGS]
 # Touch controls fade out while a gamepad is in use (the dock stays).
 var _pad_alpha := 1.0
 # Canvas the draw helpers paint on: this control, or the dock layer.
@@ -67,7 +68,7 @@ var _ci: CanvasItem
 var _dock_layer: Control
 var _dock_state := -1
 ## Pad buttons shown under the dock icons in gamepad mode (index = DOCK_ROLES).
-const DOCK_PAD_GLYPHS := ["", "left", "up", "down", "LB"]
+const DOCK_PAD_GLYPHS := ["", "left", "up", "down", "LB", "SEL"]
 var _safe := Vector4.ZERO
 
 
@@ -87,14 +88,18 @@ func _ready() -> void:
 	add_child(_dock_layer, false, Node.INTERNAL_MODE_FRONT)
 	_dock_layer.draw.connect(_draw_dock_layer)
 	Game.input_mode_changed.connect(_on_input_mode_changed)
+	Game.settings_changed.connect(_on_settings_changed)
 	queue_redraw()
 
 
 func _exit_tree() -> void:
 	if is_inside_tree() and get_viewport() and get_viewport().size_changed.is_connected(_on_viewport_resized):
 		get_viewport().size_changed.disconnect(_on_viewport_resized)
-	if is_instance_valid(Game) and Game.input_mode_changed.is_connected(_on_input_mode_changed):
-		Game.input_mode_changed.disconnect(_on_input_mode_changed)
+	if is_instance_valid(Game):
+		if Game.input_mode_changed.is_connected(_on_input_mode_changed):
+			Game.input_mode_changed.disconnect(_on_input_mode_changed)
+		if Game.settings_changed.is_connected(_on_settings_changed):
+			Game.settings_changed.disconnect(_on_settings_changed)
 
 
 func _on_viewport_resized() -> void:
@@ -111,16 +116,27 @@ func _on_input_mode_changed(is_gamepad: bool) -> void:
 		_dock_layer.queue_redraw()
 
 
+func _on_settings_changed() -> void:
+	queue_redraw()
+
+
+func _left_handed() -> bool:
+	return bool(Game.get_setting("left_handed", false))
+
+
 func jump_center() -> Vector2:
+	if _left_handed():
+		return Vector2(70.0 + JUMP_RADIUS + _safe.x, size.y - 70.0 - JUMP_RADIUS - _safe.w)
 	return size - Vector2(70.0 + JUMP_RADIUS + _safe.z, 70.0 + JUMP_RADIUS + _safe.w)
 
 
 func meow_center() -> Vector2:
-	return jump_center() + Vector2(-JUMP_RADIUS - MEOW_RADIUS - 30.0, -JUMP_RADIUS * 0.35)
+	var dx := JUMP_RADIUS + MEOW_RADIUS + 30.0
+	return jump_center() + Vector2(dx if _left_handed() else -dx, -JUMP_RADIUS * 0.35)
 
 
 func action_center() -> Vector2:
-	return jump_center() + Vector2(-26.0, -JUMP_RADIUS - ACTION_RADIUS - 34.0)
+	return jump_center() + Vector2(26.0 if _left_handed() else -26.0, -JUMP_RADIUS - ACTION_RADIUS - 34.0)
 
 
 func mute_center() -> Vector2:
@@ -141,6 +157,10 @@ func wardrobe_center() -> Vector2:
 
 func emote_center() -> Vector2:
 	return wardrobe_center() + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
+
+
+func settings_center() -> Vector2:
+	return emote_center() + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
 
 
 func consume_look() -> Vector2:
@@ -177,6 +197,12 @@ func consume_day_night() -> bool:
 	var d := _day_night
 	_day_night = false
 	return d
+
+
+func consume_settings() -> bool:
+	var s := _settings
+	_settings = false
+	return s
 
 
 func consume_recenter() -> bool:
@@ -232,11 +258,16 @@ func _role_at(p: Vector2) -> Role:
 		return Role.WARDROBE
 	if p.distance_to(emote_center()) < TOP_RADIUS * 1.3:
 		return Role.EMOTE
+	if p.distance_to(settings_center()) < TOP_RADIUS * 1.3:
+		return Role.SETTINGS
 	if p.distance_to(jump_center()) < JUMP_RADIUS * 1.25:
 		return Role.JUMP
 	if p.distance_to(meow_center()) < MEOW_RADIUS * 1.3:
 		return Role.MEOW
-	if p.x < size.x * 0.45:
+	if _left_handed():
+		if p.x > size.x * 0.55:
+			return Role.STICK
+	elif p.x < size.x * 0.45:
 		return Role.STICK
 	return Role.CAMERA
 
@@ -294,6 +325,8 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 				_wardrobe = true
 			Role.EMOTE:
 				_emote = true
+			Role.SETTINGS:
+				_settings = true
 	else:
 		if _touches.has(index):
 			var role: Role = _touches[index].role
@@ -406,7 +439,7 @@ func _draw() -> void:
 		var knob := _stick_center + move * STICK_RADIUS
 		UiTheme.draw_gloss_circle(_ci, knob, 44.0, Color(1, 1, 1, 0.82), white, false)
 	else:
-		var hint := Vector2(188.0 + _safe.x, size.y - 188.0 - _safe.w)
+		var hint := Vector2(size.x - 188.0 - _safe.z, size.y - 188.0 - _safe.w) if _left_handed() else Vector2(188.0 + _safe.x, size.y - 188.0 - _safe.w)
 		_ci.draw_circle(hint, STICK_RADIUS * 0.68, Color(0.16, 0.12, 0.28, 0.14))
 		_ci.draw_arc(hint, STICK_RADIUS * 0.68, 0, TAU, 40, Color(1, 1, 1, 0.26), 2.5, true)
 		_ci.draw_circle(hint, 28.0, Color(1, 1, 1, 0.24))
@@ -441,12 +474,16 @@ func _draw_dock_layer() -> void:
 	_ci = self
 
 
-## Top-right Quick-Action Dock (glass backing pill + 5 glossy icons).
+## Top-right Quick-Action Dock (glass backing pill + 6 glossy icons).
 func _draw_dock() -> void:
-	var dock_l := emote_center().x - TOP_RADIUS - 14.0
+	var dock_l := settings_center().x - TOP_RADIUS - 14.0
 	var dock_r := mute_center().x + TOP_RADIUS + 14.0
 	var dock_rect := Rect2(Vector2(dock_l, 12.0 + _safe.y), Vector2(dock_r - dock_l, TOP_RADIUS * 2.0 + 16.0))
 	UiTheme.draw_glass_rect(_ci, dock_rect, UiTheme.GLASS_DARK, Color(1, 1, 1, 0.45), 42, 10, 2)
+
+	var sc := settings_center()
+	UiTheme.draw_gloss_circle(_ci, sc, _dock_r(5), Color(0.32, 0.72, 0.74, 0.86), Color(1, 1, 1, 0.82), _dock_press[5] > 0.5)
+	_draw_gear(sc)
 
 	var muted := Game.has_flag("muted")
 	var uc := mute_center()
@@ -475,7 +512,7 @@ func _draw_dock() -> void:
 	UiTheme.draw_gloss_circle(_ci, ec, _dock_r(4), Color(0.64, 0.50, 0.98, 0.86), Color(1, 1, 1, 0.82), _dock_press[4] > 0.5)
 	_star(ec, 19.0, Color(1, 1, 1, 0.96))
 	if Game.gamepad_mode:
-		var centers := [mute_center(), day_night_center(), map_center(), wardrobe_center(), emote_center()]
+		var centers := [mute_center(), day_night_center(), map_center(), wardrobe_center(), emote_center(), settings_center()]
 		for i in DOCK_PAD_GLYPHS.size():
 			if DOCK_PAD_GLYPHS[i] != "":
 				UiTheme.draw_pad_badge(_ci, (centers[i] as Vector2) + Vector2(TOP_RADIUS * 0.64, TOP_RADIUS * 0.62), DOCK_PAD_GLYPHS[i], 15.0)
@@ -551,6 +588,16 @@ func _draw_compass(c: Vector2) -> void:
 	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(8, -11), c + Vector2(4, 4), c + Vector2(-4, -4)]), Color(1.0, 0.48, 0.54))
 	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 11), c + Vector2(-4, -4), c + Vector2(4, 4)]), w)
 	_ci.draw_circle(c, 3.0, Color(0.24, 0.74, 0.94))
+
+
+func _draw_gear(c: Vector2) -> void:
+	var w := Color(1, 1, 1, 0.96)
+	for k in 8:
+		var a := TAU * float(k) / 8.0
+		var d := Vector2(cos(a), sin(a))
+		_ci.draw_line(c + d * 11.0, c + d * 17.0, w, 5.2, true)
+	_ci.draw_circle(c, 12.5, w)
+	_ci.draw_circle(c, 5.5, Color(0.32, 0.72, 0.74))
 
 
 func draw_icon(icon: int, c: Vector2, s: float) -> void:

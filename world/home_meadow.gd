@@ -88,6 +88,9 @@ func _ready() -> void:
 	var sea_life := SeaLife.new()
 	sea_life.name = "SeaLife"
 	add_child(sea_life)
+	var amb := Ambience.new()
+	amb.name = "Ambience"
+	add_child(amb)
 	player.water_rescue = Dolphin.summon
 	var hub_landing := $HubLanding as Node3D
 	hub_landing.add_to_group("hub_landing")
@@ -184,6 +187,8 @@ func _apply_args() -> void:
 		_controller_test()
 	if args.has("sprintatest"):
 		_sprinta_test()
+	if args.has("sprintbtest"):
+		_sprintb_test()
 	if args.has("school"):
 		var sid := str(args.school) if args.school is String else "stop_go"
 		await get_tree().create_timer(0.3).timeout
@@ -196,6 +201,9 @@ func _apply_args() -> void:
 	if args.has("emotewheel"):
 		await get_tree().create_timer(0.4).timeout
 		player.toggle_emote_wheel()
+	if args.has("settings"):
+		await get_tree().create_timer(0.4).timeout
+		player.toggle_settings()
 	if args.has("worldmap"):
 		await get_tree().create_timer(0.4).timeout
 		player.toggle_world_map()
@@ -227,8 +235,8 @@ func _apply_args() -> void:
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
-		"schooltest", "controllertest", "stucktest", "sprintatest", "school",
-		"emotewheel", "worldmap", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
+		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
+		"emotewheel", "worldmap", "settings", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
 		if args.has(k):
 			return true
 	return false
@@ -2043,4 +2051,149 @@ func _sprinta_test() -> void:
 		all_ok = all_ok and r[1]
 		print("SPRINTA %-14s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
 	print("SPRINTATEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+func _sprintb_test() -> void:
+	await _wait(0.35)
+	var results: Array = []
+
+	# 1. Interactive grass bend uniform tracks player_pos (#15).
+	var ppos0 := player.global_position
+	await get_tree().physics_frame
+	var gp_val: Variant = MeshKit.foliage_material().get_shader_parameter("player_pos")
+	var ok_grass := gp_val is Vector3 and (gp_val as Vector3).distance_to(ppos0) < 0.25
+	results.append(["grass_bend", ok_grass, "player_pos=%s" % [gp_val]])
+
+	# 2. World shaders: both (one- and two-sided) get night_amount, which fades
+	# the drifting cloud shadows out at night.
+	var wm := MeshKit.material() as ShaderMaterial
+	var wm2 := MeshKit.material(true) as ShaderMaterial
+	day_night.set_phase(DayNight.Phase.NIGHT, 0.01)
+	await _wait(0.08)
+	var na_night := float(wm.get_shader_parameter("night_amount"))
+	var na_night2 := float(wm2.get_shader_parameter("night_amount"))
+	day_night.set_phase(DayNight.Phase.DAY, 0.01)
+	await _wait(0.08)
+	var na_day := float(wm.get_shader_parameter("night_amount"))
+	var ok_world := na_night > 0.9 and na_night2 > 0.9 and na_day < 0.1
+	results.append(["world_shader", ok_world, "night=%.2f/%.2f day=%.2f" % [na_night, na_night2, na_day]])
+
+	# 3. Baked vertex AO in IslandTerrain & MeshKit (#19).
+	var mk_ao := MeshKit.new()
+	mk_ao.jitter = 0.0
+	mk_ao.box(Transform3D.IDENTITY, Vector3.ONE, Color(0.8, 0.8, 0.8))
+	var side_lum := mk_ao.colors[0].get_luminance()
+	var bot_lum := mk_ao.colors[mk_ao.colors.size() - 1].get_luminance()
+	var ok_ao := bot_lum < side_lum - 0.05
+	results.append(["baked_ao", ok_ao, "side=%.3f bot=%.3f" % [side_lum, bot_lum]])
+
+	# 4. Surface-aware pawsteps & biome dust emitter (#17, #18).
+	var step_keys := ["step_grass", "step_wood", "step_sand", "step_snow", "step_stone", "step_water", "land_soft"]
+	var have_steps := 0
+	for sk in step_keys:
+		if Sfx._streams.has(sk):
+			have_steps += 1
+	var surf := player._detect_surface()
+	var ok_step := have_steps == step_keys.size() and surf != "" and player._dust != null
+	results.append(["pawstep_dust", ok_step, "sfx=%d/%d surf=%s dust=%s" % [have_steps, step_keys.size(), surf, player._dust != null]])
+
+	# 5. Hazard telegraphing visuals: BLINK ghost, SPIKES & SWEEPER warn rings (#20).
+	var p_blink := ClimbPlatform.new()
+	p_blink.style = ClimbPlatform.Style.BLINK
+	var p_spikes := ClimbPlatform.new()
+	p_spikes.style = ClimbPlatform.Style.SPIKES
+	var p_sweep := ClimbPlatform.new()
+	p_sweep.style = ClimbPlatform.Style.SWEEPER
+	add_child(p_blink)
+	add_child(p_spikes)
+	add_child(p_sweep)
+	await get_tree().process_frame
+	var ok_haz := p_blink._ghost != null and p_spikes._warn_ring != null and p_sweep._warn_ring != null
+	p_blink.queue_free()
+	p_spikes.queue_free()
+	p_sweep.queue_free()
+	results.append(["hazard_rings", ok_haz, "ghost=%s spike=%s sweep=%s" % [p_blink._ghost != null, p_spikes._warn_ring != null, p_sweep._warn_ring != null]])
+
+	# 6. Quick Settings UI + Easy Mode + Left-Handed Touch + zero idle redraws (#21).
+	var jc_right := controls.jump_center().x
+	player.toggle_settings()
+	await _wait(0.1)
+	var opened := player._settings_ui != null and player.has_overlay_open()
+	Game.set_setting("easy_mode", true)
+	Game.set_setting("left_handed", true)
+	Game.set_setting("cam_sens", 1.4)
+	Game.set_setting("music_vol", 0.6)
+	Game.set_setting("sfx_vol", 0.8)
+	var jc_left := controls.jump_center().x
+	var easy_on := Game.is_easy_mode()
+	Game.set_setting("easy_mode", false)
+	Game.set_setting("left_handed", false)
+	Game.set_setting("cam_sens", 1.0)
+	Game.set_setting("music_vol", 1.0)
+	Game.set_setting("sfx_vol", 1.0)
+	player.close_settings()
+	await _wait(0.25)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var idle_ok := not controls._needs_redraw() and not controls._redraws_this_frame
+	var ok_set := opened and easy_on and jc_left < jc_right * 0.5 and not player.has_overlay_open() and idle_ok
+	results.append(["settings_ui", ok_set, "open=%s easy=%s flip=%.0f->%.0f idle=%s" % [opened, easy_on, jc_right, jc_left, idle_ok]])
+
+	# 7. Dynamic audio buses (Sfx reverb, Music low-pass) & Ambience (#22, #23).
+	var sfx_idx := AudioServer.get_bus_index(Sfx.BUS_NAME)
+	var mus_idx := AudioServer.get_bus_index(Music.BUS_NAME)
+	var amb := get_tree().get_first_node_in_group("ambience") as Ambience
+	# The loops are built on a worker thread: give it a moment.
+	var amb_wait := 0.0
+	while amb and amb._task >= 0 and amb_wait < 5.0:
+		await get_tree().process_frame
+		amb_wait += get_process_delta_time()
+	var ok_aud := sfx_idx != -1 and Sfx._reverb != null and mus_idx != -1 and Music._lp_effect != null and amb != null and amb._players.size() == 4
+	results.append(["audio_buses", ok_aud, "sfx_bus=%d mus_bus=%d beds=%d" % [sfx_idx, mus_idx, amb._players.size() if amb else 0]])
+
+	# 8. Micro hit-stop safe in headless & restores Engine.time_scale (#25).
+	var hs0 := Game._hit_stop_count
+	Game.hit_stop(0.04, 0.14)
+	var ok_hs := Game._hit_stop_count == hs0 + 1 and absf(Engine.time_scale - 1.0) < 0.001
+	results.append(["hit_stop", ok_hs, "count=%d->%d scale=%.2f" % [hs0, Game._hit_stop_count, Engine.time_scale]])
+
+	# 9. Facial expressions, multi-phase air poses & slope pitch (#26, #27).
+	player.kitten.set_face(Kitten.Face.HAPPY, 0.5)
+	await _wait(0.2)
+	var h_uni := float(player.kitten._eye_mat.get_shader_parameter("happy"))
+	player.kitten.set_face(Kitten.Face.SURPRISED, 0.5)
+	await _wait(0.2)
+	var s_uni := float(player.kitten._eye_mat.get_shader_parameter("surprised"))
+	player.kitten.set_face(Kitten.Face.NORMAL, 0.0)
+	player.kitten.air_vy = -5.0
+	player.kitten.air_gliding = true
+	await get_tree().process_frame
+	player.kitten.air_gliding = false
+	player.kitten.air_dashing = true
+	await get_tree().process_frame
+	player.kitten.air_dashing = false
+	var ok_face := h_uni > 0.5 and s_uni > 0.5
+	results.append(["face_air_slope", ok_face, "happy=%.2f surp=%.2f" % [h_uni, s_uni]])
+
+	# 10. Velocity look-ahead camera lead (#29).
+	follow.snap_to_target()
+	var lead0 := follow._lead.length()
+	player.ai_active = true
+	player.ai_move = Vector3.RIGHT
+	await _wait(0.45)
+	var lead_run := follow._lead.x
+	player.ai_active = false
+	player.ai_move = Vector3.ZERO
+	follow.snap_to_target()
+	var lead_reset := follow._lead.length()
+	player.velocity = Vector3.ZERO
+	var ok_lead := lead0 < 0.01 and lead_run > 0.35 and lead_reset < 0.01
+	results.append(["cam_lead", ok_lead, "lead=%.2f->%.2f->%.2f" % [lead0, lead_run, lead_reset]])
+
+	var all_ok := true
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("SPRINTB %-14s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	print("SPRINTBTEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)

@@ -7,10 +7,14 @@
 //   snow             blue-tinted drifts and a light glitter
 //   everything       soft hand-painted blotches + a gentle bump in the light
 // Fine detail fades out with distance so nothing shimmers on the tablet.
+// On top: soft cloud shadows drifting over sunlit ground (faded out at night,
+// via night_amount from DayNight) and a darker, glossier wet band along the
+// shore just above sea level.
 
 uniform sampler2D detail_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float detail_scale = 0.33;
 uniform float bump_strength = 0.55;
+uniform float night_amount = 0.0;
 
 varying vec3 v_world;
 varying vec3 v_wnormal;
@@ -73,6 +77,15 @@ void fragment() {
 	col *= 1.0 + stone * (d.b - 0.5) * 0.12 * near_k;
 	// Snow: soft cool drifts, no cobbles.
 	col = mix(col, col * vec3(0.88, 0.94, 1.05), snow * smoothstep(0.3, 0.8, d.r) * 0.75);
+	// Drifting cloud shadows (big, slow and soft; none at night or under the sea).
+	vec2 cp = v_world.xz * 0.042 + vec2(TIME * 0.032, TIME * 0.019);
+	float c1 = sin(cp.x) * cos(cp.y);
+	float c2 = sin(cp.x * 1.73 - cp.y * 1.29 + 1.4) * cos(cp.x * 0.81 + cp.y * 1.61);
+	float cloud = smoothstep(0.18, 0.68, 0.5 + 0.34 * c1 + 0.24 * c2);
+	col *= mix(1.0, 0.88, cloud * (1.0 - smoothstep(0.45, 0.78, night_amount)) * smoothstep(-0.2, 0.8, v_world.y));
+	// Wet sand: a darker, glossier band on flat ground just above the waterline.
+	float wet = (1.0 - smoothstep(-0.02, 0.48, v_world.y)) * smoothstep(-0.85, -0.12, v_world.y) * smoothstep(0.55, 0.85, wn.y);
+	col *= mix(1.0, 0.84, wet);
 	ALBEDO = col;
 
 	// Gentle bump from the detail (surface-gradient bump, no tangents needed).
@@ -89,8 +102,8 @@ void fragment() {
 	float bump = bump_strength * near_k * (0.3 + stone * 0.7 + sand * 0.3 + g_amt * 0.25) * (1.0 - snow * 0.6);
 	NORMAL = normalize(abs(det) * NORMAL - grad * bump * 0.02);
 
-	ROUGHNESS = mix(0.86, 0.6, snow);
-	SPECULAR = 0.28 + snow * 0.2;
+	ROUGHNESS = mix(mix(0.86, 0.6, snow), 0.26, wet);
+	SPECULAR = mix(0.28 + snow * 0.2, 0.66, wet);
 	// Snow glitter: a few grains twinkle as the camera moves past them.
 	float glint_seed = fract(d.b * 17.0 + d.g * 7.0 + dot(VIEW, vec3(2.3, 1.7, 3.1)));
 	float glit = step(0.965, glint_seed) * step(0.55, d.b) * snow * near_k;

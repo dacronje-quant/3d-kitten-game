@@ -10,6 +10,7 @@ extends Node
 ## Mute lives in Game.flags["muted"] and is applied to the Master bus.
 
 const RATE := 22050
+const BUS_NAME := "Sfx"
 ## C major pentatonic over two octaves (Hz), used by the music tiles.
 const SCALE: Array[float] = [261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 587.3, 659.3, 784.0, 880.0]
 
@@ -21,12 +22,19 @@ var _next3d := 0
 var _next2d := 0
 var _phase: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _lp := 0.0
+var _reverb: AudioEffectReverb
+var _reverb_idx := -1
+var _reverb_cur := 0.0
+var _reverb_target := 0.0
+var _user_vol := 1.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_bus()
 	for i in 10:
 		var p := AudioStreamPlayer3D.new()
+		p.bus = BUS_NAME
 		p.unit_size = 6.0
 		p.max_distance = 60.0
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -34,10 +42,61 @@ func _ready() -> void:
 		_pool3d.append(p)
 	for i in 5:
 		var p := AudioStreamPlayer.new()
+		p.bus = BUS_NAME
 		add_child(p)
 		_pool2d.append(p)
 	_build_all()
 	apply_mute()
+
+
+func _ensure_bus() -> void:
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx == -1:
+		idx = AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, BUS_NAME)
+		AudioServer.set_bus_send(idx, "Master")
+	for e in AudioServer.get_bus_effect_count(idx):
+		if AudioServer.get_bus_effect(idx, e) is AudioEffectReverb:
+			_reverb = AudioServer.get_bus_effect(idx, e) as AudioEffectReverb
+			_reverb_idx = e
+			break
+	if _reverb == null:
+		_reverb = AudioEffectReverb.new()
+		_reverb.room_size = 0.72
+		_reverb.damping = 0.45
+		_reverb.spread = 0.85
+		_reverb.dry = 1.0
+		_reverb.wet = 0.0
+		_reverb_idx = AudioServer.get_bus_effect_count(idx)
+		AudioServer.add_bus_effect(idx, _reverb, _reverb_idx)
+	AudioServer.set_bus_effect_enabled(idx, _reverb_idx, false)
+
+
+func _process(delta: float) -> void:
+	if absf(_reverb_cur - _reverb_target) < 0.002:
+		return
+	_reverb_cur = lerpf(_reverb_cur, _reverb_target, 1.0 - exp(-delta * 4.5))
+	if absf(_reverb_cur - _reverb_target) < 0.002:
+		_reverb_cur = _reverb_target
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx != -1 and _reverb and _reverb_idx >= 0:
+		_reverb.wet = _reverb_cur
+		AudioServer.set_bus_effect_enabled(idx, _reverb_idx, _reverb_cur > 0.004)
+
+
+func set_user_volume(linear: float) -> void:
+	_user_vol = clampf(linear, 0.0, 1.0)
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx == -1:
+		return
+	AudioServer.set_bus_mute(idx, _user_vol <= 0.01)
+	if _user_vol > 0.01:
+		AudioServer.set_bus_volume_db(idx, linear_to_db(_user_vol))
+
+
+func set_reverb(wet: float) -> void:
+	_reverb_target = clampf(wet, 0.0, 0.45)
 
 
 func _exit_tree() -> void:
@@ -49,6 +108,11 @@ func _exit_tree() -> void:
 		p.stream = null
 	_streams.clear()
 	_notes.clear()
+	var idx := AudioServer.get_bus_index(BUS_NAME)
+	if idx != -1 and _reverb_idx >= 0 and _reverb_idx < AudioServer.get_bus_effect_count(idx):
+		AudioServer.remove_bus_effect(idx, _reverb_idx)
+	_reverb = null
+	_reverb_idx = -1
 
 
 func apply_mute() -> void:
@@ -208,6 +272,31 @@ func _build_all() -> void:
 		var f := 2250.0 + 180.0 * sin(t * 95.0)
 		var env := smoothstep(0.0, 0.025, t) * (1.0 - smoothstep(0.28, 0.38, t))
 		return (_osc(f, 0) * 0.42 + _soft_noise(rng, 0.22) * 0.12) * env)
+	# Surface-aware soft pawsteps and cushioned landing thuds.
+	_streams.step_grass = _synth(0.055, func(t: float, d: float) -> float:
+		var env := smoothstep(0.0, 0.008, t) * exp(-t * 48.0)
+		return (_soft_noise(rng, 0.18) * 0.42 + _osc(145.0 - t * 400.0, 0) * 0.24) * env)
+	_streams.step_wood = _synth(0.048, func(t: float, d: float) -> float:
+		var env := smoothstep(0.0, 0.004, t) * exp(-t * 62.0)
+		return (_osc(235.0 - t * 1100.0, 0) * 0.52 + _osc(470.0, 1) * 0.18 + _soft_noise(rng, 0.28) * 0.15) * env)
+	_streams.step_sand = _synth(0.065, func(t: float, d: float) -> float:
+		var env := smoothstep(0.0, 0.012, t) * exp(-t * 38.0)
+		return (_soft_noise(rng, 0.38) * 0.45 + _osc(120.0, 0) * 0.14) * env)
+	_streams.step_snow = _synth(0.072, func(t: float, d: float) -> float:
+		var env := smoothstep(0.0, 0.014, t) * exp(-t * 34.0)
+		var crunch := _soft_noise(rng, 0.52) * (0.38 + 0.18 * sin(t * 260.0))
+		return (crunch + _osc(180.0, 0) * 0.12) * env)
+	_streams.step_stone = _synth(0.042, func(t: float, d: float) -> float:
+		var env := smoothstep(0.0, 0.003, t) * exp(-t * 78.0)
+		return (_osc(520.0 - t * 2400.0, 0) * 0.44 + _soft_noise(rng, 0.45) * 0.26) * env)
+	_streams.step_water = _synth(0.085, func(t: float, d: float) -> float:
+		var env := smoothstep(0.0, 0.008, t) * exp(-t * 28.0)
+		var drop := _osc(340.0 + t * 1600.0, 0) * 0.32
+		return (drop + _soft_noise(rng, 0.42) * 0.36) * env)
+	_streams.land_soft = _synth(0.095, func(t: float, d: float) -> float:
+		var env := smoothstep(0.0, 0.006, t) * exp(-t * 32.0)
+		var thump := _osc(140.0 - t * 820.0, 0) * 0.58
+		return (thump + _soft_noise(rng, 0.15) * 0.24) * env)
 	# One marimba note, pitched up for the others (halves startup synthesis).
 	var base_note := _synth(0.9, func(t: float, d: float) -> float: return _marimba(SCALE[0], t))
 	for f in SCALE:

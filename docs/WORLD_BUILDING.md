@@ -16,23 +16,63 @@ at `res://demo/kitten_showcase.tscn` (open it and press F6).
 
 | Control | Touch (Tab S9) | Keyboard | Gamepad |
 |---|---|---|---|
-| Move | floating thumbstick, left half of the screen | WASD / arrows (Shift = walk) | left stick (L3 = walk) |
+| Move | floating thumbstick, left half of the screen (right half when Left-Handed Touch is on) | WASD / arrows (Shift = walk) | left stick (L3 = walk) |
 | Camera | drag on the right half, pinch to zoom, double-tap to recenter | Q / E, mouse wheel, R | right stick (tilt too), triggers zoom, R3 recenter |
 | Jump | big paw button (hold for a higher jump) | Space | A |
 | Meow | cat-face button | M | Y |
 | Do the thing (swing, sleep, slide...) | the action button that appears with the activity's icon | F / Enter | X |
 | Stop / cancel, Pounce Dash | | Esc | B (RB also dashes) |
 | Emotes, wardrobe, map | top-right buttons | G, Tab / B, I | LB (hold), D-pad down, Start / D-pad up |
-| Day / night, help | top-right sun / moon | T, H | D-pad left, D-pad right |
+| Day / sunset / night, help | top-right sun / moon | T, H | D-pad left, D-pad right |
+| Settings (Easy Mode, 120 FPS, volumes, vibration, camera speed, left-handed, go home) | gear, top left of the dock | O | Select / Back |
 | Mute | speaker, top right | | |
 
 The thumbstick, jump, meow and action buttons fade away while a gamepad is in
-use and come back on the first tap. The top-right dock (emotes, wardrobe, map,
+use and come back on the first tap. The top-right dock (settings, emotes, wardrobe, map,
 day / night, mute) stays put, with a little pad-button badge on each one. The
 HUD shows button prompts in gamepad mode (each activity can name its own, so
 Merlin's spell circle says "Merlin's New Tower"), and the pad rumbles gently on
 flutters, dashes, leaps, bounces, cannon shots, chests and rescues. In the Cat
 School class picker the D-pad / stick moves between the cards and A starts one.
+
+**Feel, sound and settings (Sprint B).**
+
+- **Settings** (`world/ui/settings_ui.gd`, saved with the game, `Game.get_setting`):
+  - **Easy Mode:** a longer jump buffer and coyote time, a stronger ledge
+    assist, an automatic Leaf Glide on long falls, and blink, spike, sweeper
+    and laser hazards running a quarter slower.
+  - **Smooth 120 FPS:** off by default, so the game stays locked at 60 for
+    long battery sessions (as the design plan says); turn it on when plugged in.
+  - Music and sound volume, gentle vibration, camera speed (slow, normal,
+    fast) and **Left-Handed Touch**, which swaps the thumbstick with the jump
+    and meow buttons.
+  - **Go to Home Meadow** warps her back to the hub from anywhere.
+- **Her face:** her eyes turn happy (^ ^) on chests, goals, pets, emotes and
+  celebrations, surprised on big trampoline tricks and cannon shots, and
+  sleepy while she loafs.
+- **Poses:** jumps tuck on the way up and spread on the way down, the dash is
+  a streamlined lunge, and the glide a starfish float. She leans with slopes.
+- **Hit-stop:** a few hundredths of a second of slow motion on chests,
+  cannons, goals and big trampoline tricks. It's skipped when the bots play.
+- **Ground feedback:** soft footsteps and dust puffs that change with the
+  ground (grass, wood, sand, snow, stone, water), a cushioned landing thump,
+  and a skid puff when she turns sharply at speed. Grass bends away from her
+  paws.
+- **Hazard warnings:** a dashed ghost ring shows where a blink platform will
+  come back, and amber, then red, rings flash before spikes pop and under
+  sweepers.
+- **Sound** (`world/audio/ambience.gd`):
+  - Generated loops (shore surf, wind up high, night crickets, an arcane hum
+    in towers) fade in and out with where she is. They are built on a worker
+    thread at start-up.
+  - Sound effects play on their own **Sfx** bus, with reverb in towers and
+    temples.
+  - Music goes muffled underwater, indoors and behind menus.
+- **World look:**
+  - Soft cloud shadows drift over sunlit ground, fading out at night.
+  - The shoreline sand is wet and glossy, hollows in the terrain are shaded,
+    and the undersides of props are darker.
+  - The camera leads a little in the direction she's running.
 
 On desktop, clicking and dragging with the mouse works like a finger.
 
@@ -423,6 +463,13 @@ godot --headless --path . --fixed-fps 60 -- --fresh --abilitytest
 # Feel and performance: physics interpolation, sleeping platforms, reused kitten poses,
 # soft particle sprites, coin magnet + streak, Day/Sunset/Night cycle, camera shake and FOV, cannon preload
 godot --headless --path . --fixed-fps 60 -- --fresh --sprintatest
+
+# Feel, sound and settings: grass bend, world shader night input, baked shading, pawsteps and dust,
+# hazard rings, settings (Easy Mode, left-handed), audio buses and ambience, hit-stop, faces, camera lead
+godot --headless --path . --fixed-fps 60 -- --fresh --sprintbtest
+
+# Screenshot the settings card
+godot --path . -- --fresh --settings --shot=settings.png --frames=150
 
 # Bake one island's climbs
 godot --headless --path . res://tools/bake_world.tscn -- res://world/islands/beach_bay.tscn

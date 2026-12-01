@@ -48,6 +48,7 @@ var _recenter_t := 0.0
 
 var _arm: SpringArm3D
 var _focus := Vector3.ZERO
+var _lead := Vector3.ZERO
 var _floor_y := 0.0
 var _manual_timer := 0.0
 var _vista_timer := 0.0
@@ -83,6 +84,7 @@ func snap_to_target() -> void:
 	if target == null:
 		return
 	_floor_y = target.global_position.y
+	_lead = Vector3.ZERO
 	_focus = target.global_position + Vector3.UP * height
 	global_position = _focus
 	_trauma = 0.0
@@ -122,7 +124,12 @@ func _process(delta: float) -> void:
 		_floor_y = p.y
 	elif p.y > _floor_y + 3.0:
 		_floor_y = p.y - 3.0
-	var goal := Vector3(p.x, _floor_y, p.z) + Vector3.UP * height
+	var hv := Vector3(target.velocity.x, 0.0, target.velocity.z)
+	var want_lead := Vector3.ZERO
+	if not showcase and indoor <= 0 and _vista_timer <= 0.0 and hv.length() > 1.2:
+		want_lead = hv.limit_length(14.0) * 0.14
+	_lead = _lead.lerp(want_lead, 1.0 - exp(-delta * 3.5))
+	var goal := Vector3(p.x, _floor_y, p.z) + Vector3.UP * height + _lead
 	var kh := 1.0 - exp(-delta * 10.0)
 	var kv := 1.0 - exp(-delta * 4.0)
 	_focus = Vector3(lerpf(_focus.x, goal.x, kh), lerpf(_focus.y, goal.y, kv), lerpf(_focus.z, goal.z, kh))
@@ -130,7 +137,6 @@ func _process(delta: float) -> void:
 	_manual_timer = maxf(0.0, _manual_timer - delta)
 	_vista_timer = maxf(0.0, _vista_timer - delta)
 	_recenter_t = maxf(0.0, _recenter_t - delta)
-	var hv := Vector3(target.velocity.x, 0.0, target.velocity.z)
 	_base_h_offset = lerpf(_base_h_offset, showcase_h_offset if showcase else 0.0, 1.0 - exp(-delta * 4.0))
 	var sx := 0.0
 	var sy := 0.0
@@ -260,8 +266,9 @@ func _handle_input(delta: float) -> void:
 	if absf(z_axis) > 0.1:
 		zoom *= exp(z_axis * 1.1 * delta)
 	if look != Vector2.ZERO:
-		yaw -= look.x * 0.0055
-		pitch = clampf(pitch - look.y * 0.004, -1.15, 0.3)
+		var sens := float(Game.get_setting("cam_sens", 1.0))
+		yaw -= look.x * 0.0055 * sens
+		pitch = clampf(pitch - look.y * 0.004 * sens, -1.15, 0.3)
 		_manual_timer = 2.0
 		_recenter_t = 0.0
 		_showcase_free = showcase

@@ -178,6 +178,9 @@ func apply(t: float) -> void:
 	env.fog_light_color = (a.fog as Color).lerp(b.fog, k)
 	env.glow_intensity = lerpf(0.32, 0.58, t)
 	_sync_ocean(t, a, b, k)
+	# The world shaders fade their drifting cloud shadows out at night.
+	for ds: bool in [false, true]:
+		(MeshKit.material(ds) as ShaderMaterial).set_shader_parameter("night_amount", t)
 	for n in get_tree().get_nodes_in_group("night_shader"):
 		if n.has_method("set_night_amount"):
 			n.set_night_amount(t)

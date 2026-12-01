@@ -137,6 +137,9 @@ func open(player: KittenPlayer) -> void:
 	Game.set_flag(flag)
 	Sfx.play("sparkle", global_position)
 	Game.rumble(0.35, 0.65, 0.24)
+	Game.hit_stop(0.045, 0.14)
+	if player.kitten:
+		player.kitten.set_face(Kitten.Face.HAPPY, 3.0)
 	if player.camera:
 		player.camera.add_trauma(0.36)
 	var tw := create_tween()
