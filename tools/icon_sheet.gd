@@ -3,7 +3,9 @@ extends Control
 ## the same rarity-coloured cards, so all of them can be checked at a glance.
 ##
 ##   godot --path . res://tools/icon_sheet.tscn -- --shot=sheet.png
-##   (--slot=3 shows just one wardrobe tab, bigger)
+##   (--slot=3 shows just one wardrobe tab, bigger; --shapes=pumpkin_hat,rose
+##   shows just those shapes, in every colourway, bigger; --one keeps one
+##   colourway per shape)
 
 const LABEL := 11
 
@@ -16,15 +18,24 @@ var _cols := 16
 
 func _ready() -> void:
 	var only := -1
+	var shapes: PackedStringArray = []
+	var one := false
+	var seen := {}
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			_shot = a.substr(7)
+		elif a.begins_with("--shapes="):
+			shapes = a.substr(9).split(",")
+		elif a == "--one":
+			one = true
 		elif a.begins_with("--slot="):
 			only = int(a.substr(7))
 	for it in OutfitCatalog.items():
-		if only < 0 or int(it.slot) == only:
+		if (only < 0 or int(it.slot) == only) and (shapes.is_empty() or str(it.shape) in shapes) \
+				and not (one and seen.has(it.shape)):
+			seen[it.shape] = true
 			_ids.append(it.id)
-	if only >= 0:
+	if only >= 0 or not shapes.is_empty():
 		_cell = Vector2(150, 150)
 		_cols = 10
 	for id in _ids:

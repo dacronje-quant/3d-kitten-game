@@ -25,6 +25,101 @@ static func _const_radii(n: int, r: float) -> PackedFloat32Array:
 	return out
 
 
+## Pumpkin Cloak: seven plump ribbed gores ending in a scalloped hem, a warm
+## pumpkin-flesh lining, a leafy collar with a stem and a curly vine, and the
+## Pumpkin Hat's glowing jack-o'-lantern face on her back.
+## `at(s_u, v)` is a point on the plain cloak: s_u -1..1 across her back, v 0
+## at the collar to 1 at the hem. `unit` sets the size of the details.
+static func pumpkin_cloak(om: OutfitMesh, at: Callable, a: Color, b: Color, unit: float, thick: float) -> void:
+	var gores := 7
+	var rows := 16
+	var cols := gores * 6
+	# The plain surface: point, normal and the way down the cloak.
+	var frame := func(s_u: float, v: float) -> Array:
+		var e := 0.01
+		var p: Vector3 = at.call(s_u, v)
+		var du: Vector3 = (at.call(s_u + e, v) as Vector3) - (at.call(s_u - e, v) as Vector3)
+		var dv: Vector3 = (at.call(s_u, minf(v + e, 1.0)) as Vector3) - (at.call(s_u, maxf(v - e, 0.0)) as Vector3)
+		return [p, du.cross(dv).normalized(), dv.normalized()]
+	var flip := 1.0 if ((frame.call(0.0, 0.4) as Array)[1] as Vector3).y >= 0.0 else -1.0
+	# The ribbed surface: each gore puffs out in the middle and its hem rounds
+	# into a lobe, so the seams sit in creases like a real pumpkin's.
+	var surf := func(s_u: float, v: float) -> Array:
+		var f: Array = frame.call(s_u, v)
+		var n: Vector3 = (f[1] as Vector3) * flip
+		var bulge := sin(fposmod((s_u + 1.0) * 0.5 * gores, 1.0) * PI)
+		var p: Vector3 = (f[0] as Vector3) + n * bulge * unit * (0.07 + 0.12 * v) \
+			+ (f[2] as Vector3) * pow(bulge, 0.6) * unit * 0.12 * pow(v, 4.0)
+		return [p, n, f[2]]
+	var grid: Array = []
+	for r_i in rows + 1:
+		var row := PackedVector3Array()
+		for c_i in cols + 1:
+			row.append((surf.call(lerpf(-1.0, 1.0, float(c_i) / cols), float(r_i) / rows) as Array)[0])
+		grid.append(row)
+	om.set_style(M.VELVET_FELT, P.NONE, 6.0, b)
+	om.wing_sheet(grid, a, a, true, thick, 0.86, a.lerp(Color(1.0, 0.86, 0.5), 0.45))
+	# Stitched seams down each crease.
+	om.set_style(M.CLOTH, P.NONE, 8.0, b)
+	for k in range(1, gores):
+		var s_u := -1.0 + 2.0 * float(k) / gores
+		var pts := PackedVector3Array()
+		for r_i in rows + 1:
+			var sf: Array = surf.call(s_u, float(r_i) / rows)
+			pts.append((sf[0] as Vector3) + (sf[1] as Vector3) * thick * 0.5)
+		om.tube_path(pts, _const_radii(pts.size(), unit * 0.02), 5, a.darkened(0.25))
+	# The jack-o'-lantern face, matching the Pumpkin Hat (head end is "up"):
+	# dark carved sockets with the candle-glow shapes inside, so it reads on
+	# any colour of cloak.
+	var face_xf := func(s_u: float, v: float, lift: float) -> Transform3D:
+		var sf: Array = surf.call(s_u, v)
+		var n: Vector3 = sf[1]
+		var up := -(sf[2] as Vector3)
+		var x := up.cross(n).normalized()
+		return Transform3D(Basis(x, n.cross(x), n), (sf[0] as Vector3) + n * (thick * 0.5 + lift))
+	# One continuous grin: a dark carved groove with the glow inside it.
+	var grin := func(lift: float) -> PackedVector3Array:
+		var pts := PackedVector3Array()
+		for k in 9:
+			var t := lerpf(-1.0, 1.0, float(k) / 8.0)
+			pts.append(face_xf.call(t * 0.30, 0.42 + 0.08 * (1.0 - t * t), lift).origin)
+		return pts
+	var carved := a.darkened(0.62)
+	var glow := Color(1.0, 0.86, 0.22)
+	om.set_style(M.CLOTH, P.NONE, 6.0, carved)
+	for sx: float in [-1.0, 1.0]:
+		om.star3d(face_xf.call(sx * 0.24, 0.26, unit * 0.04), unit * 0.30, unit * 0.16, unit * 0.04, 4, carved)
+	om.tube_path(grin.call(unit * 0.03), _const_radii(9, unit * 0.085), 6, carved)
+	om.set_style(M.GEM_PEARL, P.NONE, 6.0, glow, 1.15)
+	for sx: float in [-1.0, 1.0]:
+		om.star3d(face_xf.call(sx * 0.24, 0.26, unit * 0.075), unit * 0.19, unit * 0.09, unit * 0.04, 4, glow)
+	om.tube_path(grin.call(unit * 0.07), _const_radii(9, unit * 0.045), 6, glow)
+	# Leafy collar across her shoulders, a stem and a curly vine.
+	om.set_style(M.CLOTH, P.STITCHING, 7.0, b.lightened(0.25))
+	for k in 6:
+		var s_u := lerpf(-0.82, 0.82, float(k) / 5.0)
+		var sf: Array = surf.call(s_u, 0.05)
+		var n: Vector3 = sf[1]
+		var d: Vector3 = (sf[2] as Vector3).rotated(n, -s_u * 0.5)
+		var x := n.cross(d).normalized()
+		om.ellipsoid(Transform3D(Basis(x, n, d), (sf[0] as Vector3) + n * (thick + unit * 0.03) + d * unit * 0.22),
+			Vector3(unit * 0.17, unit * 0.035, unit * 0.30), b if k % 2 == 0 else b.darkened(0.1), 5, 10)
+	var top: Array = surf.call(0.0, 0.0)
+	var tn: Vector3 = top[1]
+	var td: Vector3 = top[2]
+	var tx := td.cross(tn).normalized()
+	var base: Vector3 = (top[0] as Vector3) + tn * (thick + unit * 0.05)
+	om.set_style(M.CLOTH, P.NONE, 7.0, b)
+	om.tube_path(PackedVector3Array([base, base + tn * unit * 0.22 - td * unit * 0.04, base + tn * unit * 0.32 + tx * unit * 0.10]),
+		PackedFloat32Array([unit * 0.085, unit * 0.065, unit * 0.045]), 8, b.darkened(0.3))
+	var curl := PackedVector3Array()
+	for i in 14:
+		var ang := float(i) * 0.62
+		var r := unit * (0.17 - float(i) * 0.009)
+		curl.append(base + tx * (unit * 0.28 + cos(ang) * r) + td * (sin(ang) * r) + tn * unit * 0.04)
+	om.tube_path(curl, _const_radii(curl.size(), unit * 0.022), 5, b)
+
+
 static func _torso_weights(info: Dictionary, z_pos: float) -> Array:
 	var L: float = maxf(float(info.get("body_length", 0.25)), 0.05)
 	var u := clampf((z_pos + L * 0.5) / L, 0.0, 1.0)
@@ -215,17 +310,23 @@ static func build_neck(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 
 		"gold_chain":
 			# Chunky interlocking polished heavy gold/silver curb links + shiny paw-medallion pendant!
+			# A real chain: oval links long along the chain, overlapping so each
+			# threads through the next, alternately lying flat and standing up.
 			om.set_style(M.METAL, P.NONE, 6.0, a.lightened(0.2), 0.14)
-			var n_links := 18
+			var n_links := 24
 			for k in n_links:
 				var ang := TAU * float(k) / n_links
 				var front := maxf(0.0, sin(ang))
 				var lp := Vector3(cos(ang) * rx, -0.18 * front * front, sin(ang) * rz)
-				var tang := Vector3(-sin(ang) * rx, 0.0, cos(ang) * rz).normalized()
-				var tilt_b := _basis_y(tang) * Basis(Vector3.UP, 0.65 if k % 2 == 0 else -0.65)
-				om.torus(Transform3D(tilt_b, lp), 0.12, 0.040, 12, 6, a, 0.0, TAU, Vector3(1.15, 0.8, 0.72))
-			# Chunky round medallion pendant at chest!
+				var nxt := TAU * float(k + 1) / n_links
+				var tang := (Vector3(cos(nxt) * rx, -0.18 * pow(maxf(0.0, sin(nxt)), 2.0), sin(nxt) * rz) - lp).normalized()
+				var out := Vector3(cos(ang), 0.0, sin(ang)).slide(tang).normalized()
+				var axis := Vector3.UP.slide(tang).normalized() if k % 2 == 0 else out
+				om.torus(Transform3D(Basis(tang, axis, tang.cross(axis)), lp), 0.13, 0.036, 14, 6,
+					a if k % 2 == 0 else a.darkened(0.06), 0.0, TAU, Vector3(1.4, 1.0, 0.9))
+			# Chunky round medallion pendant at chest, hung from a bail ring.
 			var mc := Vector3(0.0, -0.34, rz + 0.08)
+			om.torus(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.0, -0.20, rz + 0.06)), 0.06, 0.028, 12, 6, a)
 			om.ellipsoid(X.translated(mc), Vector3(0.22, 0.22, 0.055), a, 8, 16)
 			om.set_style(M.GEM_PEARL, P.NONE, 6.0, b, 0.30)
 			om.star3d(X.translated(mc + Vector3(0.0, 0.0, 0.055)), 0.13, 0.058, 0.035, 5, b)
@@ -542,28 +643,48 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 				_add_chest_straps(om, brx, Color(0.24, 0.18, 0.16), gold)
 
 		"shark_fin":
-			# Silly adorable curved plush ocean shark dorsal fin strapped around the torso!
+			# A plush shark's dorsal fin standing up mid-back: a long base, a convex
+			# leading edge sweeping back to a pointed tip, a curved trailing edge,
+			# plump at the base and thinning to the tip, with a stitched seam.
+			var lead := func(v: float) -> float:
+				return 0.40 - 0.98 * pow(v, 1.7)
+			var trail := func(v: float) -> float:
+				return -0.68 + 0.10 * v + 0.16 * sin(v * PI)
+			var fin_pt := func(v: float, u: float, side: float) -> Vector3:
+				var half := 0.15 * pow(1.0 - v, 0.8) * pow(sin(u * PI), 0.6)
+				return Vector3(side * half, -0.04 + v * 1.15, lerpf(lead.call(v), trail.call(v), u))
 			om.set_style(M.VELVET_FELT, P.NONE, 7.0, b)
-			var f_grid: Array = []
-			for r_i in 8:
-				var v := float(r_i) / 7.0
-				var row := PackedVector3Array()
-				var z_front := lerpf(0.42, -0.45, pow(v, 0.85))
-				var z_back := lerpf(-0.56, -0.52, v) - sin(v * PI) * 0.16
-				var py := -0.02 + v * 1.18
-				for c_i in 5:
-					var u := float(c_i) / 4.0
-					var pz := lerpf(z_front, z_back, u)
-					var thick := (1.0 - v * 0.82) * sin(u * PI) * 0.16
-					row.append(Vector3(thick, py, pz))
-				f_grid.append(row)
-			om.wing_sheet(f_grid, a, a.lightened(0.10), true, 0.06, 0.86)
+			for side: float in [1.0, -1.0]:
+				var g: Array = []
+				for r_i in 13:
+					var row := PackedVector3Array()
+					for c_i in 11:
+						# Columns run the other way on the left side, so both faces point out.
+						var u := float(c_i) / 10.0 if side > 0.0 else 1.0 - float(c_i) / 10.0
+						row.append(fin_pt.call(float(r_i) / 12.0, u, side))
+					g.append(row)
+				om.wing_sheet(g, a, a.lightened(0.12), false, 0.0, 0.82)
+			# Soft seam along the leading edge, in the light colour.
+			om.set_style(M.CLOTH, P.NONE, 8.0, b)
+			var seam := PackedVector3Array()
+			for r_i in 12:
+				seam.append(fin_pt.call(float(r_i) / 12.0, 0.0, 0.0) + Vector3(0.0, 0.0, 0.012))
+			om.tube_path(seam, _const_radii(seam.size(), 0.022), 5, b)
+			# A low plush pad where the fin sits on her back.
+			om.set_style(M.VELVET_FELT, P.NONE, 7.0, b)
+			om.ellipsoid(X.translated(Vector3(0.0, -0.05, -0.14)), Vector3(0.22, 0.06, 0.62), a.darkened(0.06), 5, 12)
 			if straps:
 				_add_chest_straps(om, brx, a.darkened(0.12), b)
 
-		"cape", "pumpkin_cape":
-			var is_pk := shape == "pumpkin_cape"
-			om.set_style(M.VELVET_FELT, P.GOLD_TRIM if not is_pk else P.NONE, 6.0, b if is_pk else gold)
+		"pumpkin_cape":
+			# Stand-alone (reward pop): the cloak draped over an imaginary back.
+			var at := func(s_u: float, v: float) -> Vector3:
+				var hw := lerpf(0.45, 0.95, v)
+				return Vector3(s_u * hw, 0.25 - v * 0.85, 0.45 - v * 1.35 - 0.18 * s_u * s_u)
+			pumpkin_cloak(om, at, a, b, 0.5, 0.036)
+
+		"cape":
+			om.set_style(M.VELVET_FELT, P.GOLD_TRIM, 6.0, gold)
 			var c_grid: Array = []
 			for r_i in 8:
 				var v := float(r_i) / 7.0
@@ -573,7 +694,7 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 					var u := lerpf(-1.0, 1.0, float(c_i) / 10.0)
 					row.append(Vector3(u * hw, 0.25 - v * 0.85 + sin(u * PI * 3.0) * 0.06 * v, 0.45 - v * 1.35 - 0.18 * u * u))
 				c_grid.append(row)
-			om.wing_sheet(c_grid, a, b if is_pk else gold, true, 0.036, 0.88, b)
+			om.wing_sheet(c_grid, a, gold, true, 0.036, 0.88, b)
 			om.set_style(M.METAL, P.NONE, 6.0, gold, 0.12)
 			om.gem(X.translated(Vector3(0.0, 0.26, 0.48)), 0.14, 0.08, 6, b)
 
@@ -742,6 +863,12 @@ static func _build_single_shoe(om: OutfitMesh, shape: String, a: Color, b: Color
 			# Tiny golden Western spur at back heel!
 			om.set_style(M.METAL, P.NONE, 6.0, gold, 0.12)
 			om.star3d(xf_foot * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.0, sy * 0.45, -sz * 1.05)), sy * 0.36, sy * 0.15, sy * 0.12, 6, gold)
+			# A gold star on the outside of each shaft, so they read as cowboy
+			# boots from the front too, and a darker toe cap.
+			om.star3d(xf_foot * Transform3D(Basis(Vector3.UP, side * PI * 0.5), shaft_c + Vector3(side * ankle_rx * 1.2, boot_h * 0.6, 0.0)),
+				boot_h * 0.24, boot_h * 0.1, boot_h * 0.06, 5, gold)
+			om.set_style(M.LEATHER, P.STITCHING, 7.0, a)
+			om.ellipsoid(xf_foot.translated_local(foot_c + Vector3(0.0, -sy * 0.12, sz * 0.74)), Vector3(sx * 0.66, sy * 0.6, sz * 0.44), b, 6, 10)
 
 		"roller_skates":
 			# Retro quad roller skates! Striped boot + metallic undercarriage + 4 colorful wheels + toe stopper!
@@ -820,7 +947,7 @@ static func _build_single_shoe(om: OutfitMesh, shape: String, a: Color, b: Color
 # SKINNED GARMENTS (torso clothes, draped neckwear, AND 4-paw footwear!)
 # ---------------------------------------------------------------------------
 
-static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictionary) -> ArrayMesh:
+static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictionary, icon := false) -> ArrayMesh:
 	var om := OutfitMesh.new()
 	var info: Dictionary = fit.info
 	var a: Color = item.colors[0]
@@ -910,10 +1037,20 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 				var hc_p := Vector3(0.0, (sec_h.center as Vector3).y + float(sec_h.ry) + fur_b + 0.022, (sec_h.center as Vector3).z - 0.012)
 				om.set_style(M.CLOTH, P.STITCHING, 6.0, b)
 				om.ellipsoid(Transform3D(Basis(Vector3.RIGHT, -0.25), hc_p), Vector3(float(sec_h.rx) * 0.86, 0.028, 0.052), a.darkened(0.05), 7, 14)
+				# Little cat ears on the hood, lined in the trim colour.
+				for sx: float in [-1.0, 1.0]:
+					var eb := hc_p + Vector3(sx * float(sec_h.rx) * 0.48, 0.018, -0.004)
+					var ear_b := Basis(Vector3.BACK, -sx * 0.32) * Basis(Vector3.RIGHT, -0.2)
+					om.set_style(M.CLOTH, P.STITCHING, 6.0, b)
+					om.lathe(Transform3D(ear_b, eb), [Vector2(0.017, 0.0), Vector2(0.011, 0.02), Vector2(0.0, 0.036)], 10, a.darkened(0.05),
+						{"cap_bottom": true, "ellip": Vector2(1.0, 0.55)})
+					om.set_style(M.VELVET_FELT, P.NONE, 6.0, b)
+					om.ellipsoid(Transform3D(ear_b, eb + ear_b * Vector3(0.0, 0.014, 0.007)), Vector3(0.008, 0.013, 0.003), b, 4, 8)
 				om.set_style(M.CLOTH, P.NONE, 8.0, b)
 				var sec_f := KittenBuilder.body_section(info, 0.94)
 				var fc_p := Vector3(0.0, (sec_f.center as Vector3).y - float(sec_f.ry) * 0.25, (sec_f.center as Vector3).z + float(sec_f.ry) * 0.92 + fur_ch + 0.008)
-				for sx: float in [-1.0, 1.0]:
+				# Drawstrings at her chest (the side-on wardrobe picture leaves them off).
+				for sx: float in ([] if icon else [-1.0, 1.0]):
 					var dp := PackedVector3Array([fc_p + Vector3(sx * 0.014, 0.016, 0.0), fc_p + Vector3(sx * 0.016, -0.024, 0.004)])
 					om.tube_path(dp, PackedFloat32Array([0.0032, 0.0028]), 6, b)
 					om.ellipsoid(Transform3D(Basis.IDENTITY, dp[1]), Vector3(0.005, 0.005, 0.005), b, 4, 6)
@@ -971,8 +1108,33 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 				om.ellipsoid(Transform3D(Basis(Vector3.UP, sx * 0.3), bp + Vector3(sx * 0.028, 0.005, -0.004)), Vector3(0.030, 0.012, 0.018), b, 5, 10)
 			om.ellipsoid(Transform3D(Basis.IDENTITY, bp + Vector3(0.0, 0.006, 0.0)), Vector3(0.012, 0.012, 0.012), a, 4, 8)
 
-		"cape", "pumpkin_cape":
-			var is_pk := shape == "pumpkin_cape"
+		"pumpkin_cape":
+			om.set_skin_func(torso_skin)
+			var cloak_at := func(s_u: float, v: float) -> Vector3:
+				var u := lerpf(0.88, -0.02, v)
+				var sec := KittenBuilder.body_section(info, clampf(u, 0.0, 1.0))
+				var c: Vector3 = sec.center
+				var rx_s: float = float(sec.rx) + fur_b + 0.005 + v * 0.020
+				var ry_s: float = float(sec.ry) + fur_b + 0.007
+				var ang := s_u * lerpf(0.60, 1.30, pow(v, 0.8))
+				return Vector3(sin(ang) * rx_s, c.y + cos(ang) * ry_s + 0.004 * (1.0 - v) - 0.014 * maxf(0.0, -u), -L * 0.5 + u * L)
+			pumpkin_cloak(om, cloak_at, a, b, float(KittenBuilder.body_section(info, 0.5).ry), 0.0055)
+			# A vine cord round her neck, tied with a little leaf at her throat.
+			var vine_skin := func(_pos: Vector3) -> Array:
+				return [B.NECK, 0.65, B.CHEST, 0.35]
+			om.set_skin_func(vine_skin)
+			var pn: Vector3 = (fit.neck_base as Vector3).lerp(fit.neck_top, 0.34)
+			var pb: Basis = fit.neck_basis
+			var prx: float = fit.neck_r_mid + fur_n * 0.86 + 0.005
+			var prz: float = fit.neck_r_mid * 1.08 + fur_n * 0.94 + 0.006
+			om.set_style(M.CLOTH, P.NONE, 7.0, b)
+			om.torus(Transform3D(pb, pn), 1.0, 0.005, 22, 7, b.darkened(0.15), 0.0, TAU, Vector3(prx, 1.0, prz))
+			var tie := pn + pb * Vector3(0.0, 0.0, prz + 0.004)
+			for sx: float in [-1.0, 1.0]:
+				om.ellipsoid(Transform3D(Basis(Vector3.BACK, sx * 0.7), tie + Vector3(sx * 0.010, -0.004, 0.002)), Vector3(0.011, 0.005, 0.004), b, 4, 8)
+			om.ellipsoid(Transform3D(Basis.IDENTITY, tie), Vector3(0.0045, 0.0045, 0.0045), b.darkened(0.3), 4, 6)
+
+		"cape":
 			om.set_skin_func(torso_skin)
 			var u_steps := 14
 			var w_segs := 16
@@ -990,13 +1152,12 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 				for c_i in w_segs + 1:
 					var s_u := lerpf(-1.0, 1.0, float(c_i) / w_segs)
 					var ang := s_u * span_ang
-					var pleat := sin(s_u * PI * (4.0 if is_pk else 2.5)) * 0.008 * v * v
-					var jag := -absf(sin(s_u * PI * 3.0)) * 0.014 * v * v if is_pk else 0.0
-					row.append(Vector3(sin(ang) * (rx_s + pleat), c.y + cos(ang) * (ry_s + pleat) + 0.004 * (1.0 - v) - 0.014 * maxf(0.0, -u), z_val + jag))
+					var pleat := sin(s_u * PI * 2.5) * 0.008 * v * v
+					row.append(Vector3(sin(ang) * (rx_s + pleat), c.y + cos(ang) * (ry_s + pleat) + 0.004 * (1.0 - v) - 0.014 * maxf(0.0, -u), z_val))
 				c_grid.append(row)
-			om.set_style(M.VELVET_FELT, P.GOLD_TRIM if not is_pk else P.NONE, 6.0, b if is_pk else gold)
-			om.wing_sheet(c_grid, a, b if is_pk else gold, true, 0.0055, 0.88, b)
-			# Scalloped leafy collar mantle for pumpkin_cape!
+			om.set_style(M.VELVET_FELT, P.GOLD_TRIM, 6.0, gold)
+			om.wing_sheet(c_grid, a, gold, true, 0.0055, 0.88, b)
+			# Gold cord round her neck with a jewelled clasp.
 			var neck_skin := func(_pos: Vector3) -> Array:
 				return [B.NECK, 0.65, B.CHEST, 0.35]
 			om.set_skin_func(neck_skin)
@@ -1006,14 +1167,11 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 			var n_basis: Basis = fit.neck_basis
 			var col_rx: float = fit.neck_r_mid + fur_n * 0.86 + 0.005
 			var col_rz: float = fit.neck_r_mid * 1.08 + fur_n * 0.94 + 0.006
-			if is_pk:
-				om.set_style(M.CLOTH, P.NONE, 7.0, b)
-				om.lathe(Transform3D(n_basis, nc), [Vector2(col_rx, 0.006), Vector2(col_rx * 1.48, -0.018)], 24, b, {"ellip": Vector2(1.0, col_rz / maxf(col_rx, 0.01)), "wave_amp": 0.010, "wave_freq": 8.0})
 			om.set_style(M.METAL, P.NONE, 6.0, gold, 0.10)
 			om.torus(Transform3D(n_basis, nc), 1.0, 0.0055, 22, 7, gold, 0.0, TAU, Vector3(col_rx, 1.0, col_rz))
 			var clasp_pos := nc + n_basis * Vector3(0.0, 0.0, col_rz + 0.004)
-			om.set_style(M.GEM_PEARL, P.NONE, 6.0, Color(1.0, 0.85, 0.25) if is_pk else b, 0.55 if is_pk else 0.25)
-			om.gem(Transform3D(_basis_y(n_basis.z), clasp_pos), 0.014, 0.009, 6, Color(1.0, 0.82, 0.22) if is_pk else b)
+			om.set_style(M.GEM_PEARL, P.NONE, 6.0, b, 0.25)
+			om.gem(Transform3D(_basis_y(n_basis.z), clasp_pos), 0.014, 0.009, 6, b)
 
 		"tutu":
 			om.set_skin_func(torso_skin)

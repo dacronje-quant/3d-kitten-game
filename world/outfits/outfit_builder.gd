@@ -155,10 +155,10 @@ static func make_mesh(item: Dictionary, params := {}, keep := true) -> ArrayMesh
 
 ## A soft garment (SKINNED_SHAPES) in the exact shape it takes on `kitten`,
 ## in her rest pose and model space. Used for the wardrobe pictures.
-static func garment_mesh(item: Dictionary, kitten: Kitten) -> ArrayMesh:
+static func garment_mesh(item: Dictionary, kitten: Kitten, icon := false) -> ArrayMesh:
 	if kitten == null or kitten.info.is_empty():
 		return make_mesh(item)
-	return OutfitShapesBody.build_skinned_garment(item, kitten, _measure_kitten(kitten))
+	return OutfitShapesBody.build_skinned_garment(item, kitten, _measure_kitten(kitten), icon)
 
 
 # ---------------------------------------------------------------------------
@@ -325,6 +325,7 @@ static func _normalize_params(slot: int, p: Dictionary) -> Dictionary:
 				"ear_top": _q(float(p.get("ear_top", 0.45))),
 				"ear_fold": _q(float(p.get("ear_fold", 0.0)), 0.2),
 				"fur_c": _q(float(p.get("fur_c", 0.08))),
+				"icon": bool(p.get("icon", false)),
 			}
 		OutfitCatalog.Slot.FACE:
 			return {
@@ -338,6 +339,7 @@ static func _normalize_params(slot: int, p: Dictionary) -> Dictionary:
 				"ear_z": _q(float(p.get("ear_z", -1.00))),
 				"ear_y": _q(float(p.get("ear_y", 0.55))),
 				"fur_t": _q(float(p.get("fur_t", 0.08))),
+				"icon": bool(p.get("icon", false)),
 			}
 		OutfitCatalog.Slot.NECK:
 			return {

@@ -369,6 +369,11 @@ godot --headless --path . --fixed-fps 60 -- --fresh --wardrobetest
 # Contact sheet of every wardrobe picture (windowed; --slot=3 for one tab, bigger)
 godot --path . res://tools/icon_sheet.tscn -- --fresh --shot=sheet.png
 
+# Items as worn: one kitten per item, front and back (windowed; --close for hats, faces and
+# mouth items, --back for capes and wings, --breed=persian, --anim=walk). --shapes= works on
+# icon_sheet too.
+godot --path . res://tools/wear_sheet.tscn -- --fresh --shapes=pumpkin_cape,hoodie --shot=worn.png
+
 # Screenshot the wardrobe owning every item, on a chosen tab (0 hats, 1 face, 2 mouth, 3 neck, 4 back, 5 paws, 6 coats)
 godot --path . -- --fresh --allitems --wardrobe --wardrobe-slot=3 --shot=w.png --frames=200
 

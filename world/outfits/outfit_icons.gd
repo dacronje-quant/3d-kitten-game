@@ -328,7 +328,7 @@ func _place(item: Dictionary, k: int) -> void:
 		return
 	var mesh: Mesh
 	if str(item.shape) in SOFT and _kitten:
-		mesh = OutfitBuilder.garment_mesh(item, _kitten)
+		mesh = OutfitBuilder.garment_mesh(item, _kitten, true)
 	else:
 		mesh = OutfitBuilder.make_mesh(item, {"icon": true}, false)
 	if mesh == null or mesh.get_surface_count() == 0:
@@ -397,9 +397,17 @@ static func view_for(item: Dictionary) -> Vector2:
 					return Vector2(-2.30, 0.45)
 				"cape":
 					return Vector2(PI + 0.35, 0.55)
-				"sweater":
+				"pumpkin_cape":
+					# From behind and above, so the jack-o'-lantern face shows.
+					return Vector2(PI + 0.30, 0.75)
+				"sweater", "hoodie", "sundress":
 					# From her side, so it reads as a little coat along her body.
 					return Vector2(-1.20, 0.28)
+				"shark_fin":
+					# From her side, so the fin shows its swept-back shape.
+					return Vector2(-1.45, 0.25)
+				"easter_basket", "rainbow_cloud":
+					return Vector2(-0.70, 0.45)
 				"tutu":
 					# Looking at the frilly ring, as if from behind her.
 					return Vector2(PI + 0.45, 0.40)
