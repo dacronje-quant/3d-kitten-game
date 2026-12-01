@@ -958,8 +958,35 @@ static func build_face(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 
 
 # ---------------------------------------------------------------------------
-# SLOT 3: MOUTH (10 shapes) — origin = bite point at mouth_pos, +Z forward, units = Rh
+# SLOT 3: MOUTH (10 shapes) — origin = bite point at mouth_pos, +Z forward,
+# +X sideways out of her mouth, units = Rh. Mouth items are big and silly on
+# purpose: cartoon-sized treats held sideways (like a cat carrying a fish), so
+# they read from across the meadow and never cover her eyes.
 # ---------------------------------------------------------------------------
+
+## A big googly eye at `at` looking along `fwd`: a glossy white ball with a
+## black pupil rolled off-centre (`look`, in the eye's own x/y) and a shine.
+static func _googly(om: OutfitMesh, at: Vector3, fwd: Vector3, r: float, look := Vector2(0.0, -0.35)) -> void:
+	var z := fwd.normalized()
+	var x := (Vector3.UP.cross(z) if absf(z.y) < 0.95 else Vector3.RIGHT).normalized()
+	var y := z.cross(x)
+	var bs := Basis(x, y, z)
+	om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, Color.WHITE)
+	om.ellipsoid(Transform3D(bs, at), Vector3(r, r, r * 0.8), Color(0.98, 0.98, 1.0), 8, 14)
+	var pupil := at + x * look.x * r * 0.42 + y * look.y * r * 0.42 + z * r * 0.6
+	var ink := Color(0.05, 0.05, 0.08)
+	om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, ink)
+	om.ellipsoid(Transform3D(bs, pupil), Vector3(r * 0.5, r * 0.5, r * 0.3), ink, 6, 10)
+	om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, Color.WHITE, 0.4)
+	om.ellipsoid(Transform3D(bs, pupil + (y * 0.2 - x * 0.16) * r + z * r * 0.26), Vector3.ONE * r * 0.13, Color.WHITE, 4, 6)
+
+
+## A plump heart facing +z in `xf` (two lobes and a point), `r` across.
+static func _heart(om: OutfitMesh, xf: Transform3D, r: float, col: Color) -> void:
+	for sx: float in [-1.0, 1.0]:
+		om.ellipsoid(xf.translated_local(Vector3(sx * r * 0.42, r * 0.12, 0.0)), Vector3(r * 0.55, r * 0.55, r * 0.34), col, 6, 10)
+	om.rounded_box(xf * Transform3D(Basis(Vector3.BACK, PI * 0.25), Vector3(0.0, -r * 0.28, 0.0)), Vector3(r * 0.78, r * 0.78, r * 0.6), r * 0.2, col)
+
 
 static func build_mouth(om: OutfitMesh, shape: String, a: Color, b: Color, _p: Dictionary) -> void:
 	var X := Transform3D.IDENTITY
@@ -968,182 +995,251 @@ static func build_mouth(om: OutfitMesh, shape: String, a: Color, b: Color, _p: D
 
 	match shape:
 		"rose":
-			# Velvety spiral-petal rosebud on a leafy green stem held sideways in the mouth!
+			# A dramatic tango rose: long thorny stem, droopy leaves, huge bloom.
 			om.set_style(M.CLOTH, P.NONE, 8.0, leaf)
-			var st_pts := PackedVector3Array([Vector3(-0.36, -0.04, 0.05), Vector3(0.0, 0.0, 0.06), Vector3(0.32, 0.04, 0.12), Vector3(0.56, 0.08, 0.18)])
-			om.tube_path(st_pts, PackedFloat32Array([0.026, 0.030, 0.032, 0.036]), 7, leaf)
-			# Twin sculpted leaves.
-			om.ellipsoid(Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.BACK, 0.3), Vector3(-0.18, -0.08, 0.12)), Vector3(0.14, 0.03, 0.08), leaf.lightened(0.1), 4, 8)
-			om.ellipsoid(Transform3D(Basis(Vector3.UP, -0.4) * Basis(Vector3.BACK, -0.25), Vector3(0.24, -0.04, 0.16)), Vector3(0.15, 0.03, 0.085), leaf.lightened(0.08), 4, 8)
-			# Layered velvety rosebud blooming on the side!
-			var bud := Vector3(0.62, 0.10, 0.20)
+			var st_pts := PackedVector3Array([Vector3(-0.62, -0.06, 0.08), Vector3(0.0, 0.0, 0.10), Vector3(0.5, 0.04, 0.16), Vector3(0.92, 0.07, 0.24)])
+			om.tube_path(st_pts, PackedFloat32Array([0.04, 0.045, 0.048, 0.052]), 7, leaf)
+			for k in 4:
+				var t := lerpf(-0.45, 0.7, float(k) / 3.0)
+				var side := 1.0 if k % 2 == 0 else -1.0
+				om.lathe(Transform3D(Basis(Vector3.BACK, -side * 0.9), Vector3(t, 0.02 * t + side * 0.035, 0.11 + t * 0.08)),
+					[Vector2(0.03, 0.0), Vector2(0.0, 0.08)], 6, leaf.darkened(0.2), {"cap_bottom": true})
+			om.ellipsoid(Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.BACK, 0.5), Vector3(-0.32, -0.14, 0.14)), Vector3(0.24, 0.04, 0.13), leaf.lightened(0.1), 5, 10)
+			om.ellipsoid(Transform3D(Basis(Vector3.UP, -0.4) * Basis(Vector3.BACK, -0.45), Vector3(0.36, -0.1, 0.2)), Vector3(0.26, 0.04, 0.14), leaf.lightened(0.06), 5, 10)
+			var bud := Vector3(1.1, 0.1, 0.3)
 			om.set_style(M.VELVET_FELT, P.NONE, 6.0, a.lightened(0.15))
-			om.ellipsoid(X.translated(bud), Vector3(0.16, 0.16, 0.16), a.darkened(0.06), 7, 12)
-			for k in 6:
-				var ang := TAU * float(k) / 6.0
-				var pb := Basis(Vector3.BACK, ang) * Basis(Vector3.RIGHT, 0.35)
-				om.ellipsoid(Transform3D(pb, bud + Vector3(cos(ang) * 0.11, sin(ang) * 0.11, 0.06)), Vector3(0.12, 0.08, 0.045), a.lightened(0.08 if k % 2 == 0 else 0.0), 5, 8)
+			om.ellipsoid(X.translated(bud), Vector3(0.27, 0.27, 0.27), a.darkened(0.06), 8, 14)
+			for k in 8:
+				var ang := TAU * float(k) / 8.0
+				var pb := Basis(Vector3.BACK, ang) * Basis(Vector3.RIGHT, 0.4)
+				om.ellipsoid(Transform3D(pb, bud + Vector3(cos(ang) * 0.2, sin(ang) * 0.2, 0.08)), Vector3(0.2, 0.13, 0.07), a.lightened(0.08 if k % 2 == 0 else 0.0), 5, 8)
 			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
-			om.ellipsoid(X.translated(bud + Vector3(0.0, 0.0, 0.10)), Vector3(0.08, 0.08, 0.08), a.lightened(0.16), 5, 8)
+			om.ellipsoid(X.translated(bud + Vector3(0.0, 0.0, 0.17)), Vector3(0.13, 0.13, 0.12), a.lightened(0.18), 6, 10)
 
 		"fish_snack":
-			# Cute plump glossy toy/snack fish held sideways in the mouth!
-			var f_xf := Transform3D(Basis(Vector3.UP, 0.18), Vector3(0.06, -0.02, 0.14))
+			# A whole floppy fish, bitten in the middle like a cartoon cat's
+			# catch: head out one side with googly eyes and a surprised "O",
+			# a big tail fanned out the other side.
+			var f_xf := Transform3D(Basis(Vector3.BACK, 0.1), Vector3(0.12, -0.16, 0.2))
 			om.set_style(M.GLOSS_ENAMEL, P.STRIPES, 6.0, b)
-			om.ellipsoid(f_xf, Vector3(0.42, 0.18, 0.13), a, 8, 16)
-			# Fanned tail fin + dorsal fin!
+			om.ellipsoid(f_xf, Vector3(0.78, 0.25, 0.2), a, 10, 20)
 			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
-			var tail_g := [
-				PackedVector3Array([f_xf * Vector3(-0.36, 0.0, 0.0), f_xf * Vector3(-0.64, 0.22, 0.0)]),
-				PackedVector3Array([f_xf * Vector3(-0.36, 0.0, 0.0), f_xf * Vector3(-0.56, 0.0, 0.0)]),
-				PackedVector3Array([f_xf * Vector3(-0.36, 0.0, 0.0), f_xf * Vector3(-0.64, -0.22, 0.0)]),
+			var tail := [
+				PackedVector3Array([f_xf * Vector3(-0.68, 0.0, 0.0), f_xf * Vector3(-1.12, 0.36, 0.0)]),
+				PackedVector3Array([f_xf * Vector3(-0.68, 0.0, 0.0), f_xf * Vector3(-0.98, 0.0, 0.0)]),
+				PackedVector3Array([f_xf * Vector3(-0.68, 0.0, 0.0), f_xf * Vector3(-1.12, -0.36, 0.0)]),
 			]
-			om.wing_sheet(tail_g, b, a, true, 0.032, 0.90)
-			om.ellipsoid(f_xf.translated_local(Vector3(0.02, 0.18, 0.0)), Vector3(0.14, 0.09, 0.03), b, 4, 8)
-			# Cute bead eyes on both sides!
-			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, Color(0.08, 0.08, 0.10))
+			om.wing_sheet(tail, b, a, true, 0.05, 0.9)
+			om.ellipsoid(f_xf.translated_local(Vector3(0.0, 0.26, 0.0)), Vector3(0.26, 0.12, 0.035), b, 5, 10)
+			om.ellipsoid(f_xf * Transform3D(Basis(Vector3.BACK, -0.6), Vector3(0.2, -0.22, 0.0)), Vector3(0.12, 0.07, 0.03), b, 4, 8)
+			# Surprised round mouth at the nose end.
+			var lips := Color(0.95, 0.45, 0.5)
+			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, lips)
+			om.torus(f_xf * Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.76, -0.02, 0.0)), 0.07, 0.03, 12, 6, lips)
 			for sz: float in [-1.0, 1.0]:
-				om.ellipsoid(f_xf.translated_local(Vector3(0.24, 0.04, sz * 0.10)), Vector3(0.042, 0.042, 0.03), Color(0.08, 0.08, 0.10), 4, 8)
+				_googly(om, f_xf * Vector3(0.5, 0.07, sz * 0.15), f_xf.basis * Vector3(0.15, 0.1, sz), 0.12, Vector2(0.6 * sz, -0.2))
 
 		"lollipop":
-			# A flat swirl lollipop: the stick held sideways in her mouth (like the
-			# rose), the candy disc out at the side facing forward, swirled both sides.
-			var c := Vector3(0.66, 0.18, 0.16)
+			# A giant swirl lollipop (bigger than her head) on a stick held
+			# sideways, swirled on both sides, with a satin bow.
+			var c := Vector3(1.32, 0.04, 0.22)
 			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, Color.WHITE)
-			om.tube_path(PackedVector3Array([Vector3(-0.16, -0.03, 0.08), Vector3(0.18, 0.04, 0.12), c - Vector3(0.20, 0.06, 0.0)]),
-				PackedFloat32Array([0.03, 0.03, 0.03]), 8, Color(0.98, 0.98, 0.99))
-			var disc := Basis(Vector3.UP, -0.30)
+			om.tube_path(PackedVector3Array([Vector3(-0.24, -0.03, 0.08), Vector3(0.3, 0.06, 0.13), c - Vector3(0.36, 0.11, 0.0)]),
+				PackedFloat32Array([0.045, 0.045, 0.045]), 8, Color(0.98, 0.98, 0.99))
+			var disc := Basis(Vector3.UP, -0.3)
 			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, b)
-			om.ellipsoid(Transform3D(disc, c), Vector3(0.26, 0.26, 0.065), a, 10, 20)
+			om.ellipsoid(Transform3D(disc, c), Vector3(0.46, 0.46, 0.1), a, 12, 24)
 			for side: float in [1.0, -1.0]:
 				var swirl := PackedVector3Array()
-				for i in 34:
+				for i in 44:
 					var ang := float(i) * 0.5 * side
-					var r := 0.025 + float(i) * 0.0066
-					swirl.append(c + disc * Vector3(cos(ang) * r, sin(ang) * r, side * 0.062 * sqrt(maxf(0.0, 1.0 - pow(r / 0.27, 2.0)))))
-				om.tube_path(swirl, _const_radii(swirl.size(), 0.024), 6, b)
-			# A little satin bow tied just under the candy.
+					var r := 0.04 + float(i) * 0.0094
+					swirl.append(c + disc * Vector3(cos(ang) * r, sin(ang) * r, side * 0.096 * sqrt(maxf(0.0, 1.0 - pow(r / 0.47, 2.0)))))
+				om.tube_path(swirl, _const_radii(swirl.size(), 0.036), 6, b)
+			om.set_style(M.GEM_PEARL, P.NONE, 6.0, Color.WHITE, 0.4)
+			om.ellipsoid(Transform3D(disc, c + disc * Vector3(-0.2, 0.2, 0.1)), Vector3(0.07, 0.04, 0.02), Color.WHITE, 4, 8)
 			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
-			var bow := c - Vector3(0.24, 0.07, -0.01)
+			var bow := c - Vector3(0.42, 0.13, -0.01)
 			for sx: float in [-1.0, 1.0]:
-				om.ellipsoid(Transform3D(Basis(Vector3.BACK, sx * 0.5), bow + Vector3(0.0, sx * 0.06, 0.0)), Vector3(0.05, 0.075, 0.03), b, 4, 8)
-			om.ellipsoid(Transform3D.IDENTITY.translated(bow), Vector3(0.03, 0.03, 0.03), b.darkened(0.1), 4, 6)
+				om.ellipsoid(Transform3D(Basis(Vector3.BACK, sx * 0.5), bow + Vector3(0.0, sx * 0.09, 0.0)), Vector3(0.07, 0.11, 0.045), b, 4, 8)
+			om.ellipsoid(X.translated(bow), Vector3(0.045, 0.045, 0.045), b.darkened(0.1), 4, 6)
 
 		"pumpkin_bucket":
-			# Adorable Halloween Jack-o'-Lantern trick-or-treat candy pail hanging from handle held in mouth!
-			# Everything a third bigger than a snack: it's a whole bucket of sweets.
-			var S := 1.4
-			var h_c := Vector3(0.0, -0.22, 0.22) * S
+			# A trick-or-treat pail almost as big as her head, overflowing with
+			# wrapped sweets (and a lollipop poking out), held by the handle.
+			var S := 1.75
+			var h_c := Vector3(0.0, -0.2, 0.22) * S
 			om.set_style(M.METAL, P.NONE, 6.0, Color(0.18, 0.16, 0.22))
-			om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), h_c), 0.22 * S, 0.024 * S, 18, 6, Color(0.18, 0.16, 0.22), 0.0, PI)
-			var b_c := Vector3(0.0, -0.42, 0.22) * S
+			om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), h_c), 0.2 * S, 0.022 * S, 18, 6, Color(0.18, 0.16, 0.22), 0.0, PI)
+			var b_c := Vector3(0.0, -0.38, 0.22) * S
 			om.set_style(M.CLOTH, P.NONE, 7.0, a.darkened(0.14))
 			for k in 6:
 				var ang := TAU * float(k) / 6.0
-				om.ellipsoid(X.translated(b_c + Vector3(cos(ang) * 0.11, 0.0, sin(ang) * 0.11) * S), Vector3(0.17, 0.22, 0.17) * S, a, 6, 10)
-			# Carved jack-o'-lantern face: dark sockets with the glow inside.
+				om.ellipsoid(X.translated(b_c + Vector3(cos(ang) * 0.11, 0.0, sin(ang) * 0.11) * S), Vector3(0.17, 0.2, 0.17) * S, a, 6, 10)
+			var carved := a.darkened(0.6)
 			var glow_y := Color(1.0, 0.88, 0.25)
-			om.set_style(M.CLOTH, P.NONE, 6.0, a.darkened(0.6))
+			om.set_style(M.CLOTH, P.NONE, 6.0, carved)
 			for sx: float in [-1.0, 1.0]:
-				om.star3d(X.translated(b_c + Vector3(sx * 0.09, 0.05, 0.245) * S), 0.075 * S, 0.04 * S, 0.02 * S, 4, a.darkened(0.6))
-			om.rounded_box(X.translated(b_c + Vector3(0.0, -0.07, 0.255) * S), Vector3(0.22, 0.07, 0.025) * S, 0.02 * S, a.darkened(0.6))
+				om.star3d(X.translated(b_c + Vector3(sx * 0.09, 0.04, 0.245) * S), 0.075 * S, 0.04 * S, 0.02 * S, 4, carved)
+			om.rounded_box(X.translated(b_c + Vector3(0.0, -0.07, 0.255) * S), Vector3(0.22, 0.07, 0.025) * S, 0.02 * S, carved)
 			om.set_style(M.GEM_PEARL, P.NONE, 6.0, glow_y, 1.1)
 			for sx: float in [-1.0, 1.0]:
-				om.star3d(X.translated(b_c + Vector3(sx * 0.09, 0.05, 0.265) * S), 0.05 * S, 0.025 * S, 0.02 * S, 4, glow_y)
+				om.star3d(X.translated(b_c + Vector3(sx * 0.09, 0.04, 0.265) * S), 0.05 * S, 0.025 * S, 0.02 * S, 4, glow_y)
 			om.rounded_box(X.translated(b_c + Vector3(0.0, -0.07, 0.27) * S), Vector3(0.16, 0.035, 0.02) * S, 0.012 * S, glow_y)
-			# Overflowing colourful glossy candies inside the bucket.
+			# Wrapped sweets with twisted ends piled on top.
 			var c_cols := [Color(1.0, 0.35, 0.55), Color(0.35, 0.88, 0.65), Color(0.45, 0.72, 1.0), Color(1.0, 0.84, 0.28), b]
 			for k in 5:
-				var ang := TAU * float(k) / 5.0
-				om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, c_cols[k])
-				om.ellipsoid(X.translated(b_c + Vector3(cos(ang) * 0.10, 0.21 + (k % 2) * 0.04, sin(ang) * 0.10) * S), Vector3(0.075, 0.06, 0.075) * S, c_cols[k], 5, 8)
+				var ang := TAU * float(k) / 5.0 + 0.3
+				var cp := b_c + Vector3(cos(ang) * 0.1, 0.2 + (k % 2) * 0.05, sin(ang) * 0.1) * S
+				var cb := Basis(Vector3.UP, ang) * Basis(Vector3.BACK, 0.3 * (k % 3 - 1))
+				var cc: Color = c_cols[k]
+				om.set_style(M.GLOSS_ENAMEL, P.STRIPES if k % 2 == 0 else P.NONE, 8.0, Color.WHITE)
+				om.ellipsoid(Transform3D(cb, cp), Vector3(0.07, 0.05, 0.05) * S, cc, 5, 8)
+				for sx: float in [-1.0, 1.0]:
+					om.lathe(Transform3D(cb * Basis(Vector3.BACK, -sx * PI * 0.5), cp + cb.x * sx * 0.06 * S),
+						[Vector2(0.0, 0.0), Vector2(0.035 * S, 0.05 * S)], 6, cc.lightened(0.2), {"cap_top": true})
+			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, Color.WHITE)
+			om.tube_path(PackedVector3Array([b_c + Vector3(0.08, 0.1, 0.0) * S, b_c + Vector3(0.22, 0.24, 0.04) * S]), PackedFloat32Array([0.012 * S, 0.012 * S]), 6, Color.WHITE)
+			om.set_style(M.GLOSS_ENAMEL, P.STRIPES, 9.0, Color.WHITE)
+			om.ellipsoid(Transform3D(Basis(Vector3.UP, -0.4), b_c + Vector3(0.25, 0.3, 0.05) * S), Vector3(0.09, 0.09, 0.03) * S, c_cols[0], 6, 12)
 
 		"carrot":
-			# Plump ribbed bright orange Easter carrot with lush leafy green tops held sideways!
-			var c_xf := Transform3D(Basis(Vector3.BACK, -PI * 0.5) * Basis(Vector3.UP, 0.20), Vector3(-0.34, -0.02, 0.12))
+			# A giant cartoon carrot held sideways, with a bite out of the tip
+			# and a wild leafy tuft.
+			var c_xf := Transform3D(Basis(Vector3.BACK, -PI * 0.5) * Basis(Vector3.UP, 0.2), Vector3(-0.52, -0.03, 0.14))
 			om.set_style(M.CLOTH, P.STRIPES, 9.0, a.darkened(0.14))
-			om.lathe(c_xf, [Vector2(0.02, 0.0), Vector2(0.09, 0.24), Vector2(0.14, 0.54), Vector2(0.16, 0.74), Vector2(0.0, 0.80)], 14, a)
-			# Lush fanning emerald carrot greens!
+			om.lathe(c_xf, [Vector2(0.05, 0.0), Vector2(0.14, 0.34), Vector2(0.22, 0.8), Vector2(0.25, 1.2), Vector2(0.0, 1.3)], 16, a)
+			# The bite: two pale nibbled scoops near the tip.
+			om.set_style(M.CLOTH, P.NONE, 7.0, a.lightened(0.35))
+			for k in 2:
+				om.ellipsoid(c_xf * Transform3D(Basis.IDENTITY, Vector3(0.09, 0.12 + k * 0.1, 0.03)), Vector3(0.06, 0.06, 0.05), a.lightened(0.4), 4, 8)
 			om.set_style(M.CLOTH, P.NONE, 7.0, leaf)
-			for k in 5:
-				var ang := lerpf(-0.6, 0.6, float(k) / 4.0)
-				var g_xf := c_xf * Transform3D(Basis(Vector3.BACK, ang) * Basis(Vector3.RIGHT, 0.2 * sin(float(k) * 2.0)), Vector3(0.0, 0.78, 0.0))
-				om.ellipsoid(g_xf.translated_local(Vector3(0.0, 0.14, 0.0)), Vector3(0.045, 0.17, 0.03), leaf if k % 2 == 0 else leaf.lightened(0.15), 4, 8)
+			for k in 7:
+				var ang := lerpf(-0.8, 0.8, float(k) / 6.0)
+				var g_xf := c_xf * Transform3D(Basis(Vector3.BACK, ang) * Basis(Vector3.RIGHT, 0.25 * sin(float(k) * 2.0)), Vector3(0.0, 1.26, 0.0))
+				om.ellipsoid(g_xf.translated_local(Vector3(0.0, 0.24, 0.0)), Vector3(0.07, 0.27, 0.045), leaf if k % 2 == 0 else leaf.lightened(0.15), 4, 8)
 
 		"love_letter":
-			# Crisp folded cream envelope held gently by corner with gleaming ruby/accent heart wax seal!
-			var e_xf := Transform3D(Basis(Vector3.RIGHT, 0.35) * Basis(Vector3.UP, 0.15), Vector3(0.0, -0.14, 0.20))
-			var cream := Color(0.99, 0.96, 0.90)
+			# A big love letter held by its top edge, with three hearts boinging
+			# out of it on springs.
+			var e_xf := Transform3D(Basis(Vector3.RIGHT, 0.3) * Basis(Vector3.UP, 0.15), Vector3(0.0, -0.3, 0.26))
+			var cream := Color(0.99, 0.96, 0.9)
 			om.set_style(M.CLOTH, P.NONE, 6.0, cream.darkened(0.14))
-			om.rounded_box(e_xf, Vector3(0.56, 0.38, 0.045), 0.015, cream)
-			# The folded flap: a V of creases from the top corners to the middle,
-			# and the two lower folds meeting under it.
+			om.rounded_box(e_xf, Vector3(0.88, 0.6, 0.06), 0.022, cream)
 			var crease := cream.darkened(0.2)
-			om.tube_path(PackedVector3Array([e_xf * Vector3(-0.27, 0.18, 0.026), e_xf * Vector3(0.0, -0.03, 0.026), e_xf * Vector3(0.27, 0.18, 0.026)]),
-				PackedFloat32Array([0.012, 0.012, 0.012]), 5, crease)
-			om.tube_path(PackedVector3Array([e_xf * Vector3(-0.27, -0.18, 0.026), e_xf * Vector3(-0.07, 0.0, 0.026)]), PackedFloat32Array([0.008, 0.008]), 5, crease)
-			om.tube_path(PackedVector3Array([e_xf * Vector3(0.27, -0.18, 0.026), e_xf * Vector3(0.07, 0.0, 0.026)]), PackedFloat32Array([0.008, 0.008]), 5, crease)
-			# A glossy heart wax seal where the flap meets.
+			om.tube_path(PackedVector3Array([e_xf * Vector3(-0.43, 0.29, 0.034), e_xf * Vector3(0.0, -0.05, 0.034), e_xf * Vector3(0.43, 0.29, 0.034)]),
+				PackedFloat32Array([0.016, 0.016, 0.016]), 5, crease)
+			om.tube_path(PackedVector3Array([e_xf * Vector3(-0.43, -0.29, 0.034), e_xf * Vector3(-0.11, 0.0, 0.034)]), PackedFloat32Array([0.011, 0.011]), 5, crease)
+			om.tube_path(PackedVector3Array([e_xf * Vector3(0.43, -0.29, 0.034), e_xf * Vector3(0.11, 0.0, 0.034)]), PackedFloat32Array([0.011, 0.011]), 5, crease)
 			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, a)
-			for sx: float in [-1.0, 1.0]:
-				om.ellipsoid(e_xf.translated_local(Vector3(sx * 0.042, 0.0, 0.04)), Vector3(0.058, 0.058, 0.03), a, 6, 10)
-			om.rounded_box(e_xf * Transform3D(Basis(Vector3.BACK, PI * 0.25), Vector3(0.0, -0.045, 0.04)), Vector3(0.085, 0.085, 0.05), 0.02, a)
-			om.set_style(M.GEM_PEARL, P.NONE, 6.0, b, 0.25)
-			om.ellipsoid(e_xf.translated_local(Vector3(-0.035, 0.015, 0.066)), Vector3(0.018, 0.018, 0.01), a.lightened(0.45), 3, 6)
+			_heart(om, e_xf.translated_local(Vector3(0.0, -0.05, 0.06)), 0.2, a)
+			# Boing! Hearts on coiled springs.
+			var pops := [[Vector3(-0.3, 0.05, 0.03), Vector3(-0.42, 0.16, 0.44), a.lightened(0.15)],
+				[Vector3(0.05, -0.15, 0.03), Vector3(0.08, -0.2, 0.52), b],
+				[Vector3(0.32, 0.08, 0.03), Vector3(0.44, 0.16, 0.42), a.lerp(b, 0.5)]]
+			for pop in pops:
+				var p0: Vector3 = e_xf * (pop[0] as Vector3)
+				var p1: Vector3 = p0 + e_xf.basis * (pop[1] as Vector3)
+				var d := (p1 - p0).normalized()
+				var u := d.cross(Vector3.UP).normalized()
+				var w := u.cross(d)
+				var coil := PackedVector3Array()
+				for i in 41:
+					var t := float(i) / 40.0
+					var ang := t * TAU * 6.0
+					coil.append(p0.lerp(p1, t) + (u * cos(ang) + w * sin(ang)) * 0.035)
+				om.set_style(M.METAL, P.NONE, 6.0, Color(0.85, 0.86, 0.9), 0.1)
+				om.tube_path(coil, _const_radii(coil.size(), 0.009), 5, Color(0.85, 0.86, 0.9))
+				var hc: Color = pop[2]
+				om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, hc)
+				_heart(om, Transform3D(Basis(Vector3.UP, atan2(d.x, d.z) * 0.5), p1 + d * 0.08), 0.15, hc)
 
 		"clover":
-			# Lucky four-leaf shamrock sprig with glossy emerald leaves & golden dewdrop!
+			# A giant lucky four-leaf clover held like a fan, with heart-shaped
+			# leaves, a pale chevron on each, and a golden dewdrop.
 			om.set_style(M.CLOTH, P.NONE, 8.0, a)
-			var st := PackedVector3Array([Vector3(0.0, 0.0, 0.02), Vector3(0.18, 0.02, 0.16), Vector3(0.36, 0.08, 0.26)])
-			om.tube_path(st, PackedFloat32Array([0.024, 0.024, 0.026]), 6, a.darkened(0.1))
-			var center := Vector3(0.38, 0.10, 0.28)
-			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, a.lightened(0.15))
+			var st := PackedVector3Array([Vector3(-0.2, -0.02, 0.06), Vector3(0.36, 0.0, 0.18), Vector3(0.82, 0.02, 0.28)])
+			om.tube_path(st, PackedFloat32Array([0.035, 0.035, 0.04]), 6, a.darkened(0.15))
+			var center := Vector3(1.0, 0.04, 0.3)
 			for k in 4:
 				var ang := TAU * float(k) / 4.0 + 0.4
-				om.ellipsoid(Transform3D(Basis(Vector3.BACK, ang), center + Vector3(cos(ang) * 0.12, sin(ang) * 0.12, 0.02)), Vector3(0.12, 0.095, 0.03), a if k % 2 == 0 else a.lightened(0.12), 5, 10)
-			om.set_style(M.GEM_PEARL, P.NONE, 6.0, gold, 0.35)
-			om.ellipsoid(X.translated(center + Vector3(0.0, 0.0, 0.05)), Vector3(0.045, 0.045, 0.035), gold, 5, 8)
+				var lb := Basis(Vector3.BACK, ang - PI * 0.5)
+				var lc := center + Vector3(cos(ang), sin(ang), 0.0) * 0.2
+				var col: Color = a if k % 2 == 0 else a.lightened(0.12)
+				om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, a.lightened(0.15))
+				for sx: float in [-1.0, 1.0]:
+					om.ellipsoid(Transform3D(lb, lc + lb * Vector3(sx * 0.1, 0.06, 0.0)), Vector3(0.14, 0.17, 0.035), col, 6, 10)
+				om.set_style(M.CLOTH, P.NONE, 6.0, Color.WHITE)
+				om.tube_path(PackedVector3Array([lc + lb * Vector3(-0.08, 0.06, 0.04), lc + lb * Vector3(0.0, -0.03, 0.04), lc + lb * Vector3(0.08, 0.06, 0.04)]),
+					PackedFloat32Array([0.012, 0.012, 0.012]), 4, Color(0.92, 1.0, 0.9))
+			om.set_style(M.GEM_PEARL, P.NONE, 6.0, gold, 0.4)
+			om.ellipsoid(X.translated(center + Vector3(0.0, 0.0, 0.06)), Vector3(0.07, 0.07, 0.055), gold, 6, 10)
 
 		"candy_cane":
-			# Striped peppermint cane held sideways in her mouth (like the rose),
-			# its hook curling down over the outer end.
-			var pts := PackedVector3Array([Vector3(-0.30, -0.02, 0.12), Vector3(0.05, 0.02, 0.13), Vector3(0.40, 0.06, 0.14)])
-			var hook_c := Vector3(0.40, -0.10, 0.14)
-			for k in range(1, 12):
-				var ang := lerpf(PI * 0.5, -PI * 0.62, float(k) / 11.0)
-				pts.append(hook_c + Vector3(cos(ang), sin(ang), 0.0) * 0.16)
+			# A giant peppermint cane held sideways, its hook curling down over
+			# the outer end, tied with a satin bow.
+			var pts := PackedVector3Array([Vector3(-0.48, -0.03, 0.12), Vector3(0.1, 0.03, 0.14), Vector3(0.66, 0.09, 0.16)])
+			var hook_c := Vector3(0.66, -0.2, 0.16)
+			for k in range(1, 13):
+				var ang := lerpf(PI * 0.5, -PI * 0.62, float(k) / 12.0)
+				pts.append(hook_c + Vector3(cos(ang), sin(ang), 0.0) * 0.29)
 			om.set_style(M.GLOSS_ENAMEL, P.STRIPES, 11.0, b)
-			om.tube_path(pts, _const_radii(pts.size(), 0.05), 9, a)
+			om.tube_path(pts, _const_radii(pts.size(), 0.075), 10, a)
+			om.set_style(M.SATIN_SILK, P.NONE, 6.0, leaf)
+			var bow := Vector3(0.5, 0.08, 0.24)
+			for sx: float in [-1.0, 1.0]:
+				om.ellipsoid(Transform3D(Basis(Vector3.BACK, sx * 0.5), bow + Vector3(sx * 0.08, 0.04, 0.0)), Vector3(0.09, 0.06, 0.04), leaf, 4, 8)
+				om.tube_path(PackedVector3Array([bow, bow + Vector3(sx * 0.05, -0.16, 0.02)]), PackedFloat32Array([0.018, 0.014]), 4, leaf)
+			om.ellipsoid(X.translated(bow), Vector3(0.04, 0.04, 0.04), leaf.darkened(0.15), 4, 6)
 
 		"mini_wand":
-			# A fairy wand held sideways in her mouth (like the rose), its star out
-			# at the side facing forward, with two satin ribbons fluttering below.
+			# A fairy wand held sideways, topped with a big happy star (googly
+			# eyes and a grin), trailing ribbons and little twinkles.
 			om.set_style(M.SATIN_SILK, P.STRIPES, 7.0, b)
-			om.tube_path(PackedVector3Array([Vector3(-0.22, -0.02, 0.10), Vector3(0.18, 0.06, 0.16), Vector3(0.46, 0.14, 0.23)]),
-				PackedFloat32Array([0.026, 0.03, 0.034]), 8, b)
-			var tip := Vector3(0.66, 0.20, 0.26)
-			var face := Basis(Vector3.UP, 0.35) * Basis(Vector3.BACK, -0.2)
-			om.set_style(M.METAL, P.NONE, 6.0, a, 0.55)
-			om.star3d(Transform3D(face, tip), 0.31, 0.14, 0.09, 5, a)
-			om.set_style(M.GEM_PEARL, P.NONE, 6.0, b, 0.65)
-			om.gem(Transform3D(face * Basis(Vector3.RIGHT, PI * 0.5), tip + face.z * 0.045), 0.075, 0.04, 6, b)
+			om.tube_path(PackedVector3Array([Vector3(-0.26, -0.02, 0.1), Vector3(0.36, 0.02, 0.18), Vector3(0.8, 0.04, 0.28)]),
+				PackedFloat32Array([0.035, 0.04, 0.045]), 8, b)
+			var tip := Vector3(1.12, 0.08, 0.32)
+			var face := Basis(Vector3.UP, 0.3) * Basis(Vector3.BACK, -0.15)
+			om.set_style(M.METAL, P.NONE, 6.0, a, 0.5)
+			om.star3d(Transform3D(face, tip), 0.46, 0.21, 0.14, 5, a)
+			for sx: float in [-1.0, 1.0]:
+				_googly(om, tip + face * Vector3(sx * 0.1, 0.05, 0.08), face.z, 0.075, Vector2(-0.3 * sx, -0.3))
+			var smile := Color(0.3, 0.12, 0.18)
+			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, smile)
+			var grin := PackedVector3Array()
+			for k in 7:
+				var t := lerpf(-1.0, 1.0, float(k) / 6.0)
+				grin.append(tip + face * Vector3(t * 0.08, -0.08 - 0.04 * (1.0 - t * t), 0.085))
+			om.tube_path(grin, _const_radii(grin.size(), 0.016), 5, smile)
+			om.set_style(M.GEM_PEARL, P.NONE, 6.0, b, 0.7)
+			for k in 3:
+				var ang := 0.6 + float(k) * 1.1
+				om.star3d(Transform3D(face, tip + face * Vector3(cos(ang) * 0.62, sin(ang) * 0.5, 0.02)), 0.07, 0.025, 0.03, 4, b)
 			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
 			for k in 2:
 				var rib := PackedVector3Array()
-				for i in 6:
-					var t := float(i) / 5.0
-					rib.append(Vector3(0.50 + 0.03 * k - t * 0.06, 0.08 - t * 0.30, 0.15 + sin(t * 5.0 + k * 1.5) * 0.04))
-				om.tube_path(rib, _const_radii(rib.size(), 0.018), 5, a.lerp(b, 0.5) if k == 0 else b)
+				for i in 8:
+					var t := float(i) / 7.0
+					rib.append(Vector3(0.8 + 0.04 * k - t * 0.1, 0.0 - t * 0.48, 0.28 + sin(t * 6.0 + k * 1.5) * 0.06))
+				om.tube_path(rib, _const_radii(rib.size(), 0.024), 5, a.lerp(b, 0.5) if k == 0 else b)
 
 		"yarn_mouth":
-			# Cozy textured mini wound yarn ball carried in the mouth with trailing loose strand!
-			var yc := Vector3(0.0, -0.06, 0.20)
+			# She caught the yarn! A big ball out to one side, the strand still in
+			# her mouth, and a long tangle looping down beneath.
+			var yc := Vector3(0.78, -0.14, 0.24)
 			om.set_style(M.KNIT, P.NONE, 9.0, b)
-			om.ellipsoid(X.translated(yc), Vector3(0.20, 0.19, 0.20), a, 8, 14)
+			om.ellipsoid(X.translated(yc), Vector3(0.34, 0.32, 0.34), a, 10, 16)
 			om.set_style(M.KNIT, P.NONE, 10.0, a)
-			om.torus(Transform3D(Basis(Vector3.RIGHT, 0.7), yc), 0.19, 0.036, 18, 6, a.lightened(0.08))
-			om.torus(Transform3D(Basis(Vector3.BACK, 0.85), yc), 0.19, 0.034, 18, 6, b)
-			om.tube_path(PackedVector3Array([yc + Vector3(0.14, -0.10, 0.04), yc + Vector3(0.32, -0.26, 0.10), yc + Vector3(0.46, -0.34, 0.06)]), PackedFloat32Array([0.026, 0.024, 0.020]), 6, a)
+			for k in 3:
+				om.torus(Transform3D(Basis(Vector3.RIGHT, 0.7 + k * 0.6) * Basis(Vector3.BACK, k * 0.9), yc), 0.32, 0.04, 22, 6, a.lightened(0.08) if k % 2 == 0 else b)
+			var strand := PackedVector3Array([Vector3(-0.42, -0.06, 0.1), Vector3(0.0, 0.0, 0.12), Vector3(0.3, -0.04, 0.18), yc + Vector3(-0.3, 0.06, 0.02)])
+			om.tube_path(strand, _const_radii(strand.size(), 0.026), 6, a)
+			var tangle := PackedVector3Array()
+			for i in 40:
+				var t := float(i) / 39.0
+				var ang := t * TAU * 2.5
+				tangle.append(yc + Vector3(0.1 + sin(ang) * 0.16 - t * 0.3, -0.3 - t * 0.5 + cos(ang) * 0.1, 0.05 + cos(ang * 0.7) * 0.12))
+			om.tube_path(tangle, _const_radii(tangle.size(), 0.022), 5, a)
 
 		_:
 			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, b)

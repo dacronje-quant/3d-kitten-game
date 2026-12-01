@@ -381,6 +381,10 @@ static func view_for(item: Dictionary) -> Vector2:
 	match int(item.get("slot", 0)):
 		OutfitCatalog.Slot.HAT:
 			return Vector2(-0.50, 0.32)
+		OutfitCatalog.Slot.MOUTH:
+			# Nearly face-on: mouth items are held sideways, with their candy,
+			# bloom or star facing forward.
+			return Vector2(-0.25, 0.12)
 		OutfitCatalog.Slot.FACE:
 			return Vector2(-0.40, 0.14)
 		OutfitCatalog.Slot.NECK:
