@@ -112,6 +112,13 @@ func _arrived(d: DistantIsland, isl: Island) -> void:
 		dn.refresh()
 
 
+## The game is closing: let an island that is still being read from disk finish first.
+func _exit_tree() -> void:
+	for path: String in _pending.values():
+		ResourceLoader.load_threaded_get(path)
+	_pending.clear()
+
+
 func _process(delta: float) -> void:
 	if hold:
 		return

@@ -55,7 +55,6 @@ var _friend: NpcKitten
 var _probe_t := 0.0
 var _lod_t := 0.0
 var _far := false
-var _near_fur := true
 var _player: KittenPlayer
 var _copy_anim: Kitten.Anim = Kitten.Anim.SIT
 
@@ -180,7 +179,7 @@ func _process(delta: float) -> void:
 				_show_hearts()
 
 
-## Far away: hidden and frozen. Medium: no fur shells. Returns true when frozen.
+## Far away: hidden and frozen. Returns true when frozen.
 func _update_lod(delta: float) -> bool:
 	_lod_t -= delta
 	if _lod_t <= 0.0:
@@ -193,10 +192,6 @@ func _update_lod(delta: float) -> bool:
 				_far = far
 				visible = not far
 				kitten.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
-			var near_fur := d < (20.0 if _near_fur else 16.0)
-			if near_fur != _near_fur:
-				_near_fur = near_fur
-				kitten.fur_quality = _full_fur() if near_fur else 0
 			if _tag:
 				_tag.visible = d < 26.0
 	return _far

@@ -81,11 +81,7 @@ func prepare() -> void:
 		for b in breeds:
 			if b and not cats.has(b.geometry_hash()):
 				cats[b.geometry_hash()] = KittenBuilder.new(b).build()
-	var task := WorkerThreadPool.add_task(work, false, "island " + island_id)
-	var tree := Engine.get_main_loop() as SceneTree
-	while not WorkerThreadPool.is_task_completed(task):
-		await tree.process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	await Background.run(work, "island " + island_id)
 	_reef = reef[0]
 	for h: int in cats:
 		Kitten.keep_build(h, cats[h])

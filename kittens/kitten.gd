@@ -72,6 +72,7 @@ var info: Dictionary = {}
 var _surfaces: Dictionary = {}
 var _rest_local: PackedVector3Array = PackedVector3Array()
 var _fur_mats: Array[ShaderMaterial] = []
+var _sleek := false
 var _face_timer := 0.0
 var _face_happy := 0.0
 var _face_surprised := 0.0
@@ -153,10 +154,7 @@ static func warm(br: KittenBreed) -> void:
 	if br == null or _built.has(br.geometry_hash()):
 		return
 	var out: Array = [null]
-	var task := WorkerThreadPool.add_task(func() -> void: out[0] = KittenBuilder.new(br).build(), false, "kitten")
-	while not WorkerThreadPool.is_task_completed(task):
-		await (Engine.get_main_loop() as SceneTree).process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	await Background.run(func() -> void: out[0] = KittenBuilder.new(br).build(), "kitten")
 	keep_build(br.geometry_hash(), out[0])
 
 
@@ -224,6 +222,7 @@ func refresh_materials() -> void:
 	var shells := SHELLS_BY_QUALITY[fur_quality] if br.fur_length > 0.01 else 0
 	if _fur_mats.size() != shells + 1:
 		_fur_mats.clear()
+		_sleek = false
 		var base := ShaderMaterial.new()
 		base.shader = FUR_BASE_SHADER
 		_fur_mats.append(base)
@@ -281,6 +280,35 @@ func refresh_materials() -> void:
 	_nose_mat.set_shader_parameter("nose_color", br.nose_color)
 	_whisker_mat.set_shader_parameter("whisker_color", br.whisker_color)
 	_mat_hash = br.material_hash()
+
+
+## From far away single hairs are finer than a pixel, and the fur shader closes them into a
+## smooth coat. Only the outermost layer of that can be seen, so the others are left out: it
+## looks exactly the same and is a fraction of the work (a race has eight kittens in it).
+func _trim_coat() -> void:
+	var shells := _fur_mats.size() - 1
+	if shells < 2 or not is_inside_tree():
+		return
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d()
+	if cam == null:
+		return
+	var tall := float((vp as Window).size.y if vp is Window else (vp as SubViewport).size.y) * vp.scaling_3d_scale
+	var big := mesh_instance.global_basis.get_scale().abs()
+	var scl := maxf(big[big.max_axis_index()], 0.001)
+	# The size of a pixel on her, at the spot nearest to the camera.
+	var px := 2.0 * tan(deg_to_rad(cam.fov) * 0.5) * maxf(cam.global_position.distance_to(global_position) - 0.5 * scl, 0.0) / maxf(tall, 1.0)
+	if cam.projection != Camera3D.PROJECTION_PERSPECTIVE or cam.keep_aspect != Camera3D.KEEP_HEIGHT:
+		px = 0.0
+	# (In the shader `close_up` is 0 from a footprint of 0.85 on.)
+	var hairs := px / scl * 420.0 * get_breed().fur_density
+	var sleek := hairs > (1.22 if _sleek else 1.3)
+	if sleek == _sleek:
+		return
+	_sleek = sleek
+	var top := int(shells * 0.70)
+	_fur_mats[0].next_pass = _fur_mats[top if sleek else 1]
+	_fur_mats[top].next_pass = null if sleek else _fur_mats[top + 1]
 
 
 ## Roughly the fur colour around the eyes. Used for the eyelids.
@@ -349,6 +377,7 @@ func _process(delta: float) -> void:
 	if skeleton == null or skeleton.get_bone_count() == 0:
 		return
 	_t += delta
+	_trim_coat()
 	var count := skeleton.get_bone_count()
 
 	for a in Anim.size():

@@ -222,6 +222,12 @@ so she stands about 1 m tall and the physics works in sensible units.
   - Ignores the small hops of a jump.
   - Near a landmark it swings to look from the outside in, so the trunk never
     hides her.
+  - It never snaps. It looks a third of a second ahead and glides in before a
+    wall gets in the way, takes no notice of a post that only slips past, and
+    drifts back out when there is room again. Squeezed right up to her, it looks
+    over her head.
+  - Whatever comes too close to the camera makes room for it (see
+    [Nothing flickers](#nothing-flickers)).
 - **Controls.**
 
   | | Tablet | Keyboard / mouse |
@@ -377,7 +383,7 @@ world/
             stylized_world.gdshaderinc (+ one- and two-sided shaders), foliage_sway.gdshader,
             detail_noise.png, biome_atmosphere.gd (island weather and butterflies)
   ocean/    ocean.gd, ocean.gdshader, water_normal.png, sea_life.gd, fish_swim.gdshader
-  fx/       fx_mat.gd, soft_dot.png, sparkle.png (soft particle sprites)
+  fx/       cam_fade.gd (things fade out of the camera's way), fx_mat.gd, soft_dot.png, sparkle.png (soft particle sprites)
   ui/       ui_theme.gd (Storybook Glass look, dismiss animation, story_box / style_button /
             draw_story_rect / draw_puffy / draw_pad_badge helpers), kid_ui.gd (icon-first buttons,
             counters and padlocks), ui_puff.gd and ui_stage.gd (3D icons and models in menus, story_box.gd (the chunky
@@ -387,7 +393,10 @@ tools/make_islands.py                  writes every island scene from one spec t
 tools/check_scripts.tscn               compiles every script, reports broken ones, and flags game
                                        scripts that use a class from tools/ (left out of the APK)
 tools/make_textures.gd                 bakes the detail, ripple and particle textures
+tools/bake_pictures.sh                 photographs the menus' pictures into world/ui/pictures.res
+world/background.gd                    big jobs on a worker thread
 world/debug/perf_probe.gd              `--perf`: frame time and draw calls (run on the tablet)
+world/debug/cam_watch.gd, overlap_scan.gd, flicker_probe.gd   look for flicker (see Testing)
 ```
 
 ## Testing
@@ -455,6 +464,30 @@ godot --headless --path . --fixed-fps 60 -- --fresh --racetest
 # --racebot-kid plays clumsily, --racebot=beach_bay just one course, --racebot-runs=4 repeats it
 godot --headless --path . --fixed-fps 60 -- --fresh --racebot=all
 godot --headless --path . --fixed-fps 60 -- --fresh --racebot=all --racebot-kid
+
+# The same with --watch: lists whatever fills the picture (BLOCK) or jerks the camera (JERK), and in a
+# window also every long frame (STALL; --disable-vsync --stall-ms=8 shows the small ones a tablet feels)
+godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --racebot=all --watch
+godot --path . --disable-vsync -- --fresh --skip-creator --racebot=all --watch --stall-ms=12
+
+# She runs about like a child in the hub and on every island; fails if the camera ever jerks
+# (--strolltest=beach_bay for one place, --stroll-seed=9 for another walk, --stroll-time=20)
+godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --strolltest
+
+# Sail up to every island: nothing may freeze while it comes in (windowed)
+godot --path . --disable-vsync -- --fresh --skip-creator --arrivetest
+
+# Look for surfaces lying on top of each other, which shimmer (--overlapscan=races for the courses)
+godot --headless --path . -- --fresh --skip-creator --overlapscan
+
+# Photograph hundreds of spots with the camera creeping 2 mm a frame, to compare for shimmer
+# (hub, races, school or islands; windowed)
+godot --path . -- --fresh --skip-creator --flickerprobe=FOLDER,races
+
+# Make the menus' picture book again (after changing how an icon, a prop or an outfit looks), and
+# list the icons that aren't in it after any windowed test
+GODOT=/path/to/godot bash tools/bake_pictures.sh
+godot --path . -- --fresh --menutaptest --picturemiss
 
 # Screenshots of races and their menus: --race=ID, --racecard=ID, --racegate [--racegate-tab=1],
 # --racepodium=ID [--place-after=5], --racecup=3; and of the school: --teacher,
@@ -536,12 +569,44 @@ godot --path . -- --fresh --bot --cam=chest --noui --shot=shot.png --shot-delay=
 `--cam` takes `overview`, `tree`, `island`, `islands` or `chest`. `--at=N`
 starts her on route platform N; `--at=top` starts her on the deck.
 
+## Nothing flickers
+
+What made the game flicker or stutter, and the rule that keeps each from coming back:
+
+- **Nothing fills the camera.** Flags, gates, posts and balls used to flash across
+  the whole picture as the camera flew through them.
+  - `CamFade` (`world/fx/cam_fade.gd`) fades a thing as the camera comes close and
+    keeps its shadow. Races and classes call `watch(root)`, the hub and each island
+    `watch_world(root)`. Things get their own `MeshInstance3D` so they can fade one
+    by one. `set_meta("ground", true)` keeps one solid.
+  - Things merged into one big mesh make room by themselves. Set `MeshKit.shy`
+    while adding treetops, bushes and poles; use `pivot()` for trunks and chutes and
+    `make_room()` for steps and doors made by hand.
+- **No two surfaces in one place.** Painted lines, rugs and signs sit at least 2 cm
+  proud of what is under them, more if they are seen from far away. `--overlapscan`
+  finds the ones that don't.
+- **Nothing strobes.** Lasers, blinking platforms and boost strips swell and fade;
+  firelight breathes. No sparkle depends on the exact angle of view.
+- **Nothing heavy happens in one frame.**
+  - Building a mesh, a kitten or an island goes through `Background.run()`
+    (`world/background.gd`) or is spread over frames.
+  - An island arrives behind its silhouette: `Island.prepare()` builds it on a worker
+    thread, `come_in()` adds it a few pieces a frame. `streamer.hold = true` keeps
+    islands out altogether (a race, a class).
+  - `await Kitten.warm(breed)` before adding a kitten that hasn't been seen yet.
+  - The first time a shader, a word or a button is drawn takes longer than a frame.
+    `CamFade` warms its see-through shaders and `RaceHud.rehearse()` draws the prize
+    card on a page nobody sees while the countdown runs.
+- **No icon pops in late.** The puffy icons, dioramas and outfit pictures are real 3D
+  shots. They ship ready-made in `world/ui/pictures.res` (`UiPictures`); one that isn't
+  in the book is made on the spot, with a hitch.
+
 ## Performance notes (Tab S9)
 
 - Each prop group is one merged vertex-coloured mesh, all sharing one material.
 - The terrain is about 22k vertices.
 - The far islands are low-resolution and have no collision.
-- The player kitten uses 8 fur shells on mobile (`fur_quality = 1`).
+- The player kitten uses 8 fur shells on mobile (`fur_quality = 1`). From about 10 m away a hair is finer than a pixel, so `Kitten._trim_coat()` draws only the one shell that shows (same picture, 40 to 60% fewer triangles in the hub and in races).
 - On mobile: 2x MSAA, and small omni lights fade out by about 30 m. The Mobile renderer drops lights past 8 per mesh, and the terrain and sea are big meshes.
 - The ocean is a camera-following grid with a flat skirt out to 4 km, so it has no visible edge.
 - Not yet profiled on the device. Coins could move to a MultiMesh if draw calls

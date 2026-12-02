@@ -131,7 +131,8 @@ static func _see_through(m: Material) -> bool:
 	if m is BaseMaterial3D:
 		return (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
 	if m is ShaderMaterial:
-		return "ALPHA" in (m as ShaderMaterial).shader.code
+		var code := (m as ShaderMaterial).shader.code
+		return "ALPHA" in code or "CAM_FADE" in code
 	return m == null
 
 
@@ -292,7 +293,8 @@ func _prewarm(gently := false) -> void:
 		return
 	var todo: Array = []
 	for it in _items:
-		if not is_instance_valid(it[0]):
+		# (One that has started to fade meanwhile needs no warming.)
+		if not is_instance_valid(it[0]) or it[3] != null:
 			continue
 		var m := _material(it[0])
 		var mesh := (it[0] as MeshInstance3D).mesh

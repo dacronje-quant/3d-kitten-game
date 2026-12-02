@@ -38,7 +38,7 @@ static func open() -> void:
 		return
 	_book = book.pics
 	# (The outfits are many, and only ever a page of them is on show: one by one will do.)
-	WorkerThreadPool.add_task(_unpack_all.bind(_book.keys().filter(func(n: String) -> bool: return not n.begins_with("outfit_"))), false, "pictures")
+	Background.run(_unpack_all.bind(_book.keys().filter(func(n: String) -> bool: return not n.begins_with("outfit_"))), "pictures")
 
 
 static func _unpack_all(names: Array) -> void:
