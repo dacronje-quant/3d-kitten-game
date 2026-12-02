@@ -13,6 +13,11 @@ extends Node3D
 ##   --cam=overview|tree|island|islands|park|inside|campfire|face|isle   fixed camera for the screenshot
 ##   --yaw=deg --pitch=deg --dist=m       follow-camera angle for the screenshot
 ##   --noui                  hide the touch controls and HUD
+##   --racetest              check every Paw Prix menu, reward and event hook (PASS/FAIL)
+##   --racebot=all           play the Paw Prix courses for real with a bot (PASS/FAIL); or one
+##                           course id; add --racebot-runs=N and --racebot-kid
+##   --menutaptest           tap through every menu with real touches (PASS/FAIL)
+##   --race=ID --racegate --racecard=ID --racepodium=ID --racecup=ROUNDS   open a race / its menus (screenshots)
 ##   --night / --day         start at night or by day
 ##   --outfit=crown_golden,eye_patch_coal   wear these outfit items
 ##   --activitytest          try every playground activity and the cottage, print PASS/FAIL
@@ -191,6 +196,16 @@ func _apply_args() -> void:
 		_sprintb_test()
 	if args.has("racetest"):
 		_race_test()
+	if args.has("racebot"):
+		_race_bot_test()
+	if args.has("menutaptest"):
+		var mt := MenuTapTest.new()
+		mt.meadow = self
+		mt.player = player
+		mt.controls = controls
+		add_child(mt)
+		var ok: bool = await mt.run()
+		get_tree().quit(0 if ok else 1)
 	if args.has("race"):
 		var rid := str(args.race) if args.race is String else "home_meadow"
 		await get_tree().create_timer(0.3).timeout
@@ -213,6 +228,18 @@ func _apply_args() -> void:
 		if gate:
 			player.place_at(gate.global_position + gate.global_transform.basis.z * 2.0 + Vector3.UP * 0.2)
 			player.start_activity(gate, true)
+	if args.has("racecup"):
+		# Whisker Cup results after that many rounds (--racecup=1, --racecup=3...)
+		await get_tree().create_timer(0.3).timeout
+		var cup := RaceArena.enter(player, get_node_or_null("Wave1Props/PawPrixGate") as Node3D, "whisker_cup", true)
+		for k in int(str(args.racecup)):
+			if k > 0:
+				cup._on_next_cup_round()
+				await get_tree().create_timer(0.4).timeout
+			cup.skip_countdown()
+			await get_tree().create_timer(0.15).timeout
+			cup._finish_event()
+			await get_tree().create_timer(0.3).timeout
 	if args.has("racepodium"):
 		var pid := str(args.racepodium) if args.racepodium is String else "home_meadow"
 		await get_tree().create_timer(0.3).timeout
@@ -227,6 +254,12 @@ func _apply_args() -> void:
 		var sid := str(args.school) if args.school is String else "stop_go"
 		await get_tree().create_timer(0.3).timeout
 		SchoolArena.enter(player, get_node_or_null("CatSchool") as Node3D, sid)
+		# For screenshots: straight into the class, or its results card.
+		if args.has("schoolplay") or args.has("schoolwin"):
+			SchoolArena.active.skip_intro()
+		if args.has("schoolwin"):
+			await get_tree().create_timer(0.5).timeout
+			SchoolArena.active._complete_class(2 if sid == "stop_go" else 4, 3 if sid == "stop_go" else 5, 14, 44, true)
 	if args.has("ride"):
 		_start_ride(str(args.ride))
 	if args.has("wardrobe"):
@@ -241,6 +274,25 @@ func _apply_args() -> void:
 	if args.has("worldmap"):
 		await get_tree().create_timer(0.4).timeout
 		player.toggle_world_map()
+	if args.has("teacher"):
+		await get_tree().create_timer(0.4).timeout
+		var t := get_node_or_null("CatSchool").find_child("*Teacher*", true, false) as TeacherNpc if get_node_or_null("CatSchool") else null
+		if t == null:
+			for n in find_children("*", "", true, false):
+				if n is TeacherNpc:
+					t = n
+		if t:
+			player.start_activity(t, true)
+	if args.has("toast"):
+		# Reward cards, for screenshots: --toast=yarn|level|badge|ride|ability_dash|item|banner
+		await get_tree().create_timer(0.6).timeout
+		match str(args.toast):
+			"item":
+				Game.item_unlocked.emit("crown_golden")
+			"banner":
+				hud._on_island_changed("candy_clouds")
+			_:
+				Game.toast.emit(str(args.toast), {"yarn": "", "level": "Level 5!", "badge": "Wave Runner", "ride": "Sea Turtle", "ability_dash": "Pounce Dash!"}.get(str(args.toast), "Hooray!"))
 	if args.has("ridepicker"):
 		await get_tree().create_timer(0.4).timeout
 		var rp := get_node_or_null("Wave1Props/RidePicker") as RidePicker
@@ -270,8 +322,8 @@ func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
 		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
-		"race", "racetest", "racegate", "racegate-tab", "racecard", "racepodium",
-		"emotewheel", "worldmap", "settings", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
+		"race", "racetest", "racebot", "menutaptest", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
+		"emotewheel", "worldmap", "settings", "ridepicker", "teacher", "toast", "schoolplay", "schoolwin", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
 		if args.has(k):
 			return true
 	return false
@@ -2353,7 +2405,7 @@ func _race_test() -> void:
 	hex_a.skip_countdown()
 	var hgrid := hex_a._course_data.get("hex_grid", null) as RaceObstacles.RaceTileGrid
 	var h_tiles := hgrid.tiles.size() if hgrid else 0
-	var ok_hex := hgrid != null and h_tiles == 185
+	var ok_hex := hgrid != null and h_tiles == 305
 	if ok_hex:
 		hgrid.touch_at(hex_a.global_position + Vector3(0, 0.1, 0), false)
 		var trig := 0
@@ -2422,3 +2474,59 @@ func _race_test() -> void:
 		print("RACE %-18s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
 	print("RACETEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)
+
+
+## Plays the Paw Prix courses for real (see RaceBot): `--racebot=beach_bay` or
+## `--racebot=all`, `--racebot-runs=3` to repeat each, `--racebot-kid` to play
+## like a young child. First checks that every
+## checkpoint and start spot has solid ground to stand on.
+func _race_bot_test() -> void:
+	var ids: Array = []
+	for c in RaceDefs.COURSES:
+		if not (args.racebot is String) or str(args.racebot) in ["all", str(c.id)]:
+			ids.append(str(c.id))
+	var runs := int(args.get("racebot-runs", 1))
+	var all_ok := true
+	await _wait(0.3)
+	for cid: String in ids:
+		for _r in runs:
+			var arena := RaceArena.enter(player, null, cid, false)
+			await _wait(0.2)
+			var bad := _race_ground_check(arena)
+			if not bad.is_empty():
+				all_ok = false
+				print("RACEGROUND %-14s FAIL  %s" % [cid, ", ".join(bad)])
+			player.falls = 0
+			arena.skip_countdown()
+			var b := RaceBot.new()
+			b.time_limit = float(args.get("bot-time", 150.0))
+			b.skill = 0.35 if args.has("racebot-kid") else 1.0
+			b._rng.seed = 100 + _r
+			add_child(b)
+			b.start(player, arena)
+			var rep: Dictionary = await b.finished
+			all_ok = all_ok and bool(rep.ok)
+			b.queue_free()
+			arena.return_to_island(true)
+			await _wait(0.1)
+	print("RACEBOTTEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Every spot the arena can put her: is there ground right under it?
+func _race_ground_check(arena: RaceArena) -> Array[String]:
+	var bad: Array[String] = []
+	var spots: Array = []
+	for i in (arena._course_data.start_positions as Array).size():
+		spots.append(["start%d" % i, arena.global_position + (arena._course_data.start_positions[i] as Vector3)])
+	var k := 0
+	for cp in arena._course_data.checkpoints:
+		k += 1
+		spots.append(["checkpoint%d" % k, (cp as Node3D).global_position + Vector3.UP * 0.25])
+	var space := get_world_3d().direct_space_state
+	for s in spots:
+		var pos: Vector3 = s[1]
+		var q := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.4, pos + Vector3.DOWN * 1.2, Layers.WORLD | Layers.PLATFORM)
+		if space.intersect_ray(q).is_empty():
+			bad.append("%s has no ground (z=%.1f)" % [s[0], pos.z - arena.global_position.z])
+	return bad

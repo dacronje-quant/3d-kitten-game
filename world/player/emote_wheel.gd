@@ -28,6 +28,7 @@ var _hover := -1
 var _open_t := 0.0
 var _held_t := 0.0
 var _hover_scales: PackedFloat32Array = PackedFloat32Array()
+var _bg: ColorRect
 
 
 func _ready() -> void:
@@ -35,6 +36,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_hover_scales.resize(EMOTES.size())
 	_hover_scales.fill(1.0)
+	_bg = UiTheme.backdrop(Color(0.78, 0.58, 1.0))
+	_bg.show_behind_parent = true
+	_bg.modulate.a = 0.0
+	add_child(_bg)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
 	Game.input_mode_changed.connect(_on_input_mode_changed)
@@ -205,22 +210,22 @@ func _hit_petal(p: Vector2) -> int:
 
 func _draw() -> void:
 	var fade := clampf(_open_t * 1.6, 0.0, 1.0)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.08, 0.20, 0.42 * fade))
+	if _bg:
+		_bg.modulate.a = fade
 	var c := _center()
 
 	# Soft frosted outer halo ring.
 	var ring_k := UiTheme.ease_out_back(clampf(_open_t * 1.25, 0.0, 1.0))
-	draw_circle(c, WHEEL_R * ring_k + 26.0, Color(0.18, 0.14, 0.30, 0.22 * fade))
-	draw_arc(c, WHEEL_R * ring_k, 0, TAU, 64, Color(1, 1, 1, 0.35 * fade), 4.0, true)
+	# A fat glossy ring the emotes are threaded on, like beads.
+	for k in 3:
+		var w: float = [30.0, 22.0, 6.0][k]
+		var col: Color = [Color(0.30, 0.18, 0.58, 0.85), Color(0.62, 0.50, 0.98, 0.95), Color(1, 1, 1, 0.55)][k]
+		draw_arc(c + Vector2(0, [7.0, 0.0, -6.0][k]), WHEEL_R * ring_k, 0, TAU, 96, Color(col, col.a * fade), w, true)
 
 	# Center glossy close X.
 	var close_r := CLOSE_R * ring_k
-	UiTheme.draw_gloss_circle(self, c, close_r, UiTheme.CORAL, Color.WHITE)
-	var xlen := 15.0 * ring_k
-	draw_line(c + Vector2(-xlen, -xlen), c + Vector2(xlen, xlen), Color.WHITE, 5.5, true)
-	draw_line(c + Vector2(xlen, -xlen), c + Vector2(-xlen, xlen), Color.WHITE, 5.5, true)
+	UiTheme.draw_close(self, c, close_r)
 
-	var fb := UiTheme.font_bold()
 	for i in EMOTES.size():
 		var id: String = EMOTES[i][0]
 		var col: Color = EMOTES[i][2]
@@ -236,11 +241,11 @@ func _draw() -> void:
 		var bg := Color(col.r, col.g, col.b, 0.94) if ok else Color(0.42, 0.40, 0.50, 0.78)
 		var rim := Color.WHITE if ok else Color(1, 1, 1, 0.48)
 		UiTheme.draw_gloss_circle(self, pc, r, bg, rim, false, 0.55 if (i == _hover and ok) else 0.0)
-		_draw_emote_icon(id, pc, (0.85 if ok else 0.72) * sc, Color.WHITE if ok else Color(1, 1, 1, 0.55))
+		var isz := (0.85 if ok else 0.72) * sc
+		if not UiPuff.draw(self, "emote_" + id, pc + Vector2(0, -2.0 * sc), 74.0 * isz, 62.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: _draw_emote_icon(ci, id, at, s, Color.WHITE), 1.0 if ok else 0.6):
+			_draw_emote_icon(self, id, pc, isz, Color.WHITE if ok else Color(1, 1, 1, 0.55))
 		if not ok:
-			var pill := Rect2(pc + Vector2(-28, 20), Vector2(56, 22))
-			UiTheme.draw_glass_rect(self, pill, Color(0.16, 0.12, 0.24, 0.85), Color(1, 0.88, 0.48, 0.75), 10, 0, 1)
-			draw_string(fb, pill.position + Vector2(0, 16), unlock_hint(id), HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 14, Color(1, 0.94, 0.68))
+			UiTheme.draw_puffy(self, pc + Vector2(-50, 38), unlock_hint(id), HORIZONTAL_ALIGNMENT_CENTER, 100, 22, UiTheme.GOLD, Color(0.36, 0.18, 0.06))
 
 	# Pointer indicator toward hovered petal in gamepad mode.
 	if Game.gamepad_mode and _hover >= 0 and ring_k > 0.4:
@@ -258,60 +263,57 @@ func _draw() -> void:
 			lbl += " · " + unlock_hint(EMOTES[_hover][0])
 		elif Game.gamepad_mode:
 			lbl += "  ·  A"
-	var pill_w := 316.0 if Game.gamepad_mode else 256.0
-	var pill_r := Rect2(c + Vector2(-pill_w * 0.5, CLOSE_R + 20), Vector2(pill_w, 40))
-	UiTheme.draw_glass_rect(self, pill_r, Color(0.14, 0.10, 0.24, 0.78 * fade), Color(1, 1, 1, 0.65 * fade), 20, 8, 2)
-	draw_string(fb, pill_r.position + Vector2(0, 27), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x, 20, Color(1, 1, 1, fade))
+	UiTheme.draw_puffy(self, c + Vector2(-400, -WHEEL_R - PETAL_R - 34.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 800, 38, Color(1.0, 0.94, 0.70, fade), Color(0.36, 0.18, 0.56), {"sticker": true})
 
 
-func _draw_emote_icon(id: String, c: Vector2, s: float, col: Color) -> void:
+func _draw_emote_icon(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -> void:
 	match id:
 		"sit":
-			draw_circle(c + Vector2(0, 10) * s, 18 * s, col)
-			draw_circle(c + Vector2(0, -14) * s, 13 * s, col)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-12, -18) * s, c + Vector2(-10, -32) * s, c + Vector2(-2, -24) * s]), col)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(12, -18) * s, c + Vector2(10, -32) * s, c + Vector2(2, -24) * s]), col)
+			ci.draw_circle(c + Vector2(0, 10) * s, 18 * s, col)
+			ci.draw_circle(c + Vector2(0, -14) * s, 13 * s, col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-12, -18) * s, c + Vector2(-10, -32) * s, c + Vector2(-2, -24) * s]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(12, -18) * s, c + Vector2(10, -32) * s, c + Vector2(2, -24) * s]), col)
 		"loaf":
-			draw_rect(Rect2(c + Vector2(-24, -4) * s, Vector2(48, 24) * s), col)
-			draw_circle(c + Vector2(-22, 8) * s, 12 * s, col)
-			draw_circle(c + Vector2(22, 8) * s, 12 * s, col)
-			draw_circle(c + Vector2(16, -8) * s, 12 * s, col)
+			ci.draw_rect(Rect2(c + Vector2(-24, -4) * s, Vector2(48, 24) * s), col)
+			ci.draw_circle(c + Vector2(-22, 8) * s, 12 * s, col)
+			ci.draw_circle(c + Vector2(22, 8) * s, 12 * s, col)
+			ci.draw_circle(c + Vector2(16, -8) * s, 12 * s, col)
 		"stretch":
-			draw_line(c + Vector2(-24, 14) * s, c + Vector2(-6, 10) * s, col, 8 * s, true)
-			draw_line(c + Vector2(-6, 10) * s, c + Vector2(16, -12) * s, col, 10 * s, true)
-			draw_line(c + Vector2(16, -12) * s, c + Vector2(20, 14) * s, col, 8 * s, true)
-			draw_circle(c + Vector2(-14, 0) * s, 10 * s, col)
+			ci.draw_line(c + Vector2(-24, 14) * s, c + Vector2(-6, 10) * s, col, 8 * s, true)
+			ci.draw_line(c + Vector2(-6, 10) * s, c + Vector2(16, -12) * s, col, 10 * s, true)
+			ci.draw_line(c + Vector2(16, -12) * s, c + Vector2(20, 14) * s, col, 8 * s, true)
+			ci.draw_circle(c + Vector2(-14, 0) * s, 10 * s, col)
 		"wave":
-			draw_circle(c + Vector2(0, 8) * s, 16 * s, col)
+			ci.draw_circle(c + Vector2(0, 8) * s, 16 * s, col)
 			for k in 4:
 				var a := lerpf(-2.4, -0.7, k / 3.0)
-				draw_circle(c + Vector2(cos(a), sin(a)) * 24 * s + Vector2(0, 4) * s, 7 * s, col)
-			draw_arc(c + Vector2(20, -18) * s, 10 * s, -1.2, 0.6, 8, col, 4 * s, true)
+				ci.draw_circle(c + Vector2(cos(a), sin(a)) * 24 * s + Vector2(0, 4) * s, 7 * s, col)
+			ci.draw_arc(c + Vector2(20, -18) * s, 10 * s, -1.2, 0.6, 8, col, 4 * s, true)
 		"roll":
-			draw_arc(c, 20 * s, 0.3, TAU - 0.5, 24, col, 6 * s, true)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(14, -14) * s, c + Vector2(28, -2) * s, c + Vector2(12, 4) * s]), col)
+			ci.draw_arc(c, 20 * s, 0.3, TAU - 0.5, 24, col, 6 * s, true)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(14, -14) * s, c + Vector2(28, -2) * s, c + Vector2(12, 4) * s]), col)
 		"purr":
-			draw_circle(c + Vector2(-10, -4) * s, 13 * s, col)
-			draw_circle(c + Vector2(10, -4) * s, 13 * s, col)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-22, 1) * s, c + Vector2(22, 1) * s, c + Vector2(0, 24) * s]), col)
+			ci.draw_circle(c + Vector2(-10, -4) * s, 13 * s, col)
+			ci.draw_circle(c + Vector2(10, -4) * s, 13 * s, col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-22, 1) * s, c + Vector2(22, 1) * s, c + Vector2(0, 24) * s]), col)
 		"follow":
 			for k in 3:
 				var ox := (-18.0 + k * 18.0) * s
 				var oy := (6.0 - k * 6.0) * s
-				draw_circle(c + Vector2(ox, oy), (9.0 + k * 1.5) * s, col)
+				ci.draw_circle(c + Vector2(ox, oy), (9.0 + k * 1.5) * s, col)
 		"dance":
-			draw_circle(c + Vector2(-12, 16) * s, 9 * s, col)
-			draw_circle(c + Vector2(12, 10) * s, 9 * s, col)
-			draw_line(c + Vector2(-4, 16) * s, c + Vector2(-4, -18) * s, col, 5 * s, true)
-			draw_line(c + Vector2(20, 10) * s, c + Vector2(20, -24) * s, col, 5 * s, true)
-			draw_line(c + Vector2(-4, -18) * s, c + Vector2(20, -24) * s, col, 7 * s, true)
+			ci.draw_circle(c + Vector2(-12, 16) * s, 9 * s, col)
+			ci.draw_circle(c + Vector2(12, 10) * s, 9 * s, col)
+			ci.draw_line(c + Vector2(-4, 16) * s, c + Vector2(-4, -18) * s, col, 5 * s, true)
+			ci.draw_line(c + Vector2(20, 10) * s, c + Vector2(20, -24) * s, col, 5 * s, true)
+			ci.draw_line(c + Vector2(-4, -18) * s, c + Vector2(20, -24) * s, col, 7 * s, true)
 		"trumpet":
-			draw_rect(Rect2(c + Vector2(-26, -5) * s, Vector2(30, 10) * s), col)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(2, -5) * s, c + Vector2(26, -18) * s, c + Vector2(26, 18) * s, c + Vector2(2, 5) * s]), col)
+			ci.draw_rect(Rect2(c + Vector2(-26, -5) * s, Vector2(30, 10) * s), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(2, -5) * s, c + Vector2(26, -18) * s, c + Vector2(26, 18) * s, c + Vector2(2, 5) * s]), col)
 		"magic":
-			draw_line(c + Vector2(-22, 22) * s, c + Vector2(8, -8) * s, col, 7 * s, true)
+			ci.draw_line(c + Vector2(-22, 22) * s, c + Vector2(8, -8) * s, col, 7 * s, true)
 			var pts := PackedVector2Array()
 			for i in 10:
 				var a := TAU * i / 10.0 - PI * 0.5
 				pts.append(c + Vector2(12, -12) * s + Vector2(cos(a), sin(a)) * (16 * s if i % 2 == 0 else 7 * s))
-			draw_colored_polygon(pts, col)
+			ci.draw_colored_polygon(pts, col)

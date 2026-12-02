@@ -83,13 +83,11 @@ func _ready() -> void:
 		_tag = Label3D.new()
 		_tag.text = display_name
 		_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_tag.font_size = 44
-		_tag.outline_size = 12
 		_tag.modulate = Color(1, 1, 1)
 		_tag.outline_modulate = Color(0.35, 0.25, 0.45)
-		_tag.pixel_size = 0.006
 		_tag.position = Vector3(0, 1.35 * size, 0)
 		_tag.no_depth_test = false
+		UiTheme.tag3d(_tag, 0.24, 34.0)
 		add_child(_tag, false, Node.INTERNAL_MODE_BACK)
 	if Engine.is_editor_hint():
 		kitten.anim = pose as Kitten.Anim

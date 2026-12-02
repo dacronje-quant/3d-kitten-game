@@ -32,6 +32,7 @@ var root_ctrl: Control
 var _panel: PanelContainer
 var _ride_buttons: Dictionary = {}   # id -> Button
 var _skin_buttons: Dictionary = {}   # id -> {btn: Button, col: Color}
+var _hero: _Porthole
 
 
 func _init() -> void:
@@ -54,12 +55,10 @@ func _ready() -> void:
 	var lbl := Label3D.new()
 	lbl.text = "Sea Friends"
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 42
-	lbl.outline_size = 10
 	lbl.modulate = Color(0.95, 0.99, 1.0)
 	lbl.outline_modulate = Color(0.18, 0.35, 0.55)
-	lbl.pixel_size = 0.0055
 	lbl.position = Vector3(0, 2.35, 0)
+	UiTheme.tag3d(lbl, 0.26, 34.0)
 	add_child(lbl, false, Node.INTERNAL_MODE_BACK)
 
 
@@ -130,242 +129,262 @@ func _build_ui(p: KittenPlayer) -> void:
 	_fit_root()
 	if not get_viewport().size_changed.is_connected(_fit_root):
 		get_viewport().size_changed.connect(_fit_root)
+	var aqua := Color(0.30, 0.74, 0.98)
+	root_ctrl.add_child(UiTheme.backdrop(Color(0.44, 0.80, 1.0)))
 
-	var bg_dim := ColorRect.new()
-	bg_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg_dim.color = Color(0.08, 0.12, 0.24, 0.46)
-	bg_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_ctrl.add_child(bg_dim)
-
+	var want := Vector2(1280, 780)
+	var vp := root_ctrl.size
+	var k := minf(1.0, minf((vp.x - 40.0) / want.x, (vp.y - 40.0) / want.y))
 	_panel = PanelContainer.new()
-	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_panel.custom_minimum_size = Vector2(820, 520)
-	var sb := UiTheme.story_box(Color(0.97, 0.98, 1.0), Color(0.42, 0.80, 0.98), 32, 10.0, {
-		"border_w": 4, "shadow": 22, "stitch": Color(0.42, 0.80, 0.98, 0.45), "stitch_inset": 11.0,
-		"dots": Color(0.42, 0.80, 0.98, 0.07), "margin": 24.0})
-	_panel.add_theme_stylebox_override("panel", sb)
+	_panel.custom_minimum_size = want
+	_panel.size = want
+	_panel.position = (vp - want) * 0.5
+	_panel.add_theme_stylebox_override("panel", UiTheme.story_box(Color(0.97, 0.99, 1.0), aqua, 42, 14.0, {
+		"border_w": 5, "shadow": 30, "stitch": Color(aqua, 0.45), "stitch_inset": 13.0, "dots": Color(aqua, 0.08), "margin": 0.0}))
 	root_ctrl.add_child(_panel)
+	var page := Control.new()
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.draw.connect(func() -> void:
+		UiTheme.draw_puffy(page, Vector2(44, 74), "Sea Friends", HORIZONTAL_ALIGNMENT_LEFT, -1, 58, aqua, Color(0.06, 0.24, 0.56), {"sticker": true})
+		UiTheme.draw_puffy(page, Vector2(586, 440), "Colours", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(0.64, 0.50, 0.98), Color(0.24, 0.14, 0.50), {"sticker": true}))
+	_panel.add_child(page)
 
-	var fb := UiTheme.font_bold()
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	_panel.add_child(vbox)
+	# Left: the chosen friend, live, splashing in a porthole.
+	_hero = _Porthole.new()
+	_hero.position = Vector2(36, 112)
+	_hero.size = Vector2(520, 628)
+	page.add_child(_hero)
 
-	var hdr := HBoxContainer.new()
-	vbox.add_child(hdr)
-	var title := Label.new()
-	title.text = "Choose Your Sea Friend & Skin"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_override("font", fb)
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color(0.16, 0.34, 0.56))
-	hdr.add_child(title)
-	var close_btn := Button.new()
-	close_btn.text = "Done"
-	close_btn.custom_minimum_size = Vector2(118, 48)
-	UiTheme.style_button(close_btn, UiTheme.MINT, {"radius": 22, "depth": 6.0, "font_size": 20})
+	var close_btn := UiTheme.close_button()
+	close_btn.position = Vector2(want.x - 50, 48) - close_btn.custom_minimum_size * 0.5
 	close_btn.pressed.connect(func() -> void:
 		Sfx.play("click")
 		p.end_activity())
-	hdr.add_child(close_btn)
+	page.add_child(close_btn)
 
-	var r_lbl := Label.new()
-	r_lbl.text = "Sea Friends"
-	r_lbl.add_theme_font_override("font", fb)
-	r_lbl.add_theme_font_size_override("font_size", 20)
-	r_lbl.add_theme_color_override("font_color", Color(0.28, 0.44, 0.64))
-	vbox.add_child(r_lbl)
-
-	var rgrid := GridContainer.new()
-	rgrid.columns = 3
-	rgrid.add_theme_constant_override("h_separation", 12)
-	rgrid.add_theme_constant_override("v_separation", 12)
-	vbox.add_child(rgrid)
-	for entry in RIDES:
+	var cell := Vector2(218, 146)
+	for i in RIDES.size():
+		var entry: Array = RIDES[i]
 		var id: String = entry[0]
-		var unlocked: bool = Game.unlocked_rides.has(id)
+		var ok: bool = Game.unlocked_rides.has(id)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(236, 70)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.text = ""
-		b.disabled = not unlocked
+		b.position = Vector2(584 + float(i % 3) * (cell.x + 12.0), 100 + float(i / 3) * (cell.y + 12.0))
+		b.custom_minimum_size = cell
+		b.size = cell
+		b.pivot_offset = cell * 0.5
+		b.disabled = not ok
+		var art := _RideCard.new()
+		art.kind = id
+		art.title = entry[1]
+		art.hint = entry[2]
+		art.unlocked = ok
+		art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(art)
 		b.pressed.connect(func() -> void:
 			Game.select_ride(id, Game.selected_ride_skin)
 			Sfx.play("quack" if id == "duck" else "sparkle")
 			_refresh_styles())
-		var row := HBoxContainer.new()
-		row.set_anchors_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 10
-		row.offset_right = -10
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 10)
-		b.add_child(row)
-		var ic := _RideIcon.new()
-		ic.kind = id
-		ic.unlocked = unlocked
-		ic.custom_minimum_size = Vector2(46, 46)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(ic)
-		var lb := Label.new()
-		lb.name = "Lbl"
-		lb.text = entry[1] if unlocked else "%s\n(%s)" % [entry[1], entry[2]]
-		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lb.add_theme_font_override("font", fb)
-		lb.add_theme_font_size_override("font_size", 17 if unlocked else 14)
-		row.add_child(lb)
-		rgrid.add_child(b)
+		page.add_child(b)
 		_ride_buttons[id] = b
 
-	var s_lbl := Label.new()
-	s_lbl.text = "Ride Skins & Gemstone Dolphins"
-	s_lbl.add_theme_font_override("font", fb)
-	s_lbl.add_theme_font_size_override("font_size", 20)
-	s_lbl.add_theme_color_override("font_color", Color(0.28, 0.44, 0.64))
-	vbox.add_child(s_lbl)
-
-	var sgrid := GridContainer.new()
-	sgrid.columns = 5
-	sgrid.add_theme_constant_override("h_separation", 10)
-	sgrid.add_theme_constant_override("v_separation", 10)
-	vbox.add_child(sgrid)
-	for entry in SKINS:
+	var gem := Vector2(126, 130)
+	for i in SKINS.size():
+		var entry: Array = SKINS[i]
 		var sid: String = entry[0]
 		var ok: bool = Game.unlocked_ride_skins.has(sid)
-		var col: Color = entry[2] if ok else Color(0.72, 0.74, 0.80)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(142, 62)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.text = ""
+		b.position = Vector2(584 + float(i % 5) * (gem.x + 12.0), 462 + float(i / 5) * (gem.y + 10.0))
+		b.custom_minimum_size = gem
+		b.size = gem
 		b.disabled = not ok
+		var sw := _GemSwatch.new()
+		sw.gem_color = entry[2] if ok else Color(0.72, 0.74, 0.82)
+		sw.unlocked = ok
+		sw.title = entry[1]
+		sw.hint = entry[3]
+		sw.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(sw)
 		b.pressed.connect(func() -> void:
 			Game.select_ride(Game.selected_ride, sid)
 			Sfx.play("sparkle", null, 1.2)
 			_refresh_styles())
-		var row := HBoxContainer.new()
-		row.set_anchors_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 8
-		row.offset_right = -6
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 6)
-		b.add_child(row)
-		var gem := _GemSwatch.new()
-		gem.gem_color = col
-		gem.unlocked = ok
-		gem.custom_minimum_size = Vector2(28, 28)
-		gem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(gem)
-		var lb := Label.new()
-		lb.name = "Lbl"
-		lb.text = entry[1] if ok else "%s\n%s" % [entry[1], entry[3]]
-		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lb.add_theme_font_override("font", fb)
-		lb.add_theme_font_size_override("font_size", 15 if ok else 12)
-		row.add_child(lb)
-		sgrid.add_child(b)
-		_skin_buttons[sid] = {"btn": b, "col": col, "ok": ok}
+		page.add_child(b)
+		_skin_buttons[sid] = {"btn": b, "col": entry[2], "ok": ok}
 
 	_refresh_styles()
-	# Smooth pop-in animation.
-	_panel.modulate.a = 0.0
-	var tw := _panel.create_tween()
-	tw.tween_property(_panel, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	UiTheme.pop_in(_panel)
+	if k < 0.999:
+		_panel.pivot_offset = want * 0.5
+		root_ctrl.scale = Vector2.ONE * k
+		root_ctrl.position = vp * (1.0 - k) * 0.5
 
 
 func _refresh_styles() -> void:
+	if _hero and is_instance_valid(_hero):
+		_hero.show_ride(Game.selected_ride, Game.selected_ride_skin)
 	for id in _ride_buttons:
-		var b: Button = _ride_buttons[id]
-		var sel: bool = Game.selected_ride == str(id)
-		var bg := UiTheme.AQUA if sel else Color.WHITE
-		_style_chip(b, bg, sel)
+		_style_chip(_ride_buttons[id], Color(0.80, 0.94, 1.0), Game.selected_ride == str(id), Color(0.30, 0.74, 0.98))
 	for sid in _skin_buttons:
 		var info: Dictionary = _skin_buttons[sid]
-		var b: Button = info.btn
-		var sel: bool = Game.selected_ride_skin == str(sid)
-		var bg: Color = (info.col as Color).lerp(Color.WHITE, 0.72) if bool(info.ok) else Color(0.86, 0.88, 0.92)
-		_style_chip(b, bg, sel)
+		var c: Color = info.col
+		_style_chip(info.btn, c.lerp(Color.WHITE, 0.74), Game.selected_ride_skin == str(sid), c)
 
 
-func _style_chip(b: Button, bg: Color, selected: bool) -> void:
-	var rim := UiTheme.GOLD if selected else Color(0.80, 0.88, 0.96)
-	var o := {"border_w": 4 if selected else 2, "shadow": 6, "margin": 6.0}
-	var sb := UiTheme.story_box(bg, rim, 18, 6.0, o)
+func _style_chip(b: Button, bg: Color, selected: bool, col: Color) -> void:
+	var rim := UiTheme.GOLD if selected else Color.WHITE
+	var o := {"border_w": 5 if selected else 4, "shadow": 10, "margin": 6.0, "lip": col.lerp(Color.WHITE, 0.15)}
+	if selected:
+		o["glow"] = Color(1.0, 0.84, 0.28, 0.5)
 	var hov := o.duplicate()
-	hov.glow = Color(0.6, 0.85, 1.0, 0.40)
+	hov.glow = Color(col, 0.45)
 	var prs := o.duplicate()
 	prs.pressed = true
-	var dis := UiTheme.story_box(Color(0.86, 0.88, 0.92, 0.92), Color(0.74, 0.78, 0.84), 18, 3.0, {"border_w": 2, "shadow": 0, "margin": 6.0})
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", UiTheme.story_box(bg.lightened(0.06), rim, 18, 6.0, hov))
-	b.add_theme_stylebox_override("pressed", UiTheme.story_box(bg, rim, 18, 6.0, prs))
-	b.add_theme_stylebox_override("disabled", dis)
-	b.add_theme_stylebox_override("focus", UiTheme.story_box(bg, UiTheme.GOLD, 18, 6.0, {"ring_only": true}))
-	var dark_bg := bg.get_luminance() < 0.52
-	var fg := Color.WHITE if dark_bg else UiTheme.INK
-	var lb := b.find_child("Lbl", true, false) as Label
-	if lb:
-		lb.add_theme_color_override("font_color", fg if not b.disabled else Color(0.45, 0.48, 0.56))
+	b.add_theme_stylebox_override("normal", UiTheme.story_box(bg, rim, 26, 8.0, o))
+	b.add_theme_stylebox_override("hover", UiTheme.story_box(bg.lightened(0.06), rim, 26, 8.0, hov))
+	b.add_theme_stylebox_override("pressed", UiTheme.story_box(bg, rim, 26, 8.0, prs))
+	b.add_theme_stylebox_override("disabled", UiTheme.story_box(Color(0.84, 0.86, 0.92), Color(0.94, 0.95, 0.99), 26, 5.0, {"border_w": 4, "shadow": 4, "margin": 6.0}))
+	b.add_theme_stylebox_override("focus", UiTheme.story_box(bg, UiTheme.GOLD, 26, 8.0, {"ring_only": true}))
 
 
-class _RideIcon extends Control:
-	var kind := "dolphin"
-	var unlocked := true
+## A brass porthole onto the sea with the chosen friend bobbing in it.
+class _Porthole extends Control:
+	var _now := ""
+	var _kind := "dolphin"
+	var _skin := "classic"
+	var _stage: UiStage
+	var _t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func show_ride(kind: String, skin: String) -> void:
+		var key := "ride:%s:%s" % [kind, skin]
+		if key == _now:
+			return
+		_now = key
+		_kind = kind
+		_skin = skin
+		if _stage and is_instance_valid(_stage):
+			_stage.queue_free()
+		_stage = UiStage.make(key)
+		_stage.turn_time = 0.0
+		_stage.sway = 0.7
+		_stage.view = Vector2(0.0, 0.22)
+		_stage.size = Vector2(size.x + 40.0, size.x + 10.0)
+		_stage.pivot_offset = _stage.size * 0.5
+		add_child(_stage)
+		_stage.scale = Vector2.ONE * 0.5
+		_stage.create_tween().tween_property(_stage, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _stage and is_instance_valid(_stage):
+			_stage.position = Vector2(-20.0, 4.0 + sin(_t * 1.7) * 9.0)
+		queue_redraw()
 
 	func _draw() -> void:
-		var c := size * 0.5
-		var col := Color(0.24, 0.56, 0.88) if unlocked else Color(0.55, 0.58, 0.65)
-		match kind:
-			"turtle":
-				col = Color(0.28, 0.68, 0.36) if unlocked else col
-				draw_circle(c, 15.0, col)
-				draw_circle(c + Vector2(15, 0), 6.0, col.lightened(0.2))
-				for sx in [-1, 1]:
-					for sy in [-1, 1]:
-						draw_circle(c + Vector2(sx * 11, sy * 13), 4.5, col.lightened(0.18))
-			"orca":
-				col = Color(0.14, 0.16, 0.22) if unlocked else col
-				draw_circle(c, 14.0, col)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -10), c + Vector2(2, -22), c + Vector2(8, -10)]), col)
-				draw_circle(c + Vector2(6, -3), 4.0, Color.WHITE)
-			"seahorse":
-				col = Color(1.0, 0.52, 0.38) if unlocked else col
-				draw_arc(c + Vector2(0, 6), 10.0, -0.3, PI + 0.5, 16, col, 6.0, true)
-				draw_circle(c + Vector2(2, -10), 8.0, col)
-				draw_line(c + Vector2(8, -10), c + Vector2(17, -8), col, 4.0, true)
-			"narwhal":
-				col = Color(0.56, 0.78, 0.96) if unlocked else col
-				draw_circle(c + Vector2(-4, 2), 13.0, col)
-				draw_line(c + Vector2(6, -2), c + Vector2(22, -14), UiTheme.GOLD, 4.0, true)
-			"duck":
-				col = Color(1.0, 0.82, 0.16) if unlocked else col
-				draw_circle(c + Vector2(-3, 6), 12.0, col)
-				draw_circle(c + Vector2(6, -6), 9.0, col)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(13, -7), c + Vector2(22, -4), c + Vector2(13, -1)]), Color(1.0, 0.48, 0.14))
-			_:
-				# Dolphin silhouette.
-				draw_arc(c + Vector2(0, 4), 13.0, PI * 1.1, TAU - 0.1, 16, col, 8.0, true)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-2, -8), c + Vector2(-6, -18), c + Vector2(4, -9)]), col)
-				draw_circle(c + Vector2(10, -2), 2.2, Color.WHITE)
+		var c := Vector2(size.x * 0.5, size.x * 0.5)
+		var r := size.x * 0.5
+		UiTheme.draw_gloss_circle(self, c, r, Color(1.0, 0.80, 0.34), Color.WHITE, false, 0.0, 14.0)
+		for i in 12:
+			var a := TAU * float(i) / 12.0
+			UiTheme.draw_gloss_circle(self, c + Vector2(cos(a), sin(a)) * (r - 17.0), 8.0, Color(0.98, 0.66, 0.20), Color(1, 1, 1, 0.7))
+		var rr := r - 34.0
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		for i in 64:
+			var a := TAU * float(i) / 64.0
+			pts.append(c + Vector2(cos(a), sin(a)) * rr)
+			cols.append(Color(0.56, 0.90, 1.0).lerp(Color(0.08, 0.36, 0.78), 0.5 + 0.5 * sin(a)))
+		draw_polygon(pts, cols)
+		for i in 9:
+			var a := PI * 0.5 + (float(i) - 4.0) * 0.17 + sin(_t * 0.3) * 0.05
+			draw_polygon(PackedVector2Array([c + Vector2(0, -rr * 0.96), c + Vector2(0, -rr * 0.96) + Vector2(cos(a), sin(a)) * rr * 1.5, c + Vector2(0, -rr * 0.96) + Vector2(cos(a + 0.07), sin(a + 0.07)) * rr * 1.5]),
+				PackedColorArray([Color(1, 1, 1, 0.34), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0)]))
+		for i in 12:
+			var bx := sin(float(i) * 2.4) * rr * 0.72
+			var by := rr * 0.80 - fposmod(_t * (34.0 + 9.0 * float(i % 4)) + float(i) * 47.0, rr * 1.6)
+			if Vector2(bx, by).length() < rr - 12.0:
+				draw_arc(c + Vector2(bx, by), 4.0 + float(i % 3) * 2.5, 0.0, TAU, 16, Color(1, 1, 1, 0.55), 2.0, true)
+		draw_arc(c, rr, 0.0, TAU, 72, Color(0.66, 0.40, 0.08, 0.55), 7.0, true)
+		# Her name on a plate below.
+		var plate := Rect2(Vector2(40.0, size.x + 6.0), Vector2(size.x - 80.0, 92.0))
+		var title := ""
+		for e in RidePicker.RIDES:
+			if e[0] == _kind:
+				title = e[1]
+		var sk := ""
+		for e in RidePicker.SKINS:
+			if e[0] == _skin:
+				sk = e[1]
+		UiTheme.draw_story_rect(self, plate, Color(0.30, 0.74, 0.98), Color.WHITE, 32, 9.0, {"border_w": 5, "shadow": 12})
+		UiTheme.draw_puffy(self, Vector2(plate.position.x, plate.position.y + 47.0), title, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 36, Color.WHITE, Color(0.06, 0.28, 0.58))
+		UiTheme.draw_puffy(self, Vector2(plate.position.x, plate.position.y + 73.0), sk, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 19, Color(1.0, 0.95, 0.70), Color(0.06, 0.28, 0.58), {"shadow": 0.0})
 
 
+class _RideCard extends Control:
+	var kind := "dolphin"
+	var title := ""
+	var hint := ""
+	var unlocked := true
+	var _seen := -1
+
+	func _process(_d: float) -> void:
+		if UiStage.version != _seen:
+			_seen = UiStage.version
+			queue_redraw()
+
+	func _draw() -> void:
+		var t := UiStage.shot("ride:%s:classic" % kind)
+		var side := 116.0
+		var at := Vector2(size.x * 0.5 - side * 0.5, -10.0)
+		if t:
+			draw_texture_rect(t, Rect2(at + Vector2(0, 7), Vector2(side, side)), false, Color(0.06, 0.10, 0.30, 0.22))
+			draw_texture_rect(t, Rect2(at, Vector2(side, side)), false, Color.WHITE if unlocked else Color(0.42, 0.46, 0.60, 0.80))
+		if unlocked:
+			UiTheme.draw_puffy(self, Vector2(0, size.y - 20.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, Color.WHITE, Color(0.08, 0.30, 0.60))
+		else:
+			UiTheme.draw_puffy(self, Vector2(0, size.y - 32.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 19, Color.WHITE, Color(0.42, 0.46, 0.62), {"shadow": 0.0})
+			draw_string(UiTheme.font_bold(), Vector2(0, size.y - 13.0), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(0.40, 0.42, 0.56))
+
+
+## A cut gem in this colour: lit facets round a bright table.
 class _GemSwatch extends Control:
 	var gem_color := Color.CORNFLOWER_BLUE
 	var unlocked := true
+	var title := ""
+	var hint := ""
 
 	func _draw() -> void:
-		var c := size * 0.5
-		var r := minf(size.x, size.y) * 0.46
-		var pts := PackedVector2Array()
-		for i in 6:
-			var a := TAU * float(i) / 6.0 - PI * 0.5
-			pts.append(c + Vector2(cos(a), sin(a)) * r)
-		draw_colored_polygon(pts, gem_color)
-		draw_polyline(pts + PackedVector2Array([pts[0]]), Color.WHITE, 2.0, true)
+		var c := Vector2(size.x * 0.5, 46.0)
+		var r := 31.0
+		for k in 8:
+			var a0 := TAU * float(k) / 8.0 + PI / 8.0
+			var a1 := TAU * float(k + 1) / 8.0 + PI / 8.0
+			var o0 := c + Vector2(cos(a0), sin(a0)) * r
+			var o1 := c + Vector2(cos(a1), sin(a1)) * r
+			var i0 := c + Vector2(cos(a0), sin(a0)) * r * 0.56
+			var i1 := c + Vector2(cos(a1), sin(a1)) * r * 0.56
+			var am := (a0 + a1) * 0.5
+			var lit := 0.5 + 0.5 * Vector2(cos(am), sin(am)).dot(Vector2(-0.5, -0.86))
+			draw_colored_polygon(PackedVector2Array([o0 + Vector2(0, 5), o1 + Vector2(0, 5), o1, o0]), gem_color.darkened(0.45))
+			draw_colored_polygon(PackedVector2Array([o0, o1, i1, i0]), gem_color.darkened(0.32).lerp(gem_color.lightened(0.55), lit))
+		var table := PackedVector2Array()
+		for k in 8:
+			var a := TAU * float(k) / 8.0 + PI / 8.0
+			table.append(c + Vector2(cos(a), sin(a)) * r * 0.57)
+		draw_colored_polygon(table, gem_color.lightened(0.18))
+		draw_colored_polygon(PackedVector2Array([table[3], table[4], table[5], table[6]]), Color(1, 1, 1, 0.38))
+		var ring := PackedVector2Array()
+		for k in 9:
+			var a := TAU * float(k) / 8.0 + PI / 8.0
+			ring.append(c + Vector2(cos(a), sin(a)) * r)
+		draw_polyline(ring, Color(1, 1, 1, 0.9), 2.5, true)
 		if unlocked:
-			draw_circle(c + Vector2(-r * 0.25, -r * 0.28), r * 0.24, Color(1, 1, 1, 0.55))
+			RaceUiArt.draw_sparkle4(self, c + Vector2(-13, -14), 10.0, Color.WHITE)
+			UiTheme.draw_puffy(self, Vector2(0, size.y - 24.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, Color.WHITE, gem_color.darkened(0.58), {"shadow": 0.0})
+		else:
+			draw_string(UiTheme.font_bold(), Vector2(0, size.y - 32.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, Color(0.42, 0.44, 0.58))
+			draw_string(UiTheme.font_bold(), Vector2(0, size.y - 14.0), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, Color(0.48, 0.50, 0.62))

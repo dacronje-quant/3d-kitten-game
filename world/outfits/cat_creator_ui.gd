@@ -283,11 +283,11 @@ func _build_welcome() -> void:
 	title_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	title_card.offset_top = 26
 	title_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	var tsb := UiTheme.make_stylebox(CREAM, Color(1, 1, 1, 0.95), 34, 3, 18)
+	var tsb := UiTheme.story_box(CREAM, ACCENT.lightened(0.15), 46, 12.0, {"border_w": 5, "shadow": 24, "stitch": Color(ACCENT, 0.45), "stitch_inset": 12.0, "dots": Color(ACCENT, 0.07)})
 	tsb.content_margin_left = 34
 	tsb.content_margin_right = 34
 	tsb.content_margin_top = 14
-	tsb.content_margin_bottom = 16
+	tsb.content_margin_bottom = 28
 	title_card.add_theme_stylebox_override("panel", tsb)
 	_welcome_root.add_child(title_card)
 	var row_t := HBoxContainer.new()
@@ -302,16 +302,14 @@ func _build_welcome() -> void:
 	var title := Label.new()
 	title.text = "Whisker Isles"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 48)
-	title.add_theme_color_override("font_color", ACCENT.darkened(0.12))
-	title.add_theme_color_override("font_shadow_color", Color(1.0, 0.8, 0.78, 0.9))
-	title.add_theme_constant_override("shadow_offset_y", 3)
+	title.add_theme_font_size_override("font_size", 82)
+	UiTheme.puff_control(title, 82, func() -> Array: return [Color(1.0, 0.56, 0.62), Color(0.56, 0.12, 0.34), {"sticker": true}])
 	tb.add_child(title)
 	var sub := Label.new()
 	sub.name = "WelcomeSub"
 	sub.text = working_breed.display_name
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 24)
+	sub.add_theme_font_size_override("font_size", 28)
 	sub.add_theme_color_override("font_color", SOFT_INK)
 	tb.add_child(sub)
 	row_t.add_child(_icon("paw", ACCENT, Vector2(44, 44)))
@@ -325,12 +323,12 @@ func _build_welcome() -> void:
 	row.add_theme_constant_override("separation", 26)
 	_welcome_root.add_child(row)
 
-	var play_btn := _big_button("Let's Play!", "paw", MINT, Color.WHITE, Vector2(300, 92), 32)
+	var play_btn := _big_button("Let's Play!", "paw", MINT, Color.WHITE, Vector2(340, 108), 34)
 	play_btn.pressed.connect(finish_and_play)
 	row.add_child(play_btn)
 	_pulse(play_btn)
 
-	var edit_btn := _big_button("Edit My Cat", "pencil", Color(1.0, 0.96, 0.93), INK, Vector2(270, 92), 28)
+	var edit_btn := _big_button("Edit My Cat", "pencil", Color(1.0, 0.96, 0.93), INK, Vector2(320, 108), 30)
 	edit_btn.pressed.connect(func() -> void:
 		Sfx.play("click")
 		welcome_mode = false
@@ -369,8 +367,8 @@ func _build_creator() -> void:
 	var heading := Label.new()
 	heading.text = "Create Your Cat"
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_theme_font_size_override("font_size", 32)
-	heading.add_theme_color_override("font_color", ACCENT.darkened(0.15))
+	heading.add_theme_font_size_override("font_size", 46)
+	UiTheme.puff_control(heading, 46, func() -> Array: return [Color(1.0, 0.56, 0.62), Color(0.56, 0.12, 0.34), {"sticker": true}])
 	hdr.add_child(heading)
 
 	var name_row := HBoxContainer.new()
@@ -378,7 +376,7 @@ func _build_creator() -> void:
 	main_box.add_child(name_row)
 	var tag := PanelContainer.new()
 	tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var tag_sb := UiTheme.make_stylebox(Color.WHITE, Color(0.96, 0.80, 0.84), 26, 3, 0)
+	var tag_sb := UiTheme.story_box(Color.WHITE, Color(1.0, 0.72, 0.78), 28, 0.0, {"border_w": 4, "shadow": 0, "sheen": 0.0})
 	tag_sb.content_margin_left = 14
 	tag_sb.content_margin_right = 8
 	tag.add_theme_stylebox_override("panel", tag_sb)
@@ -435,8 +433,7 @@ func _build_creator() -> void:
 	dock.offset_top = 20
 	dock.offset_right = -22
 	dock.mouse_filter = Control.MOUSE_FILTER_STOP
-	var dsb := UiTheme.make_stylebox(UiTheme.GLASS_DARK, Color(1, 1, 1, 0.45), 30, 2, 10)
-	dsb.set_content_margin_all(10)
+	var dsb := UiTheme.story_box(Color(0.24, 0.16, 0.46, 0.84), Color(0.86, 0.80, 1.0), 36, 8.0, {"border_w": 4, "shadow": 12, "sheen": 0.14, "lip": Color(0.34, 0.24, 0.62, 0.95), "margin": 14.0})
 	dock.add_theme_stylebox_override("panel", dsb)
 	_creator_root.add_child(dock)
 	var dock_row := HBoxContainer.new()
@@ -484,11 +481,11 @@ func _build_creator() -> void:
 	var hint := PanelContainer.new()
 	hint.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hsb := UiTheme.make_stylebox(UiTheme.GLASS_DARK, Color(1, 1, 1, 0.4), 22, 2, 6)
+	var hsb := UiTheme.story_box(Color(0.24, 0.16, 0.46, 0.84), Color(0.86, 0.80, 1.0), 24, 5.0, {"border_w": 3, "shadow": 8, "sheen": 0.14, "lip": Color(0.34, 0.24, 0.62, 0.95)})
 	hsb.content_margin_left = 14
 	hsb.content_margin_right = 16
 	hsb.content_margin_top = 6
-	hsb.content_margin_bottom = 6
+	hsb.content_margin_bottom = 11
 	hint.add_theme_stylebox_override("panel", hsb)
 	var hint_row := HBoxContainer.new()
 	hint_row.add_theme_constant_override("separation", 8)
@@ -511,7 +508,7 @@ func _build_creator() -> void:
 		cancel_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn_row.add_child(cancel_btn)
 	var play_text := "Let's Play!" if startup else "Save & Play!"
-	_play_btn = _big_button(play_text, "paw", MINT, Color.WHITE, Vector2(300, 92), 32)
+	_play_btn = _big_button(play_text, "paw", MINT, Color.WHITE, Vector2(340, 108), 34)
 	_play_btn.pressed.connect(finish_and_play)
 	btn_row.add_child(_play_btn)
 	_pulse(_play_btn)
@@ -607,7 +604,7 @@ func _build_breeds_tab() -> void:
 		var slug: String = entry.slug
 		var br: KittenBreed = entry.breed
 		var on: bool = slug == _selected_slug
-		var card := _card_button(on, Vector2(0, 138))
+		var card := _card_button(on, Vector2(0, 160))
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.pressed.connect(func() -> void:
 			select_breed_by_id(slug)
@@ -618,7 +615,8 @@ func _build_breeds_tab() -> void:
 		var box := _card_box(card)
 		var face := CatFace.new()
 		face.breed = br
-		face.custom_minimum_size = Vector2(84, 84)
+		face.slug = slug
+		face.custom_minimum_size = Vector2(98, 98)
 		face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(face)
@@ -1028,8 +1026,8 @@ func _add_section(title: String, icon_kind := "") -> void:
 		row.add_child(_icon(icon_kind, ACCENT.darkened(0.1), Vector2(30, 30)))
 	var l := Label.new()
 	l.text = title
-	l.add_theme_font_size_override("font_size", 21)
-	l.add_theme_color_override("font_color", ACCENT.darkened(0.2))
+	l.add_theme_font_size_override("font_size", 27)
+	UiTheme.puff_control(l, 27, func() -> Array: return [Color(1.0, 0.58, 0.64), Color(0.56, 0.14, 0.34), {"sticker": true, "shadow": 0.08}])
 	row.add_child(l)
 	_tab_content.add_child(row)
 
@@ -1068,8 +1066,8 @@ func _add_slider_row(label: String, prop: String, lo: float, hi: float, step: fl
 	_tab_content.add_child(box)
 	var lbl := Label.new()
 	lbl.text = label
-	lbl.add_theme_font_size_override("font_size", 18)
-	lbl.add_theme_color_override("font_color", SOFT_INK)
+	lbl.add_theme_font_size_override("font_size", 20)
+	lbl.add_theme_color_override("font_color", INK)
 	box.add_child(lbl)
 	var sl := HSlider.new()
 	sl.min_value = lo
@@ -1091,9 +1089,10 @@ func _card_button(on: bool, min_sz: Vector2) -> Button:
 	b.set_pressed_no_signal(on)
 	b.custom_minimum_size = min_sz
 	b.text = ""
-	var normal := UiTheme.make_stylebox(Color(1, 1, 1, 0.96), Color(0.95, 0.84, 0.88), 22, 3, 5, Vector2(0, 3))
-	var hover := UiTheme.make_stylebox(Color(1.0, 0.95, 0.96), Color(1.0, 0.78, 0.84), 22, 3, 7, Vector2(0, 3))
-	var pressed := UiTheme.make_stylebox(ACCENT.lightened(0.1), Color(1.0, 0.86, 0.36), 22, 4, 8, Vector2(0, 3))
+	var lip := Color(0.98, 0.76, 0.80)
+	var normal := UiTheme.story_box(Color(1.0, 0.97, 0.96), Color.WHITE, 26, 8.0, {"border_w": 4, "shadow": 9, "lip": lip})
+	var hover := UiTheme.story_box(Color(1.0, 0.93, 0.94), Color(1.0, 0.82, 0.86), 26, 8.0, {"border_w": 4, "shadow": 10, "lip": lip, "glow": Color(1.0, 0.70, 0.76, 0.35)})
+	var pressed := UiTheme.story_box(Color(1.0, 0.62, 0.66), Color(1.0, 0.84, 0.32), 26, 8.0, {"border_w": 5, "shadow": 10, "glow": Color(1.0, 0.84, 0.28, 0.45)})
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
@@ -1124,7 +1123,10 @@ func _card_label(text: String, on: bool, fs := 17) -> Label:
 	lbl.clip_text = true
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_font_size_override("font_size", fs)
-	lbl.add_theme_color_override("font_color", Color.WHITE if on else INK)
+	if on:
+		UiTheme.puff_control(lbl, fs, func() -> Array: return [Color.WHITE, Color(0.62, 0.16, 0.34), {"shadow": 0.0}])
+	else:
+		lbl.add_theme_color_override("font_color", INK)
 	return lbl
 
 
@@ -1149,8 +1151,8 @@ func _tab_button(i: int) -> Button:
 	b.toggle_mode = true
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size.y = 104
-	var normal := UiTheme.make_stylebox(Color(1, 1, 1, 0.9), Color(col.r, col.g, col.b, 0.35), 24, 2, 4, Vector2(0, 3))
-	var pressed := UiTheme.make_stylebox(Color(col.r, col.g, col.b, 0.22), col, 24, 3, 8, Vector2(0, 3))
+	var normal := UiTheme.story_box(col.lerp(Color.WHITE, 0.82), Color.WHITE, 28, 6.0, {"border_w": 4, "shadow": 8, "lip": col.lerp(Color.WHITE, 0.40)})
+	var pressed := UiTheme.story_box(col.lerp(Color.WHITE, 0.30), Color(1.0, 0.88, 0.40), 28, 8.0, {"border_w": 5, "shadow": 12, "lip": col.darkened(0.15)})
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", normal)
 	b.add_theme_stylebox_override("pressed", pressed)
@@ -1169,8 +1171,8 @@ func _tab_button(i: int) -> Button:
 	lbl.text = TABS[i][0]
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.add_theme_font_size_override("font_size", 17)
-	lbl.add_theme_color_override("font_color", col.darkened(0.35))
+	lbl.add_theme_font_size_override("font_size", 20)
+	UiTheme.puff_control(lbl, 20, func() -> Array: return [Color.WHITE, col.darkened(0.45), {"shadow": 0.0}])
 	box.add_child(lbl)
 	b.pressed.connect(func() -> void:
 		Sfx.play("click", null, 1.1)
@@ -1204,7 +1206,7 @@ func _dock_button(kind: String, label: String, col: Color) -> Button:
 	lbl.text = label
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_font_size_override("font_size", 15)
 	lbl.add_theme_color_override("font_color", Color.WHITE)
 	box.add_child(lbl)
 	b.pressed.connect(ic.queue_redraw)
@@ -1232,10 +1234,10 @@ func _round_icon_button(kind: String, col: Color, d: float, cb: Callable) -> But
 
 func _wide_button(text: String, kind: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size.y = 56
+	b.custom_minimum_size.y = 64
 	b.text = ""
-	var normal := UiTheme.make_stylebox(Color(1, 1, 1, 0.96), Color(0.95, 0.84, 0.88), 28, 3, 5, Vector2(0, 3))
-	var hover := UiTheme.make_stylebox(Color(1.0, 0.95, 0.96), Color(1.0, 0.78, 0.84), 28, 3, 7, Vector2(0, 3))
+	var normal := UiTheme.story_box(Color(1.0, 0.88, 0.62), Color.WHITE, 30, 8.0, {"border_w": 4, "shadow": 9})
+	var hover := UiTheme.story_box(Color(1.0, 0.92, 0.70), Color.WHITE, 30, 8.0, {"border_w": 4, "shadow": 11, "glow": Color(1.0, 0.84, 0.28, 0.4)})
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", hover)
@@ -1259,29 +1261,36 @@ func _big_button(text: String, kind: String, bg: Color, fg: Color, min_sz: Vecto
 	var b := Button.new()
 	b.custom_minimum_size = min_sz
 	b.text = ""
-	var sb := UiTheme.make_stylebox(bg, Color(1, 1, 1, 0.92), 46, 4, 14, Vector2(0, 5))
-	var hov := UiTheme.make_stylebox(bg.lightened(0.08), Color.WHITE, 46, 4, 16, Vector2(0, 5))
-	var prs := UiTheme.make_stylebox(bg.darkened(0.08), Color.WHITE, 46, 4, 8, Vector2(0, 2))
+	var o := {"border_w": 5, "shadow": 16, "stitch": Color(1, 1, 1, 0.45), "stitch_inset": 9.0}
+	var sb := UiTheme.story_box(bg, Color.WHITE, 44, 12.0, o)
+	var ho := o.duplicate()
+	ho["glow"] = Color(1, 0.96, 0.78, 0.40)
+	var hov := UiTheme.story_box(bg.lightened(0.08), Color.WHITE, 44, 12.0, ho)
+	var po := o.duplicate()
+	po["pressed"] = true
+	var prs := UiTheme.story_box(bg.darkened(0.04), Color.WHITE, 44, 12.0, po)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", prs)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var row := HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.offset_bottom = -12
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 12)
 	b.add_child(row)
-	row.add_child(_icon(kind, fg, Vector2(40, 40)))
+	row.add_child(_icon(kind, fg, Vector2(52, 52)))
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.add_theme_font_size_override("font_size", font_sz)
-	lbl.add_theme_color_override("font_color", fg)
-	if fg == Color.WHITE:
-		lbl.add_theme_color_override("font_shadow_color", Color(0.1, 0.35, 0.25, 0.45))
-		lbl.add_theme_constant_override("shadow_offset_y", 2)
+	var big := font_sz + 6
+	lbl.add_theme_font_size_override("font_size", big)
+	var face := Color.WHITE if fg == Color.WHITE else Color(1.0, 0.56, 0.62)
+	var edge := bg.darkened(0.55) if fg == Color.WHITE else Color(0.56, 0.12, 0.34)
+	UiTheme.puff_control(lbl, big, func() -> Array: return [face, edge, {"sticker": fg != Color.WHITE}])
 	row.add_child(lbl)
+	UiTheme.add_glint(b, 44.0, 12.0, 3.2)
 	_bouncy(b)
 	return b
 
@@ -1308,30 +1317,31 @@ func _pulse(b: Control) -> void:
 
 
 func _make_grabber_texture() -> ImageTexture:
-	# A round coral knob with a white paw print: easy to find and grab.
-	var sz := 44
+	# A shiny coral dome with a white paw print: easy to find and grab.
+	var sz := 56
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	var c := Vector2(sz * 0.5, sz * 0.5)
-	var toes := [Vector2(-7, -7), Vector2(-2.5, -10), Vector2(2.5, -10), Vector2(7, -7)]
+	var dome := (UiTheme.dome_tex() as ImageTexture).get_image()
+	dome.clear_mipmaps()
+	dome.resize(sz - 8, sz - 8, Image.INTERPOLATE_LANCZOS)
+	var c := Vector2(sz * 0.5, sz * 0.5 - 1.0)
+	var toes := [Vector2(-9, -8), Vector2(-3.4, -12), Vector2(3.4, -12), Vector2(9, -8)]
 	for y in sz:
 		for x in sz:
 			var p := Vector2(x + 0.5, y + 0.5)
 			var d := p.distance_to(c)
-			var col := Color(0, 0, 0, 0)
-			if d <= 20.5:
-				col = Color.WHITE
-			if d <= 17.5:
-				col = ACCENT
-				var in_pad := (p - (c + Vector2(0, 3))).length() < 6.0
-				var in_toe := false
+			var col := Color(0.30, 0.08, 0.24, 0.35 * (1.0 - smoothstep(22.0, 27.5, p.distance_to(c + Vector2(0, 3)))))
+			var rim := 1.0 - smoothstep(24.2, 25.4, d)
+			col = col.blend(Color(1, 1, 1, rim))
+			var body := 1.0 - smoothstep(20.6, 21.8, d)
+			col = col.blend(Color(ACCENT.r, ACCENT.g, ACCENT.b, body))
+			if body > 0.0:
+				var q := Vector2i((p - c) * ((sz - 8) * 0.5 / 21.5) + Vector2.ONE * (sz - 8) * 0.5)
+				if q.x >= 0 and q.y >= 0 and q.x < sz - 8 and q.y < sz - 8:
+					col = col.blend(dome.get_pixelv(q))
+				var paw := 1.0 - smoothstep(7.0, 8.2, (p - (c + Vector2(0, 4))).length())
 				for t: Vector2 in toes:
-					if (p - (c + t * 0.9)).length() < 3.0:
-						in_toe = true
-				if in_pad or in_toe:
-					col = Color.WHITE
-			# Soft anti-aliased outer edge.
-			if d > 20.5 and d < 22.0:
-				col = Color(0.85, 0.6, 0.65, (22.0 - d) / 1.5 * 0.6)
+					paw = maxf(paw, 1.0 - smoothstep(3.2, 4.4, (p - (c + t)).length()))
+				col = col.blend(Color(1, 1, 1, paw))
 			img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
 
@@ -1344,16 +1354,12 @@ func _make_theme() -> Theme:
 	t.set_font("font", "Label", UiTheme.font_bold())
 	t.set_font("font", "LineEdit", UiTheme.font_bold())
 
-	var panel := UiTheme.make_stylebox(CREAM, Color(1, 1, 1, 0.92), 34, 3, 20, Vector2(0, 6))
-	panel.set_content_margin_all(22)
+	var panel := UiTheme.story_box(CREAM, Color(1.0, 0.66, 0.72), 42, 13.0, {"border_w": 5, "shadow": 26, "stitch": Color(ACCENT, 0.42), "stitch_inset": 12.0, "dots": Color(ACCENT, 0.06), "margin": 26.0})
 	t.set_stylebox("panel", "PanelContainer", panel)
 
-	var btn := UiTheme.make_stylebox(Color(1.0, 1.0, 1.0, 0.94), Color(0.95, 0.84, 0.88), 18, 2, 4)
-	btn.set_content_margin_all(10)
-	var hover := UiTheme.make_stylebox(Color(1.0, 0.94, 0.95), Color(1.0, 0.78, 0.84), 18, 2, 6)
-	hover.set_content_margin_all(10)
-	var pressed := UiTheme.make_stylebox(ACCENT, ACCENT.darkened(0.12), 18, 2, 4)
-	pressed.set_content_margin_all(10)
+	var btn := UiTheme.story_box(Color(1.0, 0.97, 0.96), Color.WHITE, 22, 6.0, {"margin": 10.0, "shadow": 6, "lip": Color(0.98, 0.76, 0.80)})
+	var hover := UiTheme.story_box(Color(1.0, 0.93, 0.94), Color.WHITE, 22, 6.0, {"margin": 10.0, "shadow": 8, "lip": Color(0.98, 0.76, 0.80)})
+	var pressed := UiTheme.story_box(ACCENT, Color.WHITE, 22, 6.0, {"margin": 10.0, "shadow": 6})
 	t.set_stylebox("normal", "Button", btn)
 	t.set_stylebox("hover", "Button", hover)
 	t.set_stylebox("pressed", "Button", pressed)
@@ -1371,28 +1377,23 @@ func _make_theme() -> Theme:
 	t.set_color("font_placeholder_color", "LineEdit", Color(0.7, 0.6, 0.65))
 	t.set_color("caret_color", "LineEdit", ACCENT)
 
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.93, 0.86, 0.89)
-	track.set_corner_radius_all(9)
-	track.content_margin_top = 9
-	track.content_margin_bottom = 9
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = ACCENT.lightened(0.18)
-	fill.set_corner_radius_all(9)
-	fill.content_margin_top = 9
-	fill.content_margin_bottom = 9
+	# Sliders: a dished groove and a jelly-filled tube.
+	var track := UiTheme.story_box(Color(0.90, 0.80, 0.86), Color.WHITE, 13, 0.0, {"border_w": 3, "shadow": 2, "sheen": 0.0})
+	track.content_margin_top = 13
+	track.content_margin_bottom = 13
+	var fill := UiTheme.story_box(ACCENT.lightened(0.10), Color(1.0, 0.86, 0.88), 13, 0.0, {"border_w": 3, "shadow": 0, "sheen": 0.45})
+	fill.content_margin_top = 13
+	fill.content_margin_bottom = 13
 	t.set_stylebox("slider", "HSlider", track)
 	t.set_stylebox("grabber_area", "HSlider", fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
 
-	var sbar := StyleBoxFlat.new()
-	sbar.bg_color = Color(0.92, 0.84, 0.88, 0.6)
-	sbar.set_corner_radius_all(6)
-	sbar.content_margin_left = 6
-	sbar.content_margin_right = 6
-	var grab := StyleBoxFlat.new()
-	grab.bg_color = ACCENT.lightened(0.2)
-	grab.set_corner_radius_all(6)
+	var sbar := UiTheme.story_box(Color(0.92, 0.84, 0.88, 0.8), Color(1, 1, 1, 0.8), 8, 0.0, {"border_w": 2, "shadow": 0, "sheen": 0.0})
+	sbar.content_margin_left = 8
+	sbar.content_margin_right = 8
+	sbar.content_margin_top = 0
+	sbar.content_margin_bottom = 0
+	var grab := UiTheme.story_box(ACCENT.lightened(0.12), Color(1, 1, 1, 0.9), 8, 0.0, {"border_w": 2, "shadow": 2, "sheen": 0.4})
 	t.set_stylebox("scroll", "VScrollBar", sbar)
 	t.set_stylebox("grabber", "VScrollBar", grab)
 	t.set_stylebox("grabber_highlight", "VScrollBar", grab)
@@ -1419,14 +1420,14 @@ class CreatorIcon extends Control:
 		var r := minf(size.x, size.y) * 0.5
 		if kind == "check_badge":
 			UiTheme.draw_gloss_circle(self, c, r * 0.9, col, Color.WHITE)
-			CatCreatorUI.draw_icon(self, "check", c, r * 0.55, Color.WHITE)
+			CatCreatorUI.icon3d(self, "check", c, r * 0.55, Color.WHITE)
 			return
 		if coin:
 			var on: bool = toggle_owner != null and toggle_owner.button_pressed
 			UiTheme.draw_gloss_circle(self, c, r * 0.94, col.lightened(0.06) if not on else col.darkened(0.08), Color(1, 1, 1, 0.9), on, 0.6 if on else 0.0)
-			CatCreatorUI.draw_icon(self, kind, c, r * 0.58, Color.WHITE)
+			CatCreatorUI.icon3d(self, kind, c, r * 0.60, Color.WHITE)
 		else:
-			CatCreatorUI.draw_icon(self, kind, c, r * 0.9, col)
+			CatCreatorUI.icon3d(self, kind, c, r * 0.9, col)
 
 
 ## A paint-drop colour swatch, or an eye for eye colours.
@@ -1457,10 +1458,28 @@ class Swatch extends Control:
 class CatFace extends Control:
 	var breed: KittenBreed
 	var pattern_override := -1
+	## Set for the ready-made breeds: shows a portrait of the real kitten instead.
+	var slug := ""
+	var _seen := -1
+
+	func _process(_d: float) -> void:
+		if slug == "" or not UiStage.enabled():
+			set_process(false)
+		elif UiStage.version != _seen:
+			_seen = UiStage.version
+			queue_redraw()
 
 	func _draw() -> void:
 		if breed == null:
 			return
+		if slug != "":
+			var pic := UiStage.shot("cat:" + slug)
+			if pic:
+				var side := minf(size.x, size.y) * 1.14
+				var at := (size - Vector2(side, side)) * 0.5 + Vector2(0, -7)
+				draw_texture_rect(pic, Rect2(at + Vector2(0, 5), Vector2(side, side)), false, Color(0.16, 0.06, 0.26, 0.20))
+				draw_texture_rect(pic, Rect2(at, Vector2(side, side)), false)
+				return
 		var c := size * 0.5 + Vector2(0, size.y * 0.06)
 		var r := minf(size.x, size.y) * 0.36
 		var base := breed.skin_color if breed.skin != KittenBreed.SkinType.NATURAL else breed.base_color
@@ -1552,6 +1571,12 @@ class CatFace extends Control:
 ## An outfit item picture (from the wardrobe's icon set); "None" shows a crossed circle.
 class ItemIcon extends Control:
 	var item: Dictionary = {}
+	var _seen := -1
+
+	func _process(_d: float) -> void:
+		if _seen != OutfitIcons.version:
+			_seen = OutfitIcons.version
+			queue_redraw()
 
 	func _draw() -> void:
 		var c := size * 0.5
@@ -1559,6 +1584,11 @@ class ItemIcon extends Control:
 		if item.is_empty():
 			draw_arc(c, 22.0 * k, 0.0, TAU, 32, Color(0.75, 0.6, 0.7), 5.0 * k, true)
 			draw_line(c + Vector2(-15, 15) * k, c + Vector2(15, -15) * k, Color(0.75, 0.6, 0.7), 5.0 * k, true)
+			return
+		var pic := OutfitIcons.icon(str(item.get("id", "")))
+		if pic:
+			var side := minf(size.x, size.y) * 1.15
+			draw_texture_rect(pic, Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side)), false)
 			return
 		if int(item.slot) == OutfitCatalog.Slot.COAT:
 			WardrobeUI.draw_coat_icon(self, c, k, item.colors, str(item.get("shape", "coat")))
@@ -1569,6 +1599,12 @@ class ItemIcon extends Control:
 # ---------------------------------------------------------------------------
 # Icon drawing (shared by the little widgets)
 # ---------------------------------------------------------------------------
+
+## An icon puffed up by UiPuff (flat until its picture is ready).
+static func icon3d(ci: CanvasItem, kind: String, c: Vector2, r: float, col: Color) -> void:
+	if not UiPuff.draw(ci, "cc_%s_%s" % [kind, col.to_html(false)], c, r * 2.1, 2.1, func(to: CanvasItem, at: Vector2, s: float) -> void: draw_icon(to, kind, at, s, col)):
+		draw_icon(ci, kind, c, r, col)
+
 
 static func draw_icon(ci: CanvasItem, kind: String, c: Vector2, r: float, col: Color) -> void:
 	var w := maxf(2.0, r * 0.16)

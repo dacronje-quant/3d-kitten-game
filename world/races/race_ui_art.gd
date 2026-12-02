@@ -20,7 +20,9 @@ const BRONZE_DEEP := Color(0.56, 0.30, 0.12)
 static func draw_sticker_text(canvas: CanvasItem, font: Font, pos: Vector2, text: String,
 		align: HorizontalAlignment, w: float, fs: int, fill := Color.WHITE,
 		outline := Color(0.18, 0.11, 0.30, 0.90), outline_w := 6) -> void:
-	canvas.draw_string_outline(font, pos + Vector2(0, 2.0), text, align, w, fs, outline_w, Color(0.08, 0.04, 0.16, 0.35))
+	if font == UiTheme.font_bold():
+		UiTheme.draw_puffy(canvas, pos, text, align, w, fs, fill, Color(outline, 1.0), {"outline": clampi(outline_w, 3, 16), "shadow": 0.18})
+		return
 	canvas.draw_string_outline(font, pos, text, align, w, fs, outline_w, outline)
 	canvas.draw_string(font, pos, text, align, w, fs, fill)
 
@@ -47,6 +49,18 @@ static func draw_sparkle4(canvas: CanvasItem, c: Vector2, r: float, col: Color) 
 
 ## Gleaming multi-layered vector medal (1=Gold, 2=Silver, 3=Bronze, 0=Empty).
 static func draw_medal(canvas: CanvasItem, c: Vector2, r: float, tier: int, t := 0.0) -> void:
+	if tier > 0:
+		var pic := UiStage.shot("medal%d" % tier)
+		if pic:
+			# The picture includes the ribbon, so the coin sits low in it.
+			var side := r * 2.75
+			var pr := Rect2(c + Vector2(-side * 0.5, -side * 0.645), Vector2(side, side))
+			canvas.draw_texture_rect(pic, Rect2(pr.position + Vector2(0, r * 0.12), pr.size), false, Color(0.10, 0.05, 0.22, 0.22))
+			canvas.draw_texture_rect(pic, pr, false)
+			if tier == 1 and t > 0.0:
+				var sp1 := 0.5 + 0.5 * sin(t * 4.5)
+				draw_sparkle4(canvas, c + Vector2(r * 0.70, -r * 0.55), r * 0.36 * sp1, Color(1.0, 1.0, 0.92))
+			return
 	if tier <= 0:
 		canvas.draw_circle(c + Vector2(0, 2.0), r, Color(0.20, 0.15, 0.30, 0.14))
 		canvas.draw_circle(c, r, Color(0.92, 0.89, 0.94, 0.72))
@@ -122,6 +136,13 @@ static func draw_medal(canvas: CanvasItem, c: Vector2, r: float, tier: int, t :=
 
 ## Chunky golden trophy chalice with cute cat-ear handles.
 static func draw_trophy(canvas: CanvasItem, c: Vector2, s: float, col := GOLD_MID) -> void:
+	if col == GOLD_MID:
+		var pic := UiStage.shot("trophy")
+		if pic:
+			var side := 66.0 * s
+			canvas.draw_texture_rect(pic, Rect2(c - Vector2(side, side) * 0.5 + Vector2(0, 3.0 * s), Vector2(side, side)), false, Color(0.10, 0.05, 0.22, 0.22))
+			canvas.draw_texture_rect(pic, Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side)), false)
+			return
 	var hi := col.lightened(0.32)
 	var dk := col.darkened(0.34)
 	# Subtle flat elliptical shadow under pedestal.
@@ -157,6 +178,13 @@ static func draw_trophy(canvas: CanvasItem, c: Vector2, s: float, col := GOLD_MI
 
 ## Royal 3-point golden crown (lit or dormant silhouette).
 static func draw_crown(canvas: CanvasItem, c: Vector2, s: float, lit := true) -> void:
+	if lit:
+		var pic := UiStage.shot("crown")
+		if pic:
+			var side := 52.0 * s
+			canvas.draw_texture_rect(pic, Rect2(c - Vector2(side, side) * 0.5 + Vector2(0, 2.5 * s), Vector2(side, side)), false, Color(0.10, 0.05, 0.22, 0.22))
+			canvas.draw_texture_rect(pic, Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side)), false)
+			return
 	var fill := GOLD_MID if lit else Color(0.76, 0.72, 0.82, 0.72)
 	var rim := Color.WHITE if lit else Color(1, 1, 1, 0.45)
 	if lit:
@@ -253,39 +281,133 @@ static func draw_outfit_medallion(canvas: CanvasItem, c: Vector2, r: float, item
 static func draw_tip_icon(canvas: CanvasItem, kind: String, c: Vector2, r: float, accent: Color) -> void:
 	canvas.draw_circle(c, r, accent)
 	canvas.draw_arc(c, r, 0.0, TAU, 18, Color.WHITE, 1.8, true)
-	var w := Color.WHITE
+	_tip(canvas, kind, c, r, Color.WHITE, 1.0)
+
+
+## The same picture, chunky and with a drop shadow, for a big round badge.
+static func draw_tip_glyph(canvas: CanvasItem, kind: String, c: Vector2, r: float) -> void:
+	_tip(canvas, kind, c + Vector2(0, r * 0.10), r * 1.08, Color(0.12, 0.05, 0.24, 0.35), r / 11.0)
+	_tip(canvas, kind, c, r * 1.08, Color.WHITE, r / 11.0)
+
+
+static func _tip(canvas: CanvasItem, kind: String, c: Vector2, r: float, w: Color, lw: float) -> void:
+	var solid := w.a > 0.9
+	var th := 2.6 * lw
 	match kind:
-		"door", "gate":
-			canvas.draw_rect(Rect2(c + Vector2(-r * 0.42, -r * 0.52), Vector2(r * 0.84, r * 1.04)), w, false, 2.2)
-			canvas.draw_circle(c + Vector2(r * 0.22, 0.0), 2.0, w)
+		"door":
+			canvas.draw_rect(Rect2(c + Vector2(-r * 0.40, -r * 0.56), Vector2(r * 0.80, r * 1.12)), w)
+			if solid:
+				canvas.draw_circle(c + Vector2(r * 0.20, 0.0), 1.8 * lw, Color(0.30, 0.18, 0.46))
+		"gate":
+			# A wall with arrows: it goes up and down.
+			canvas.draw_rect(Rect2(c + Vector2(-r * 0.58, r * 0.02), Vector2(r * 0.62, r * 0.52)), w)
+			for sy: float in [-1.0, 1.0]:
+				var tip := c + Vector2(r * 0.36, sy * r * 0.58)
+				canvas.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-r * 0.26, -sy * r * 0.34), tip + Vector2(r * 0.26, -sy * r * 0.34)]), w)
+			canvas.draw_line(c + Vector2(r * 0.36, -r * 0.3), c + Vector2(r * 0.36, r * 0.3), w, th, true)
 		"spin":
-			canvas.draw_arc(c, r * 0.48, 0.4, TAU - 0.5, 14, w, 2.4, true)
-		"bounce", "hop":
-			canvas.draw_arc(c + Vector2(0, r * 0.25), r * 0.48, PI, TAU, 12, w, 2.4, true)
-			canvas.draw_line(c + Vector2(-r * 0.5, r * 0.35), c + Vector2(r * 0.5, r * 0.35), w, 2.4, true)
+			canvas.draw_arc(c, r * 0.46, 0.2, TAU - 0.9, 20, w, th, true)
+			var e := c + Vector2(cos(-0.9), sin(-0.9)) * r * 0.46
+			canvas.draw_colored_polygon(PackedVector2Array([e + Vector2(r * 0.30, r * 0.08), e + Vector2(-r * 0.22, r * 0.20), e + Vector2(r * 0.06, -r * 0.32)]), w)
+		"bounce", "boing":
+			# A spring with an arrow shooting up.
+			var pts := PackedVector2Array()
+			for i in 6:
+				pts.append(c + Vector2(r * (0.34 if i % 2 == 0 else -0.34), r * (0.62 - 0.13 * float(i))))
+			canvas.draw_polyline(pts, w, th * 0.9, true)
+			canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.66), c + Vector2(r * 0.36, -r * 0.18), c + Vector2(-r * 0.36, -r * 0.18)]), w)
+		"hop":
+			# A jump over a bar.
+			canvas.draw_arc(c + Vector2(0, r * 0.22), r * 0.50, PI * 1.02, PI * 1.86, 14, w, th, true)
+			var h := c + Vector2(r * 0.46, r * 0.04)
+			canvas.draw_colored_polygon(PackedVector2Array([h + Vector2(r * 0.20, -r * 0.16), h + Vector2(r * 0.08, r * 0.28), h + Vector2(-r * 0.26, -r * 0.02)]), w)
+			canvas.draw_line(c + Vector2(-r * 0.30, r * 0.44), c + Vector2(r * 0.30, r * 0.44), w, th * 1.25, true)
+		"slide":
+			canvas.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.56, -r * 0.44), c + Vector2(-r * 0.20, -r * 0.30), c + Vector2(r * 0.16, r * 0.26), c + Vector2(r * 0.58, r * 0.40)]), w, th * 1.25, true)
+			canvas.draw_circle(c + Vector2(r * 0.10, -r * 0.28), r * 0.20, w)
+		"split":
+			canvas.draw_polyline(PackedVector2Array([c + Vector2(0, r * 0.58), c + Vector2(0, r * 0.10), c + Vector2(-r * 0.38, -r * 0.34)]), w, th, true)
+			canvas.draw_line(c + Vector2(0, r * 0.10), c + Vector2(r * 0.38, -r * 0.34), w, th, true)
+			for sx: float in [-1.0, 1.0]:
+				var q := c + Vector2(sx * r * 0.42, -r * 0.40)
+				canvas.draw_colored_polygon(PackedVector2Array([q + Vector2(sx * r * 0.16, -r * 0.20), q + Vector2(sx * r * 0.14, r * 0.22), q + Vector2(-sx * r * 0.26, -r * 0.14)]), w)
+		"watch":
+			var eye := PackedVector2Array()
+			for i in 20:
+				var t := TAU * float(i) / 20.0
+				eye.append(c + Vector2(cos(t) * r * 0.62, sin(t) * r * 0.38))
+			canvas.draw_colored_polygon(eye, w)
+			if solid:
+				canvas.draw_circle(c, r * 0.24, Color(0.30, 0.18, 0.46))
+				canvas.draw_circle(c + Vector2(-r * 0.08, -r * 0.08), r * 0.08, Color.WHITE)
 		"ring", "gold_ring":
-			var rc := GOLD_LIGHT if kind == "gold_ring" else w
-			canvas.draw_arc(c, r * 0.48, 0.0, TAU, 16, rc, 3.0, true)
+			canvas.draw_arc(c, r * 0.46, 0.0, TAU, 24, GOLD_LIGHT if kind == "gold_ring" and solid else w, th * 1.35, true)
+			if kind == "gold_ring":
+				draw_star5(canvas, c, r * 0.26, w)
 		"hex", "tile":
 			var pts := PackedVector2Array()
 			for i in 6:
-				var a := TAU * float(i) / 6.0
-				pts.append(c + Vector2(cos(a), sin(a)) * r * 0.52)
+				var t := TAU * float(i) / 6.0 + (PI / 6.0 if kind == "hex" else 0.0)
+				pts.append(c + Vector2(cos(t), sin(t)) * r * 0.58)
 			canvas.draw_colored_polygon(pts, w)
 		"layers":
-			for k in 3:
-				var y := -r * 0.35 + k * r * 0.35
-				canvas.draw_line(c + Vector2(-r * 0.48, y), c + Vector2(r * 0.48, y), w, 2.6, true)
+			for i in 3:
+				var y := -r * 0.36 + float(i) * r * 0.36
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.60, y), c + Vector2(0, y - r * 0.20), c + Vector2(r * 0.60, y), c + Vector2(0, y + r * 0.20)]), Color(w, w.a * (1.0 - 0.18 * float(i))))
 		"crown":
-			draw_crown(canvas, c + Vector2(0, 1.0), r / 26.0, true)
+			if solid:
+				draw_crown(canvas, c + Vector2(0, 1.0), r / 24.0, true)
 		"trophy":
-			draw_star5(canvas, c, r * 0.52, GOLD_LIGHT)
+			if solid:
+				draw_trophy(canvas, c + Vector2(0, r * 0.04), r / 31.0)
 		"wind":
-			for k in 2:
-				var y := -r * 0.2 + k * r * 0.4
-				canvas.draw_line(c + Vector2(-r * 0.45, y), c + Vector2(r * 0.45, y), w, 2.4, true)
+			for i in 3:
+				var y := -r * 0.32 + float(i) * r * 0.32
+				var x1 := r * (0.30 + 0.20 * float((i + 1) % 2))
+				canvas.draw_line(c + Vector2(-r * 0.55, y), c + Vector2(x1, y), w, th, true)
+				canvas.draw_arc(c + Vector2(x1, y - r * 0.13), r * 0.13, -PI * 0.5, PI * 0.5, 8, w, th * 0.8, true)
 		_:
 			draw_star5(canvas, c, r * 0.46, w)
+
+
+const SKIES := {
+	"home_meadow": [Color(0.38, 0.76, 0.98), Color(0.84, 0.97, 0.80)],
+	"beach_bay": [Color(0.20, 0.70, 0.98), Color(0.72, 0.96, 0.96)],
+	"mushroom_forest": [Color(0.34, 0.26, 0.68), Color(0.74, 0.54, 0.94)],
+	"candy_clouds": [Color(1.0, 0.58, 0.80), Color(1.0, 0.90, 0.84)],
+	"snowy_peaks": [Color(0.28, 0.60, 0.96), Color(0.84, 0.95, 1.0)],
+	"wizards_tower": [Color(0.20, 0.16, 0.50), Color(0.56, 0.42, 0.92)],
+	"fairy_ballet": [Color(0.96, 0.56, 0.82), Color(0.90, 0.84, 1.0)],
+	"jungle_forest": [Color(0.20, 0.62, 0.58), Color(0.74, 0.94, 0.62)],
+	"sky_castle": [Color(0.36, 0.64, 1.0), Color(1.0, 0.88, 0.62)],
+	"whisker_cup": [Color(0.44, 0.30, 0.86), Color(1.0, 0.70, 0.62)],
+}
+
+
+## A window onto the course's sky: deep gradient, turning light rays and soft
+## round clouds along the bottom, in a thick glossy frame.
+static func draw_course_sky(canvas: CanvasItem, rect: Rect2, course_id: String, t: float, rad := 34) -> void:
+	var sky: Array = SKIES.get(course_id, SKIES.home_meadow)
+	draw_sky(canvas, rect, sky[0], sky[1], t, rad)
+
+
+## A glossy window of sky with slow light rays, to stand a 3D scene in front of.
+static func draw_sky(canvas: CanvasItem, rect: Rect2, top: Color, bot: Color, t: float, rad := 34) -> void:
+	var bw := 6 if rad > 24 else 4
+	UiTheme.draw_story_rect(canvas, rect, top, Color.WHITE, rad, 8.0 if rad > 24 else 4.0, {"shadow": 14 if rad > 24 else 4, "border_w": bw, "sheen": 0.0})
+	var d := 8.0 if rad > 24 else 4.0
+	var inner := Rect2(rect.position, rect.size - Vector2(0, d)).grow(-float(bw))
+	var ci := canvas.get_canvas_item()
+	StoryBox._shade(ci, inner, float(rad - bw), Color(bot, 0.0), bot, 0.15, 1.0)
+	var c := inner.position + inner.size * Vector2(0.5, 0.52)
+	var reach := minf(inner.size.x, inner.size.y) * 0.5
+	for i in 12:
+		var a := TAU * float(i) / 12.0 + t * 0.12
+		var p1 := c + Vector2(cos(a), sin(a)) * reach * 0.98
+		var p2 := c + Vector2(cos(a + 0.24), sin(a + 0.24)) * reach * 0.98
+		canvas.draw_polygon(PackedVector2Array([c, p1, p2]), PackedColorArray([Color(1, 1, 1, 0.34), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0)]))
+	# Curved gloss over the glass.
+	StoryBox._shade(ci, Rect2(inner.position + Vector2(4, 3), Vector2(inner.size.x - 8.0, inner.size.y * 0.16)), maxf(float(rad - bw) - 4.0, 2.0), Color(1, 1, 1, 0.42), Color(1, 1, 1, 0.04), 0.0, 1.0, 10.0)
 
 
 ## Animated bespoke storybook illustration for each of the 9 courses + Whisker Cup.

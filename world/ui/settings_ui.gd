@@ -27,11 +27,24 @@ var _open_t := 0.0
 var _open_age := 0.0
 var _nav_cd := 0.0
 var _dragging_row := -1
+var _bg: ColorRect
+## Each switch's knob, 0 (off) .. 1 (on), so it slides across instead of jumping.
+var _knobs: Dictionary = {}
+
+const ROW_COLS := {
+	"easy_mode": Color(1.0, 0.74, 0.28), "fps_120": Color(0.22, 0.74, 0.96), "music_vol": Color(0.98, 0.48, 0.66),
+	"sfx_vol": Color(0.28, 0.78, 0.56), "haptics": Color(0.98, 0.58, 0.32), "cam_sens": Color(0.64, 0.50, 0.98),
+	"left_handed": Color(0.30, 0.62, 0.98), "warp_home": Color(0.96, 0.46, 0.54),
+}
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_bg = UiTheme.backdrop(Color(0.56, 0.72, 1.0))
+	_bg.show_behind_parent = true
+	_bg.modulate.a = 0.0
+	add_child(_bg)
 	_fit()
 	get_viewport().size_changed.connect(_fit)
 	Game.input_mode_changed.connect(_on_refresh)
@@ -59,36 +72,46 @@ func _fit() -> void:
 
 
 func card_rect() -> Rect2:
-	var w := clampf(size.x * 0.56, 540.0, 740.0)
-	var h := clampf(size.y * 0.84, 520.0, 680.0)
+	var w := clampf(size.x * 0.60, 600.0, 900.0)
+	var h := clampf(size.y * 0.90, 560.0, 880.0)
 	return Rect2((size - Vector2(w, h)) * 0.5, Vector2(w, h))
 
 
 func _close_center() -> Vector2:
 	var r := card_rect()
-	return Vector2(r.end.x - 40.0, r.position.y + 40.0)
+	return Vector2(r.end.x - 50.0, r.position.y + 48.0)
 
 
 func _row_rect(idx: int) -> Rect2:
 	var r := card_rect()
-	var top := r.position.y + 84.0
-	var avail := r.size.y - 112.0
+	var top := r.position.y + 100.0
+	var avail := r.size.y - 138.0
 	var step := avail / float(ROWS.size())
-	var h := step - 8.0
-	return Rect2(Vector2(r.position.x + 24.0, top + idx * step), Vector2(r.size.x - 48.0, h))
+	var h := step - 10.0
+	return Rect2(Vector2(r.position.x + 32.0, top + idx * step), Vector2(r.size.x - 64.0, h))
 
 
 func _control_rect(row_r: Rect2) -> Rect2:
-	var cw := minf(210.0, row_r.size.x * 0.38)
-	var ch := minf(40.0, row_r.size.y - 12.0)
-	return Rect2(Vector2(row_r.end.x - cw - 12.0, row_r.position.y + (row_r.size.y - ch) * 0.5), Vector2(cw, ch))
+	var cw := minf(260.0, row_r.size.x * 0.36)
+	var ch := minf(50.0, row_r.size.y - 18.0)
+	return Rect2(Vector2(row_r.end.x - cw - 18.0, row_r.position.y + (row_r.size.y - 7.0 - ch) * 0.5), Vector2(cw, ch))
 
 
 func _process(delta: float) -> void:
 	_open_age += delta
 	if _open_t < 1.0:
-		_open_t = minf(1.0, _open_t + delta * 6.5)
+		_open_t = minf(1.0, _open_t + delta * 3.4)
 		queue_redraw()
+	for row in ROWS:
+		if row.kind in ["toggle", "fps"]:
+			var want := 1.0 if bool(Game.get_setting(row.id, false)) else 0.0
+			var now := float(_knobs.get(row.id, want))
+			if absf(now - want) > 0.004:
+				now = lerpf(now, want, 1.0 - exp(-delta * 16.0))
+				queue_redraw()
+			else:
+				now = want
+			_knobs[row.id] = now
 	_nav_cd = maxf(0.0, _nav_cd - delta)
 	if _open_age < 0.12:
 		return
@@ -112,6 +135,11 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	# A finger also arrives as a pretend mouse click: counting both would flip every
+	# switch straight back again.
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == InputEvent.DEVICE_ID_EMULATION:
+		accept_event()
+		return
 	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 		var pos: Vector2 = event.position
 		var pressed: bool = event.pressed
@@ -119,7 +147,7 @@ func _gui_input(event: InputEvent) -> void:
 			_dragging_row = -1
 			return
 		accept_event()
-		if pos.distance_to(_close_center()) < 34.0 or not card_rect().has_point(pos):
+		if pos.distance_to(_close_center()) < 42.0 or not card_rect().has_point(pos):
 			Sfx.play("click")
 			closed.emit()
 			return
@@ -215,119 +243,127 @@ func _sens_index() -> int:
 
 
 func _draw() -> void:
-	var pop := 1.0 - pow(1.0 - _open_t, 3.0)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.07, 0.05, 0.14, 0.56 * pop))
+	var pop := UiTheme.ease_out_back(_open_t)
+	_bg.modulate.a = clampf(_open_t * 2.0, 0.0, 1.0)
 	var r := card_rect()
 	var center := r.get_center()
-	draw_set_transform_matrix(Transform2D(0.0, center) * Transform2D(0.0, Vector2.ONE * lerpf(0.92, 1.0, pop), 0.0, Vector2.ZERO) * Transform2D(0.0, -center))
-	UiTheme.draw_glass_rect(self, r, Color(0.14, 0.10, 0.26, 0.92), Color(1.0, 1.0, 1.0, 0.55), 28, 18, 3)
+	draw_set_transform_matrix(Transform2D(0.0, center) * Transform2D((1.0 - _open_t) * -0.06, Vector2(lerpf(0.82, 1.0, pop), lerpf(0.72, 1.0, pop)), 0.0, Vector2.ZERO) * Transform2D(0.0, -center))
+	var rim := Color(0.40, 0.66, 1.0)
+	UiTheme.draw_story_rect(self, r, Color(1.0, 0.98, 0.95), rim, 42, 14.0, {"border_w": 5, "shadow": 30, "stitch": Color(rim, 0.45), "stitch_inset": 13.0, "dots": Color(rim, 0.07)})
+	UiTheme.draw_puffy(self, r.position + Vector2(44.0, 68.0), "Settings", HORIZONTAL_ALIGNMENT_LEFT, -1, 54, Color(0.36, 0.66, 1.0), Color(0.12, 0.22, 0.56), {"sticker": true})
+	UiTheme.draw_close(self, _close_center(), 32.0)
 
 	var fb := UiTheme.font_bold()
-	var fr := UiTheme.font_regular()
-	draw_string(fb, Vector2(r.position.x + 28.0, r.position.y + 50.0), "Settings", HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 100.0, 30, Color(1, 1, 1, 0.97))
-
-	# Close X circle.
-	var cc := _close_center()
-	UiTheme.draw_gloss_circle(self, cc, 22.0, Color(0.96, 0.42, 0.50, 0.9), Color(1, 1, 1, 0.85))
-	draw_line(cc + Vector2(-8, -8), cc + Vector2(8, 8), Color.WHITE, 3.2, true)
-	draw_line(cc + Vector2(8, -8), cc + Vector2(-8, 8), Color.WHITE, 3.2, true)
-
 	for i in ROWS.size():
 		var row: Dictionary = ROWS[i]
 		var rr := _row_rect(i)
 		var sel := i == _selected
-		var bg := Color(0.26, 0.20, 0.44, 0.85) if sel else Color(0.18, 0.14, 0.32, 0.65)
-		var border := Color(1.0, 0.85, 0.40, 0.92) if sel else Color(1.0, 1.0, 1.0, 0.22)
-		if row.kind == "action":
-			bg = Color(0.95, 0.46, 0.54, 0.92) if sel else Color(0.86, 0.38, 0.48, 0.84)
-			border = Color(1.0, 0.96, 0.72, 0.96) if sel else Color(1.0, 1.0, 1.0, 0.65)
-		UiTheme.draw_glass_rect(self, rr, bg, border, 16, 4, 2)
-
-		var ic := Vector2(rr.position.x + 30.0, rr.get_center().y)
-		_draw_row_icon(row.id, ic)
-		var tx := rr.position.x + 60.0
-		var tw := rr.size.x - 280.0 if row.kind != "action" else rr.size.x - 90.0
-		draw_string(fb, Vector2(tx, rr.position.y + rr.size.y * 0.46), row.title, HORIZONTAL_ALIGNMENT_LEFT, tw, 19, Color.WHITE)
-		draw_string(fr, Vector2(tx, rr.position.y + rr.size.y * 0.80), row.sub, HORIZONTAL_ALIGNMENT_LEFT, tw, 13, Color(0.92, 0.90, 1.0, 0.82))
+		var col: Color = ROW_COLS.get(row.id, UiTheme.AQUA)
+		var act: bool = row.kind == "action"
+		UiTheme.draw_story_rect(self, rr, col if act else col.lerp(Color.WHITE, 0.82), UiTheme.GOLD if sel else Color.WHITE, 28, 7.0,
+			{"border_w": 5 if sel else 4, "shadow": 8, "lip": col.darkened(0.22) if act else col.lerp(Color.WHITE, 0.30)})
+		var ih := minf(rr.size.y - 24.0, 58.0)
+		var ic := Vector2(rr.position.x + 52.0, rr.position.y + (rr.size.y - 7.0) * 0.5)
+		UiTheme.draw_gloss_circle(self, ic, ih * 0.5, col if not act else Color(1.0, 0.84, 0.42), Color.WHITE)
+		var id: String = row.id
+		if not UiPuff.draw(self, "set_" + id, ic, ih * 0.62, 32.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: _draw_row_icon(ci, id, at, s)):
+			_draw_row_icon(self, id, ic, ih / 50.0)
+			draw_set_transform_matrix(Transform2D(0.0, center) * Transform2D(0.0, -center))
+		var tx := rr.position.x + 98.0
+		var mid := rr.position.y + (rr.size.y - 7.0) * 0.5
+		if act:
+			UiTheme.draw_puffy(self, Vector2(tx, mid + 11.0), row.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE, col.darkened(0.55))
+			continue
+		UiTheme.draw_puffy(self, Vector2(tx, mid + 1.0), row.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, col.lerp(Color.WHITE, 0.06), col.darkened(0.62), {"sticker": true, "shadow": 0.08})
+		draw_string(fb, Vector2(tx, mid + 25.0), row.sub, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 400.0, 15, Color(0.44, 0.36, 0.56))
 
 		var cr := _control_rect(rr)
 		match row.kind:
 			"toggle":
-				var on := bool(Game.get_setting(row.id, false))
-				_draw_pill_toggle(cr, on, "ON", "OFF")
+				_draw_switch(cr, float(_knobs.get(id, 0.0)), "On", "Off")
 			"fps":
-				var on := bool(Game.get_setting(row.id, false))
-				_draw_pill_toggle(cr, on, "120 FPS", "60 FPS")
+				_draw_switch(cr, float(_knobs.get(id, 0.0)), "120", "60")
 			"slider":
-				var v := float(Game.get_setting(row.id, 1.0))
-				_draw_slider(cr, v)
+				_draw_slider(cr, float(Game.get_setting(row.id, 1.0)), col)
 			"sens":
-				_draw_sens(cr, _sens_index())
+				_draw_sens(cr, _sens_index(), col)
 
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-func _draw_pill_toggle(cr: Rect2, on: bool, on_txt: String, off_txt: String) -> void:
-	var fill := Color(0.28, 0.82, 0.58, 0.95) if on else Color(0.32, 0.30, 0.46, 0.88)
-	UiTheme.draw_glass_rect(self, cr, fill, Color(1, 1, 1, 0.72), int(cr.size.y * 0.5), 3, 2)
-	var knob_r := cr.size.y * 0.38
-	var kx := cr.end.x - knob_r - 6.0 if on else cr.position.x + knob_r + 6.0
-	draw_circle(Vector2(kx, cr.get_center().y), knob_r, Color.WHITE)
-	var fb := UiTheme.font_bold()
-	draw_string(fb, Vector2(cr.position.x, cr.get_center().y + 6.0), on_txt if on else off_txt, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, 16, Color.WHITE)
+## A chunky light switch: a dished track and a big shiny knob.
+func _draw_switch(cr: Rect2, k: float, on_txt: String, off_txt: String) -> void:
+	var track := Rect2(Vector2(cr.end.x - 150.0, cr.position.y), Vector2(150.0, cr.size.y))
+	var fill := Color(0.70, 0.68, 0.80).lerp(Color(0.26, 0.82, 0.54), k)
+	var rad := int(track.size.y * 0.5)
+	UiTheme.draw_story_rect(self, track, fill, Color.WHITE, rad, 0.0, {"border_w": 4, "shadow": 4, "sheen": 0.0})
+	StoryBox._shade(get_canvas_item(), track.grow(-4.0), float(rad - 4), Color(0.10, 0.04, 0.24, 0.34), Color(0.10, 0.04, 0.24, 0.0), 0.0, 0.55)
+	var kr := track.size.y * 0.5 + 1.0
+	var kx := lerpf(track.position.x + kr + 1.0, track.end.x - kr - 1.0, k)
+	var lbl := on_txt if k > 0.5 else off_txt
+	var lx := track.position.x + (12.0 if k > 0.5 else kr * 2.0 - 4.0)
+	UiTheme.draw_puffy(self, Vector2(lx, track.get_center().y + 8.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, track.size.x - kr * 2.0 - 8.0, 23, Color.WHITE, fill.darkened(0.5), {"shadow": 0.0})
+	UiTheme.draw_gloss_circle(self, Vector2(kx, track.get_center().y - 1.0), kr, Color(1.0, 0.98, 0.94), Color.WHITE)
 
 
-func _draw_slider(cr: Rect2, val: float) -> void:
+## Five jelly beans that light up one by one, each a bit taller.
+func _draw_slider(cr: Rect2, val: float, col: Color) -> void:
 	var steps := 5
-	var gap := 6.0
+	var gap := 8.0
 	var bw := (cr.size.x - gap * float(steps - 1)) / float(steps)
 	var filled := int(roundf(val * float(steps)))
 	for k in steps:
-		var br := Rect2(Vector2(cr.position.x + k * (bw + gap), cr.position.y + 6.0), Vector2(bw, cr.size.y - 12.0))
-		var col := Color(0.38, 0.86, 0.98, 0.95) if k < filled else Color(0.28, 0.25, 0.42, 0.78)
-		UiTheme.draw_glass_rect(self, br, col, Color(1, 1, 1, 0.55 if k < filled else 0.22), 8, 2, 1)
+		var h := lerpf(cr.size.y * 0.52, cr.size.y + 4.0, float(k) / float(steps - 1))
+		var br := Rect2(Vector2(cr.position.x + k * (bw + gap), cr.end.y + 2.0 - h), Vector2(bw, h))
+		var on := k < filled
+		UiTheme.draw_story_rect(self, br, col if on else Color(0.80, 0.78, 0.88), Color.WHITE, 14, 5.0 if on else 2.0, {"border_w": 3, "shadow": 5 if on else 2})
 
 
-func _draw_sens(cr: Rect2, active: int) -> void:
-	var fb := UiTheme.font_bold()
-	var gap := 4.0
+func _draw_sens(cr: Rect2, active: int, col: Color) -> void:
+	var gap := 6.0
 	var bw := (cr.size.x - gap * 2.0) / 3.0
 	for k in 3:
-		var br := Rect2(Vector2(cr.position.x + k * (bw + gap), cr.position.y + 2.0), Vector2(bw, cr.size.y - 4.0))
-		var col := Color(0.68, 0.52, 0.98, 0.95) if k == active else Color(0.26, 0.23, 0.40, 0.78)
-		UiTheme.draw_glass_rect(self, br, col, Color(1, 1, 1, 0.8 if k == active else 0.25), 10, 2, 1)
-		draw_string(fb, Vector2(br.position.x, br.get_center().y + 5.0), SENS_LABELS[k], HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 13, Color.WHITE)
+		var br := Rect2(Vector2(cr.position.x + k * (bw + gap), cr.position.y), Vector2(bw, cr.size.y))
+		var on := k == active
+		UiTheme.draw_story_rect(self, br, col if on else Color(0.90, 0.88, 0.96), Color.WHITE, 18, 5.0 if on else 3.0, {"border_w": 3, "shadow": 5})
+		if on:
+			UiTheme.draw_puffy(self, Vector2(br.position.x, br.get_center().y + 4.0), SENS_LABELS[k], HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 18, Color.WHITE, col.darkened(0.5), {"shadow": 0.0})
+		else:
+			draw_string(UiTheme.font_bold(), Vector2(br.position.x, br.get_center().y + 4.0), SENS_LABELS[k], HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 17, Color(0.50, 0.44, 0.62))
 
 
-func _draw_row_icon(id: String, c: Vector2) -> void:
+func _draw_row_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
+	ci.draw_set_transform(c, 0.0, Vector2.ONE * s)
+	c = Vector2.ZERO
 	var w := Color(1, 1, 1, 0.95)
 	match id:
 		"easy_mode":
-			draw_circle(c + Vector2(0, 4), 8.0, Color(1.0, 0.86, 0.42))
+			ci.draw_circle(c + Vector2(0, 4), 8.0, w)
 			for k in 4:
 				var a := lerpf(-2.4, -0.74, float(k) / 3.0)
-				draw_circle(c + Vector2(cos(a), sin(a)) * 13.0 + Vector2(0, 2), 3.6, Color(1.0, 0.86, 0.42))
+				ci.draw_circle(c + Vector2(cos(a), sin(a)) * 13.0 + Vector2(0, 2), 3.6, w)
 		"fps_120":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(3, -14), c + Vector2(-8, 1), c + Vector2(0, 1), c + Vector2(-3, 14), c + Vector2(9, -2), c + Vector2(1, -2)]), Color(0.55, 0.96, 1.0))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(3, -14), c + Vector2(-8, 1), c + Vector2(0, 1), c + Vector2(-3, 14), c + Vector2(9, -2), c + Vector2(1, -2)]), w)
 		"music_vol":
-			draw_circle(c + Vector2(-5, 7), 5.0, w)
-			draw_line(c + Vector2(0, 7), c + Vector2(0, -11), w, 2.8, true)
-			draw_line(c + Vector2(0, -11), c + Vector2(10, -7), w, 3.6, true)
+			ci.draw_circle(c + Vector2(-5, 7), 5.0, w)
+			ci.draw_line(c + Vector2(0, 7), c + Vector2(0, -11), w, 2.8, true)
+			ci.draw_line(c + Vector2(0, -11), c + Vector2(10, -7), w, 3.6, true)
 		"sfx_vol":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-10, -4), c + Vector2(-4, -4), c + Vector2(2, -10), c + Vector2(2, 10), c + Vector2(-4, 4), c + Vector2(-10, 4)]), w)
-			draw_arc(c + Vector2(3, 0), 6.0, -0.9, 0.9, 8, w, 2.4, true)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-10, -4), c + Vector2(-4, -4), c + Vector2(2, -10), c + Vector2(2, 10), c + Vector2(-4, 4), c + Vector2(-10, 4)]), w)
+			ci.draw_arc(c + Vector2(3, 0), 6.0, -0.9, 0.9, 8, w, 2.4, true)
 		"haptics":
-			draw_rect(Rect2(c + Vector2(-6, -10), Vector2(12, 20)), w, false, 2.6)
-			draw_arc(c + Vector2(-10, 0), 5.0, PI * 0.65, PI * 1.35, 6, Color(1.0, 0.82, 0.45), 2.4, true)
-			draw_arc(c + Vector2(10, 0), 5.0, -PI * 0.35, PI * 0.35, 6, Color(1.0, 0.82, 0.45), 2.4, true)
+			ci.draw_rect(Rect2(c + Vector2(-6, -10), Vector2(12, 20)), w, false, 2.6)
+			ci.draw_arc(c + Vector2(-10, 0), 5.0, PI * 0.65, PI * 1.35, 6, w, 2.4, true)
+			ci.draw_arc(c + Vector2(10, 0), 5.0, -PI * 0.35, PI * 0.35, 6, w, 2.4, true)
 		"cam_sens":
-			draw_arc(c, 10.5, 0.0, TAU, 20, w, 2.4, true)
-			draw_circle(c, 4.0, Color(0.75, 0.68, 1.0))
+			ci.draw_arc(c, 10.5, 0.0, TAU, 20, w, 2.4, true)
+			ci.draw_circle(c, 4.0, Color(0.75, 0.68, 1.0))
 		"left_handed":
-			draw_line(c + Vector2(-12, 0), c + Vector2(12, 0), w, 2.6, true)
-			draw_polyline(PackedVector2Array([c + Vector2(-6, -6), c + Vector2(-12, 0), c + Vector2(-6, 6)]), w, 2.6, true)
-			draw_polyline(PackedVector2Array([c + Vector2(6, -6), c + Vector2(12, 0), c + Vector2(6, 6)]), w, 2.6, true)
+			ci.draw_line(c + Vector2(-12, 0), c + Vector2(12, 0), w, 2.6, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-6, -6), c + Vector2(-12, 0), c + Vector2(-6, 6)]), w, 2.6, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(6, -6), c + Vector2(12, 0), c + Vector2(6, 6)]), w, 2.6, true)
 		"warp_home":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-13, 0), c + Vector2(0, -13), c + Vector2(13, 0)]), w)
-			draw_rect(Rect2(c + Vector2(-9, 0), Vector2(18, 12)), w)
-			draw_rect(Rect2(c + Vector2(-3, 4), Vector2(6, 8)), Color(0.86, 0.38, 0.48))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-13, 0), c + Vector2(0, -13), c + Vector2(13, 0)]), w)
+			ci.draw_rect(Rect2(c + Vector2(-9, 0), Vector2(18, 12)), w)
+			ci.draw_rect(Rect2(c + Vector2(-3, 4), Vector2(6, 8)), Color(0.86, 0.38, 0.48))
+	ci.draw_set_transform(Vector2.ZERO)

@@ -88,7 +88,9 @@ var _copy_centers: Array[Vector2] = []
 var _copy_hover := -1
 var _copy_shake: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var _copy_burst: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
-const COPY_BTN_R := 56.0
+const COPY_BTN_R := 62.0
+## The dimmed, sparkling backdrop behind the How-to-Play card.
+var _intro_back: ColorRect
 
 
 func _ready() -> void:
@@ -115,9 +117,9 @@ func _on_input_mode_changed(_is_gamepad: bool) -> void:
 func _build_leave_button() -> void:
 	_leave_btn = Button.new()
 	_leave_btn.text = "Back to School"
-	_leave_btn.custom_minimum_size = Vector2(190, 50)
+	_leave_btn.custom_minimum_size = Vector2(216, 56)
 	_leave_btn.focus_mode = Control.FOCUS_NONE
-	UiTheme.style_button(_leave_btn, UiTheme.CORAL, {"radius": 22, "depth": 5.0, "font_size": 18})
+	UiTheme.style_button(_leave_btn, UiTheme.CORAL, {"radius": 26, "depth": 6.0, "font_size": 22})
 	_leave_btn.pressed.connect(func() -> void:
 		Sfx.play("click")
 		leave_requested.emit())
@@ -128,7 +130,7 @@ func _fit() -> void:
 	position = Vector2.ZERO
 	size = get_viewport().get_visible_rect().size
 	if _leave_btn:
-		_leave_btn.position = Vector2((size.x - 190.0) * 0.5, 120.0)
+		_leave_btn.position = Vector2(20.0 + UiTheme.safe_margins(get_viewport()).x, 238.0)
 	_update_copy_layout()
 	_sync_touch_blocks()
 	queue_redraw()
@@ -136,9 +138,9 @@ func _fit() -> void:
 
 func _update_copy_layout() -> void:
 	_copy_centers.clear()
-	var gap := 136.0
+	var gap := 148.0
 	var start_x := size.x * 0.5 - gap * 1.5
-	var cy := size.y - 104.0
+	var cy := size.y - 110.0
 	for i in COPY_MOVES.size():
 		_copy_centers.append(Vector2(start_x + i * gap, cy))
 	_copy_bar_rect = Rect2(Vector2(start_x - COPY_BTN_R - 24.0, cy - COPY_BTN_R - 30.0),
@@ -146,9 +148,9 @@ func _update_copy_layout() -> void:
 
 
 func _intro_rect() -> Rect2:
-	var w := minf(820.0, size.x - 80.0)
-	var h := 370.0
-	return Rect2(Vector2((size.x - w) * 0.5, maxf(170.0, size.y * 0.5 - h * 0.5 + 10.0)), Vector2(w, h))
+	var w := minf(1120.0, size.x - 80.0)
+	var h := 540.0
+	return Rect2(Vector2((size.x - w) * 0.5, maxf(150.0, size.y * 0.5 - h * 0.5 + 30.0)), Vector2(w, h))
 
 
 func _sync_touch_blocks() -> void:
@@ -206,6 +208,12 @@ func show_intro(id: String, secs := 6.0) -> void:
 	_intro_id = id
 	_intro_len = secs
 	_intro_t = secs
+	if _intro_back == null:
+		_intro_back = UiTheme.backdrop(INTRO[id].accent)
+		_intro_back.show_behind_parent = true
+		add_child(_intro_back)
+	if _leave_btn:
+		_leave_btn.visible = false
 	Sfx.play("pop", null, 1.1, -4.0)
 	_sync_touch_blocks()
 	queue_redraw()
@@ -221,6 +229,11 @@ func hide_intro(notify := true) -> void:
 		return
 	_intro_id = ""
 	_intro_t = 0.0
+	if _intro_back:
+		_intro_back.queue_free()
+		_intro_back = null
+	if _leave_btn:
+		_leave_btn.visible = true
 	_sync_touch_blocks()
 	queue_redraw()
 	if notify:
@@ -271,90 +284,81 @@ func show_victory(title: String, earned_stars: int, total_stars: int, coins_won:
 	_victory_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_victory_root)
 
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.10, 0.08, 0.22, 0.52)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_victory_root.add_child(dim)
+	_victory_root.add_child(UiTheme.backdrop(UiTheme.GOLD, 0.92))
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(640, 430)
-	panel.add_theme_stylebox_override("panel", UiTheme.story_box(Color(1.0, 0.97, 0.90), UiTheme.GOLD, 34, 10.0, {
-		"border_w": 4, "shadow": 22, "stitch": Color(0.92, 0.66, 0.16, 0.5), "stitch_inset": 11.0,
-		"dots": Color(1.0, 0.78, 0.24, 0.10), "margin": 26.0}))
+	panel.custom_minimum_size = Vector2(900, 600)
+	panel.add_theme_stylebox_override("panel", UiTheme.story_box(Color(1.0, 0.97, 0.90), UiTheme.GOLD, 46, 14.0, {
+		"border_w": 6, "shadow": 28, "stitch": Color(0.92, 0.66, 0.16, 0.5), "stitch_inset": 13.0,
+		"dots": Color(1.0, 0.78, 0.24, 0.10), "margin": 32.0}))
 	_victory_root.add_child(panel)
 
-	var fb := UiTheme.font_bold()
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 16)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(vb)
 
-	var ribbon := _VictoryRibbon.new()
-	ribbon.text = title
-	ribbon.custom_minimum_size = Vector2(520, 70)
-	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	vb.add_child(ribbon)
+	var ttl := _VictoryTitle.new()
+	ttl.text = title
+	ttl.custom_minimum_size = Vector2(820, 92)
+	vb.add_child(ttl)
 
 	var star_row := _StarRow.new()
 	star_row.earned = earned_stars
 	star_row.total = total_stars
-	star_row.custom_minimum_size = Vector2(0, 74)
+	star_row.custom_minimum_size = Vector2(0, 136)
 	vb.add_child(star_row)
 
-	var chips := _RewardChips.new()
+	var chips := RaceHud._RewardChipsCtrl.new()
 	chips.coins = coins_won
 	chips.xp = xp_won
-	chips.custom_minimum_size = Vector2(0, 52)
+	chips.custom_minimum_size = Vector2(540, 76)
+	chips.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vb.add_child(chips)
 
 	if badge_text != "":
 		var bdg := Label.new()
 		bdg.text = badge_text
 		bdg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bdg.add_theme_font_override("font", fb)
-		bdg.add_theme_font_size_override("font_size", 21)
-		bdg.add_theme_color_override("font_color", UiTheme.CORAL.darkened(0.15))
-		bdg.add_theme_color_override("font_outline_color", Color.WHITE)
-		bdg.add_theme_constant_override("outline_size", 6)
+		bdg.add_theme_font_override("font", UiTheme.font_bold())
+		bdg.add_theme_font_size_override("font_size", 28)
+		UiTheme.puff_control(bdg, 28, func() -> Array: return [UiTheme.CORAL, UiTheme.CORAL.darkened(0.55), {"sticker": true, "shadow": 0.1}])
 		vb.add_child(bdg)
 
 	var row1 := HBoxContainer.new()
 	row1.alignment = BoxContainer.ALIGNMENT_CENTER
-	row1.add_theme_constant_override("separation", 16)
+	row1.add_theme_constant_override("separation", 20)
 	vb.add_child(row1)
-	var again := _pill_button("Play Again", UiTheme.MINT, 220, 62, "A", func() -> void:
+	var again := _pill_button("Play Again", UiTheme.MINT, 300, 80, "A", func() -> void:
 		Sfx.play("click")
 		play_again_requested.emit())
+	UiTheme.add_glint(again, 30.0, 8.0)
 	row1.add_child(again)
-	row1.add_child(_pill_button("Back to School", UiTheme.CORAL, 220, 62, "B", func() -> void:
+	row1.add_child(_pill_button("Back to School", UiTheme.CORAL, 300, 80, "B", func() -> void:
 		Sfx.play("click")
 		leave_requested.emit()))
 
 	var row2 := HBoxContainer.new()
 	row2.alignment = BoxContainer.ALIGNMENT_CENTER
-	row2.add_theme_constant_override("separation", 14)
+	row2.add_theme_constant_override("separation", 20)
 	vb.add_child(row2)
 	var labels := {"stop_go": "Stop / Go", "copy_teacher": "Copy Teacher", "color_dash": "Color Dash"}
 	for other_id in ["stop_go", "copy_teacher", "color_dash"]:
 		if other_id == game_id:
 			continue
 		var oid: String = other_id
-		row2.add_child(_pill_button("Try " + labels[oid], UiTheme.AQUA, 210, 52, "", func() -> void:
+		row2.add_child(_pill_button("Try " + labels[oid], UiTheme.AQUA if oid == "color_dash" else (UiTheme.LAVENDER if oid == "copy_teacher" else UiTheme.GOLD), 280, 62, "", func() -> void:
 			Sfx.play("click")
 			switch_game_requested.emit(oid)))
 
-	panel.modulate.a = 0.0
-	panel.scale = Vector2.ONE * 0.86
-	(func() -> void:
-		if is_instance_valid(panel):
-			panel.pivot_offset = panel.size * 0.5).call_deferred()
-	var tw := panel.create_tween().set_parallel(true)
-	tw.tween_property(panel, "modulate:a", 1.0, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(panel, "scale", Vector2.ONE, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var paper := RaceHud._Confetti.new()
+	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_victory_root.add_child(paper)
+	UiTheme.pop_in(panel)
 	if Game.gamepad_mode:
 		again.grab_focus.call_deferred()
 	_sync_touch_blocks()
@@ -374,14 +378,14 @@ func _pill_button(txt: String, col: Color, w: float, h: float, pad_glyph: String
 	var b := Button.new()
 	b.text = txt
 	b.custom_minimum_size = Vector2(w, h)
-	UiTheme.style_button(b, col, {"radius": 24, "depth": 6.0, "font_size": 20})
+	UiTheme.style_button(b, col, {"radius": 30, "depth": 8.0, "font_size": 30 if h >= 76.0 else 23})
 	b.pressed.connect(cb)
 	if pad_glyph != "":
 		var badge := _PadBadge.new()
 		badge.glyph = pad_glyph
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.position = Vector2(w - 22.0, -10.0)
-		badge.size = Vector2(30, 30)
+		badge.position = Vector2(w - 30.0, -12.0)
+		badge.size = Vector2(40, 40)
 		badge.visible = Game.gamepad_mode
 		b.add_child(badge)
 	return b
@@ -495,82 +499,92 @@ func _hit_copy_btn(p: Vector2) -> int:
 func _draw() -> void:
 	if _victory_root != null and is_instance_valid(_victory_root):
 		return
-	var fb := UiTheme.font_bold()
 	var cx := size.x * 0.5
 
 	# Top-center class banner: dark storybook glass with a coloured rim and lip.
-	var bw := 470.0
-	var bh := 92.0
-	var top_r := Rect2(Vector2(cx - bw * 0.5, 16.0), Vector2(bw, bh))
-	UiTheme.draw_story_rect(self, top_r, BANNER_FILL, banner_accent, 28, 6.0, {"border_w": 3, "shadow": 12, "sheen": 0.12,
-		"stitch": Color(banner_accent.r, banner_accent.g, banner_accent.b, 0.45), "stitch_inset": 8.0})
+	var bw := 560.0
+	var bh := 112.0
+	# (A touch to the left of the middle if the buttons in the corner need the room.)
+	var dock_x := controls.dock_left() if controls and is_instance_valid(controls) else size.x
+	var top_r := Rect2(Vector2(minf(cx - bw * 0.5, dock_x - bw - 14.0), 14.0), Vector2(bw, bh))
+	UiTheme.draw_story_rect(self, top_r, BANNER_FILL, banner_accent, 36, 8.0, {"border_w": 4, "shadow": 14, "sheen": 0.14,
+		"stitch": Color(banner_accent.r, banner_accent.g, banner_accent.b, 0.45), "stitch_inset": 9.0})
 
 	match game_id:
 		"stop_go":
-			_draw_stop_go_banner(top_r, fb)
+			_draw_stop_go_banner(top_r)
 		"copy_teacher":
-			_draw_copy_banner(top_r, fb)
-			_draw_copy_buttons(fb)
+			_draw_copy_banner(top_r)
+			if not intro_visible():
+				_draw_copy_buttons()
 		"color_dash":
-			_draw_color_dash_banner(top_r, fb)
+			_draw_color_dash_banner(top_r)
 
-	# Playful feedback sticker (e.g. "Oops! Freeze on Red!"), pops in with a spring.
+	# Feedback in balloon letters ("Oops! Freeze on Red!"): springs in, shrinks away.
 	if _flash_t > 0.0 and not intro_visible():
-		# Springs in, shrinks away (no alpha fade, so the cached styles stay few).
-		var a := 1.0
 		var enter := clampf((_flash_len - _flash_t) / 0.22, 0.0, 1.0)
 		var leave := clampf(_flash_t / 0.18, 0.0, 1.0)
-		var pop := lerpf(0.7, 1.0, UiTheme.ease_out_back(enter)) * leave
-		var fw := maxf(300.0, fb.get_string_size(_flash_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 70.0)
-		var fc := Vector2(cx, 206.0)
-		draw_set_transform(fc, 0.0, Vector2.ONE * pop)
-		var fr := Rect2(Vector2(-fw * 0.5, -28.0), Vector2(fw, 58.0))
-		var fill := Color(_flash_color.r, _flash_color.g, _flash_color.b, a)
-		UiTheme.draw_story_rect(self, fr, fill, Color(1, 1, 1, a), 26, 5.0, {"shadow": 10})
-		var tc := UiTheme.text_on(_flash_color)
-		if tc == Color.WHITE:
-			draw_string_outline(fb, Vector2(fr.position.x, 9.0), _flash_text, HORIZONTAL_ALIGNMENT_CENTER, fw, 24, 6, Color(_flash_color.darkened(0.5), 0.85 * a))
-		draw_string(fb, Vector2(fr.position.x, 9.0), _flash_text, HORIZONTAL_ALIGNMENT_CENTER, fw, 24, Color(tc.r, tc.g, tc.b, a))
+		var pop := lerpf(0.5, 1.0, UiTheme.ease_out_back(enter)) * leave
+		var fs := UiTheme.fit_size(_flash_text, 52, size.x - 560.0)
+		draw_set_transform(Vector2(cx, 258.0), sin(_pulse_t * 3.0) * 0.015 - 0.02, Vector2.ONE * maxf(pop, 0.01))
+		UiTheme.draw_puffy(self, Vector2(-700.0, fs * 0.35), _flash_text, HORIZONTAL_ALIGNMENT_CENTER, 1400.0, fs, _flash_color.lerp(Color.WHITE, 0.08), _flash_color.darkened(0.60), {"sticker": true})
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	if intro_visible():
-		_draw_intro(fb)
+		_draw_intro()
 
 
-func _shadow_text(fb: Font, pos: Vector2, text: String, w: float, fs: int, col := Color.WHITE) -> void:
-	draw_string_outline(fb, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 6, Color(0.10, 0.06, 0.20, 0.75))
-	draw_string(fb, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
+## The banner's big line, as large as it fits.
+func _status(r: Rect2, x: float, y: float) -> void:
+	var w := r.end.x - 22.0 - x
+	var fs := UiTheme.fit_size(status_text, 34, w)
+	UiTheme.draw_puffy(self, Vector2(x, y), status_text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color.WHITE, Color(0.22, 0.12, 0.40), {"shadow": 0.15})
 
 
-func _draw_stop_go_banner(r: Rect2, fb: Font) -> void:
-	# Mini traffic light housing on the left of the banner.
-	var cy := r.position.y + (r.size.y - 6.0) * 0.5
-	var house := Rect2(Vector2(r.position.x + 18.0, cy - 22.0), Vector2(128.0, 44.0))
-	UiTheme.draw_story_rect(self, house, Color(0.24, 0.24, 0.36), Color(1, 1, 1, 0.6), 22, 3.0, {"shadow": 0, "border_w": 2, "sheen": 0.10})
-	var lamps := [
-		["red", Color(0.96, 0.24, 0.28)],
-		["yellow", Color(1.0, 0.80, 0.18)],
-		["green", Color(0.24, 0.88, 0.46)],
-	]
+## Earned stars in gold, the rest as dents, and "Move 2 of 5".
+func _stars_line(r: Rect2, x: float, word: String) -> void:
+	var cy := r.position.y + 76.0
+	var cap := "%s %d of %d" % [word, mini(round_idx + 1, round_max), round_max]
+	var cw := UiTheme.font_bold().get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var gap := 36.0
+	var x0 := x + (r.end.x - 22.0 - x - (gap * max_stars + 10.0 + cw)) * 0.5 + gap * 0.5
+	var pic := UiStage.shot("star")
+	for i in max_stars:
+		var c := Vector2(x0 + i * gap, cy)
+		if i < stars and pic:
+			draw_texture_rect(pic, Rect2(c - Vector2(21, 21), Vector2(42, 42)), false)
+		else:
+			RaceUiArt.draw_star5(self, c + Vector2(0, 1.5), 15.0, Color(0, 0, 0, 0.30))
+			RaceUiArt.draw_star5(self, c, 14.0, UiTheme.GOLD if i < stars else Color(1, 1, 1, 0.20))
+	draw_string(UiTheme.font_bold(), Vector2(x0 + gap * max_stars - gap * 0.5 + 10.0, cy + 7.0), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.92, 0.72))
+
+
+## Time left: a thin tube that hangs under the banner.
+func _timer_tube(r: Rect2, col: Color) -> void:
+	if timer_frac > 0.0:
+		UiTheme.draw_tube(self, Rect2(Vector2(r.position.x + 44.0, r.end.y - 11.0), Vector2(r.size.x - 88.0, 20.0)), timer_frac, col)
+
+
+func _draw_stop_go_banner(r: Rect2) -> void:
+	# A little traffic light lying on its side at the left of the banner.
+	var cy := r.position.y + (r.size.y - 8.0) * 0.5
+	var house := Rect2(Vector2(r.position.x + 20.0, cy - 30.0), Vector2(168.0, 60.0))
+	UiTheme.draw_story_rect(self, house, Color(0.26, 0.25, 0.42), UiTheme.GOLD, 30, 4.0, {"shadow": 0, "border_w": 4, "sheen": 0.12})
+	var lamps := [["red", SchoolDiorama.RED], ["yellow", SchoolDiorama.AMBER], ["green", SchoolDiorama.GREEN]]
 	for i in 3:
-		var c := Vector2(house.position.x + 24.0 + i * 40.0, cy - 1.5)
+		var c := Vector2(house.position.x + 33.0 + i * 51.0, cy - 2.0)
 		var on: bool = light_state == str(lamps[i][0])
 		var col: Color = lamps[i][1]
 		if on:
-			draw_circle(c, 21.0 + sin(_pulse_t * 10.0) * 2.0, Color(col.r, col.g, col.b, 0.38))
-		draw_circle(c, 14.5, col if on else Color(0.34, 0.32, 0.44))
-		if on:
-			draw_circle(c + Vector2(-4, -4), 4.5, Color(1, 1, 1, 0.6))
-		draw_arc(c, 14.5, 0.0, TAU, 24, Color.WHITE if on else Color(1, 1, 1, 0.3), 2.2, true)
-	_shadow_text(fb, Vector2(r.position.x + 152.0, r.position.y + 42.0), status_text, r.size.x - 168.0, 26)
-	# Progress bar toward the finish line, with a little paw marker.
-	var pb := Rect2(Vector2(r.position.x + 164.0, r.position.y + 56.0), Vector2(r.size.x - 206.0, 18.0))
-	UiTheme.draw_glass_rect(self, pb, Color(1, 1, 1, 0.18), Color(1, 1, 1, 0.45), 9, 0, 1)
-	var fw := pb.size.x * clampf(progress, 0.0, 1.0)
-	if fw > 4.0:
-		UiTheme.draw_glass_rect(self, Rect2(pb.position + Vector2(1, 1), Vector2(fw - 2.0, pb.size.y - 2.0)), UiTheme.MINT, Color(0, 0, 0, 0), 8, 0, 0)
-		draw_rect(Rect2(pb.position + Vector2(5, 3), Vector2(maxf(0.0, fw - 10.0), 4.0)), Color(1, 1, 1, 0.35))
-	_draw_flag(Vector2(pb.end.x + 10.0, pb.position.y + 8.0))
+			for k in 3:
+				draw_circle(c, 24.0 + k * 5.0 + sin(_pulse_t * 10.0) * 2.0, Color(col, 0.20))
+		UiTheme.draw_gloss_circle(self, c, 21.0 if on else 18.0, col if on else col.lerp(Color(0.20, 0.18, 0.32), 0.74), Color.WHITE if on else Color(1, 1, 1, 0.30), false, 0.0, 2.0)
+	_status(r, r.position.x + 202.0, r.position.y + 47.0)
+	# How far she's got, with her own cat head and the flag at the end.
+	var pb := Rect2(Vector2(r.position.x + 208.0, r.position.y + 64.0), Vector2(r.size.x - 274.0, 24.0))
+	UiTheme.draw_tube(self, pb, progress, UiTheme.MINT)
+	_draw_flag(Vector2(pb.end.x + 22.0, pb.position.y + 10.0))
+	RaceUiArt.draw_cat_dot(self, Vector2(pb.position.x + pb.size.x * clampf(progress, 0.0, 1.0), pb.get_center().y - 1.0 - absf(sin(_pulse_t * 5.0)) * 3.0), 15.0, UiTheme.CORAL, true)
 
 
 func _draw_flag(c: Vector2) -> void:
@@ -581,40 +595,26 @@ func _draw_flag(c: Vector2) -> void:
 			draw_rect(Rect2(c + Vector2(-5 + k * 5.0, -14 + j * 5.0), Vector2(5, 5)), col)
 
 
-func _draw_copy_banner(r: Rect2, fb: Font) -> void:
-	var cy := r.position.y + (r.size.y - 6.0) * 0.5
+func _draw_copy_banner(r: Rect2) -> void:
+	var cy := r.position.y + (r.size.y - 8.0) * 0.5
 	# The move to copy, big and bright in a bubble on the left.
 	var mi := _move_index(target_move)
-	var bc := Vector2(r.position.x + 52.0, cy)
+	var bc := Vector2(r.position.x + 62.0, cy)
 	if mi >= 0:
 		var mcol: Color = COPY_MOVES[mi].color
 		var bob := sin(_pulse_t * 6.0) * 2.0 if copy_phase == "show" else 0.0
-		UiTheme.draw_gloss_circle(self, bc + Vector2(0, bob), 34.0, mcol, Color.WHITE, false, 0.6 if copy_phase == "show" else 0.0, 4.0)
-		_draw_move_icon(str(COPY_MOVES[mi].id), bc + Vector2(0, bob - 2.0), 0.78, Color.WHITE)
+		UiTheme.draw_gloss_circle(self, bc + Vector2(0, bob), 42.0, mcol, Color.WHITE, false, 0.6 if copy_phase == "show" else 0.0, 5.0)
+		_move_icon(str(COPY_MOVES[mi].id), bc + Vector2(0, bob - 1.0), 56.0)
 	else:
-		UiTheme.draw_gloss_circle(self, bc, 34.0, Color(0.40, 0.36, 0.56), Color(1, 1, 1, 0.6), false, 0.0, 4.0)
-		_draw_eye(bc, 1.0)
-	var line1 := status_text
-	_shadow_text(fb, Vector2(r.position.x + 94.0, r.position.y + 38.0), line1, r.size.x - 110.0, 25)
-	# Stars + "Move 2 of 5".
-	var tx := r.position.x + 94.0
-	var tw := r.size.x - 110.0
-	var sx0 := tx + tw * 0.5 - 98.0
-	for i in max_stars:
-		var sc := Vector2(sx0 + i * 30.0, r.position.y + 62.0)
-		_draw_star5(sc + Vector2(0, 1.5), 12.5, Color(0, 0, 0, 0.25))
-		_draw_star5(sc, 12.0, UiTheme.GOLD if i < stars else Color(1, 1, 1, 0.22))
-	draw_string(fb, Vector2(sx0 + max_stars * 30.0 - 4.0, r.position.y + 69.0), "Move %d of %d" % [mini(round_idx + 1, round_max), round_max],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.92, 0.72, 0.9))
-	if timer_frac > 0.0:
-		var full := r.size.x - 64.0
-		var tb := Rect2(Vector2(r.position.x + 32.0, r.end.y - 16.0), Vector2(full, 6.0))
-		draw_rect(tb, Color(1, 1, 1, 0.14))
-		var tcol := UiTheme.MINT if timer_frac > 0.35 else UiTheme.CORAL
-		draw_rect(Rect2(tb.position, Vector2(full * clampf(timer_frac, 0.0, 1.0), 6.0)), tcol)
+		UiTheme.draw_gloss_circle(self, bc, 42.0, Color(0.44, 0.38, 0.64), Color(1, 1, 1, 0.8), false, 0.0, 5.0)
+		if not UiPuff.draw(self, "school_eye", bc, 54.0, 44.0, _eye_art):
+			_eye_art(self, bc, 1.15)
+	_status(r, r.position.x + 116.0, r.position.y + 47.0)
+	_stars_line(r, r.position.x + 116.0, "Move")
+	_timer_tube(r, UiTheme.MINT if timer_frac > 0.35 else UiTheme.CORAL)
 
 
-func _draw_eye(c: Vector2, s: float) -> void:
+static func _eye_art(ci: CanvasItem, c: Vector2, s: float) -> void:
 	var pts := PackedVector2Array()
 	for k in 17:
 		var t := float(k) / 16.0
@@ -622,24 +622,24 @@ func _draw_eye(c: Vector2, s: float) -> void:
 	for k in range(15, 0, -1):
 		var t := float(k) / 16.0
 		pts.append(c + Vector2(lerpf(-20, 20, t), sin(t * PI) * 12.0) * s)
-	draw_colored_polygon(pts, Color.WHITE)
-	draw_circle(c, 8.0 * s, Color(0.30, 0.24, 0.48))
-	draw_circle(c + Vector2(-3, -3) * s, 2.6 * s, Color.WHITE)
+	ci.draw_colored_polygon(pts, Color.WHITE)
+	ci.draw_circle(c, 8.0 * s, Color(0.30, 0.24, 0.48))
+	ci.draw_circle(c + Vector2(-3, -3) * s, 2.6 * s, Color.WHITE)
 
 
-func _draw_copy_buttons(fb: Font) -> void:
-	UiTheme.draw_story_rect(self, _copy_bar_rect, Color(0.16, 0.11, 0.28, 0.78), Color(1, 1, 1, 0.55), 40, 6.0, {"border_w": 2, "shadow": 14, "sheen": 0.10})
+func _draw_copy_buttons() -> void:
+	var fb := UiTheme.font_bold()
+	UiTheme.draw_story_rect(self, _copy_bar_rect, Color(0.30, 0.20, 0.52, 0.94), Color(0.78, 0.68, 1.0), 62, 10.0, {"border_w": 4, "shadow": 18, "sheen": 0.14, "stitch": Color(0.80, 0.70, 1.0, 0.40), "stitch_inset": 10.0})
 	var watching := copy_phase == "show"
 	var mi := _move_index(target_move)
 	# Little caption tab above the bar: what to do right now.
 	var cap := "Watch Miss Whiskers..." if watching else ("Your turn! Tap the move!" if copy_buttons_active and not hint_on else "")
 	if cap != "":
-		var cw := fb.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 44.0
-		var cap_r := Rect2(Vector2(_copy_bar_rect.get_center().x - cw * 0.5, _copy_bar_rect.position.y - 40.0), Vector2(cw, 44.0))
+		var cw := fb.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 64.0
+		var cap_r := Rect2(Vector2(_copy_bar_rect.get_center().x - cw * 0.5, _copy_bar_rect.position.y - 46.0), Vector2(cw, 60.0))
 		var cap_col := UiTheme.LAVENDER if watching else UiTheme.MINT
-		UiTheme.draw_story_rect(self, cap_r, cap_col, Color.WHITE, 20, 4.0, {"shadow": 6, "border_w": 2})
-		draw_string_outline(fb, Vector2(cap_r.position.x, cap_r.position.y + 27.0), cap, HORIZONTAL_ALIGNMENT_CENTER, cw, 19, 6, Color(cap_col.darkened(0.5), 0.85))
-		draw_string(fb, Vector2(cap_r.position.x, cap_r.position.y + 27.0), cap, HORIZONTAL_ALIGNMENT_CENTER, cw, 19, Color.WHITE)
+		UiTheme.draw_story_rect(self, cap_r, cap_col, Color.WHITE, 28, 7.0, {"shadow": 8, "border_w": 4})
+		UiTheme.draw_puffy(self, Vector2(cap_r.position.x, cap_r.position.y + 36.0), cap, HORIZONTAL_ALIGNMENT_CENTER, cw, 28, Color.WHITE, cap_col.darkened(0.55), {"shadow": 0.15})
 	for i in COPY_MOVES.size():
 		var m: Dictionary = COPY_MOVES[i]
 		var c := _copy_centers[i]
@@ -658,115 +658,113 @@ func _draw_copy_buttons(fb: Font) -> void:
 		elif not copy_buttons_active and not watching:
 			col = col.darkened(0.22)
 		UiTheme.draw_gloss_circle(self, bc, COPY_BTN_R * sc, col, Color.WHITE, false, halo, 7.0)
-		_draw_move_icon(m.id, bc + Vector2(0, -6), 0.76 * sc, Color.WHITE)
-		draw_string_outline(fb, bc + Vector2(-50, 34), m.label, HORIZONTAL_ALIGNMENT_CENTER, 100, 17, 5, Color(col.darkened(0.5), 0.9))
-		draw_string(fb, bc + Vector2(-50, 34), m.label, HORIZONTAL_ALIGNMENT_CENTER, 100, 17, Color.WHITE)
+		_move_icon(str(m.id), bc + Vector2(0, -13) * sc, 62.0 * sc)
+		UiTheme.draw_puffy(self, bc + Vector2(-60, 42), str(m.label), HORIZONTAL_ALIGNMENT_CENTER, 120, 23, Color.WHITE, Color(col.darkened(0.55), 1.0), {"shadow": 0.0})
 		if Game.gamepad_mode:
-			UiTheme.draw_pad_badge(self, bc + Vector2(40.0, -40.0), COPY_PAD_GLYPHS[i], 16.0)
+			UiTheme.draw_pad_badge(self, bc + Vector2(44.0, -44.0), COPY_PAD_GLYPHS[i], 18.0)
 		# Star burst for a correct copy.
 		if _copy_burst[i] > 0.0:
 			var t := 1.0 - _copy_burst[i]
+			var pic := UiStage.shot("star")
 			for k in 8:
 				var a := TAU * k / 8.0 + 0.3
-				var d := lerpf(COPY_BTN_R * 0.6, COPY_BTN_R * 1.9, t)
-				_draw_star5(bc + Vector2(cos(a), sin(a)) * d, 10.0 * _copy_burst[i] + 2.0, Color(1.0, 0.86, 0.30, _copy_burst[i]))
+				var at := bc + Vector2(cos(a), sin(a)) * lerpf(COPY_BTN_R * 0.6, COPY_BTN_R * 2.1, t)
+				var s := 22.0 + 26.0 * _copy_burst[i]
+				if pic:
+					draw_texture_rect(pic, Rect2(at - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, minf(1.0, _copy_burst[i] * 2.0)))
+				else:
+					RaceUiArt.draw_star5(self, at, s * 0.3, Color(1.0, 0.86, 0.30, _copy_burst[i]))
 	# Bouncing paw pointing at the right move (hint).
 	if copy_buttons_active and hint_on and mi >= 0:
-		var pc := _copy_centers[mi] + Vector2(0, -COPY_BTN_R - 46.0 - absf(sin(_pulse_t * 5.0)) * 14.0)
-		_draw_pointer_paw(pc)
+		_draw_pointer_paw(_copy_centers[mi] + Vector2(0, -COPY_BTN_R - 44.0 - absf(sin(_pulse_t * 5.0)) * 16.0), 92.0)
 
 
-func _draw_pointer_paw(c: Vector2) -> void:
-	# Downward arrow + paw, white with a soft outline.
-	var ink := Color(0.30, 0.20, 0.46, 0.85)
-	var tri := PackedVector2Array([c + Vector2(-13, 14), c + Vector2(13, 14), c + Vector2(0, 32)])
-	draw_colored_polygon(PackedVector2Array([tri[0] + Vector2(-3, -2), tri[1] + Vector2(3, -2), tri[2] + Vector2(0, 4)]), ink)
-	draw_colored_polygon(tri, Color.WHITE)
-	draw_circle(c + Vector2(0, 2), 15.0, ink)
-	draw_circle(c + Vector2(0, 2), 12.5, Color.WHITE)
+func _draw_pointer_paw(c: Vector2, side: float) -> void:
+	if not UiPuff.draw(self, "school_paw", c, side, 58.0, _paw_art):
+		_paw_art(self, c, side / 70.0)
+
+
+## A paw with an arrow under it, pointing down.
+static func _paw_art(ci: CanvasItem, c: Vector2, s: float) -> void:
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-14, 8) * s, c + Vector2(14, 8) * s, c + Vector2(0, 27) * s]), UiTheme.GOLD)
+	ci.draw_circle(c + Vector2(0, -3) * s, 14.0 * s, Color.WHITE)
 	for k in 4:
 		var a := lerpf(-2.5, -0.64, k / 3.0)
-		var tc := c + Vector2(cos(a), sin(a)) * 17.0 + Vector2(0, -1)
-		draw_circle(tc, 6.5, ink)
-		draw_circle(tc, 5.0, Color.WHITE)
+		ci.draw_circle(c + Vector2(cos(a) * 19.0, sin(a) * 19.0 - 4.0) * s, 6.2 * s, Color.WHITE)
 
 
-func _draw_color_dash_banner(r: Rect2, fb: Font) -> void:
-	var cy := r.position.y + (r.size.y - 6.0) * 0.5
-	var ic := Vector2(r.position.x + 52.0, cy)
+func _draw_color_dash_banner(r: Rect2) -> void:
+	var cy := r.position.y + (r.size.y - 8.0) * 0.5
+	var ic := Vector2(r.position.x + 62.0, cy)
 	var col := Color(0.5, 0.5, 0.6)
 	if target_color_idx >= 0 and target_color_idx < DASH_COLORS.size():
 		col = DASH_COLORS[target_color_idx].color
-	UiTheme.draw_gloss_circle(self, ic, 32.0, col, Color.WHITE, false, 0.5 + 0.3 * sin(_pulse_t * 6.0), 4.0)
+	UiTheme.draw_gloss_circle(self, ic, 42.0 + sin(_pulse_t * 6.0) * 1.5, col, Color.WHITE, false, 0.5 + 0.3 * sin(_pulse_t * 6.0), 5.0)
 	if target_color_idx >= 0:
-		_draw_dash_emblem(target_color_idx, ic, 1.05)
-	_shadow_text(fb, Vector2(r.position.x + 94.0, r.position.y + 38.0), status_text, r.size.x - 110.0, 25)
-	var tx := r.position.x + 94.0
-	var tw := r.size.x - 110.0
-	var sx0 := tx + tw * 0.5 - 98.0
-	for i in max_stars:
-		var sc := Vector2(sx0 + i * 30.0, r.position.y + 62.0)
-		_draw_star5(sc + Vector2(0, 1.5), 12.5, Color(0, 0, 0, 0.25))
-		_draw_star5(sc, 12.0, UiTheme.GOLD if i < stars else Color(1, 1, 1, 0.22))
-	draw_string(fb, Vector2(sx0 + max_stars * 30.0 - 4.0, r.position.y + 69.0), "Round %d of %d" % [mini(round_idx + 1, round_max), round_max],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.92, 0.72, 0.9))
-	if timer_frac > 0.0:
-		var full := r.size.x - 64.0
-		var tb := Rect2(Vector2(r.position.x + 32.0, r.end.y - 16.0), Vector2(full, 6.0))
-		draw_rect(tb, Color(1, 1, 1, 0.14))
-		draw_rect(Rect2(tb.position, Vector2(full * clampf(timer_frac, 0.0, 1.0), 6.0)), col.lightened(0.25))
+		_dash_emblem(target_color_idx, ic, 54.0)
+	else:
+		UiTheme.draw_puffy(self, ic + Vector2(-40, 17), "?", HORIZONTAL_ALIGNMENT_CENTER, 80, 48, Color.WHITE, Color(0.30, 0.28, 0.40), {"shadow": 0.0})
+	_status(r, r.position.x + 116.0, r.position.y + 47.0)
+	_stars_line(r, r.position.x + 116.0, "Round")
+	_timer_tube(r, col.lightened(0.10))
 
 
-func _draw_intro(fb: Font) -> void:
+func _draw_intro() -> void:
+	var fb := UiTheme.font_bold()
 	var info: Dictionary = INTRO[_intro_id]
 	var accent: Color = info.accent
-	var enter := clampf((_intro_len - _intro_t) / 0.3, 0.0, 1.0)
+	var enter := clampf((_intro_len - _intro_t) / 0.34, 0.0, 1.0)
 	var leave := clampf(_intro_t / 0.2, 0.0, 1.0)
-	var a := 1.0
 	var r := _intro_rect()
 	var c := r.get_center()
-	var pop := lerpf(0.82, 1.0, UiTheme.ease_out_back(enter)) * lerpf(0.6, 1.0, leave)
-	draw_set_transform_matrix(Transform2D(0.0, c) * Transform2D(0.0, Vector2.ONE * pop, 0.0, Vector2.ZERO) * Transform2D(0.0, -c))
-	UiTheme.draw_story_rect(self, r, Color(1.0, 0.97, 0.93, 0.98 * a), Color(accent.r, accent.g, accent.b, a), 34, 10.0, {
-		"border_w": 4, "shadow": 20, "stitch": Color(accent.r, accent.g, accent.b, 0.40 * a), "stitch_inset": 11.0})
-	var rib := Rect2(Vector2(c.x - 250.0, r.position.y - 26.0), Vector2(500.0, 58.0))
-	UiTheme.draw_ribbon(self, rib, str(info.title), accent, 24)
+	var pop := lerpf(0.70, 1.0, UiTheme.ease_out_back(enter)) * lerpf(0.6, 1.0, leave)
+	draw_set_transform_matrix(Transform2D(0.0, c) * Transform2D((1.0 - enter) * -0.05, Vector2.ONE * pop, 0.0, Vector2.ZERO) * Transform2D(0.0, -c))
+	UiTheme.draw_story_rect(self, r, Color(1.0, 0.97, 0.93), accent, 46, 14.0, {
+		"border_w": 6, "shadow": 28, "stitch": Color(accent.r, accent.g, accent.b, 0.40), "stitch_inset": 13.0, "dots": Color(accent.r, accent.g, accent.b, 0.08)})
+	UiTheme.draw_puffy(self, Vector2(r.position.x, r.position.y + 34.0), str(info.title), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 60, accent.lerp(Color.WHITE, 0.08), accent.darkened(0.64), {"sticker": true})
 
 	# Three picture steps with arrows between.
 	var steps: Array = info.steps
-	var tile_w := (r.size.x - 120.0) / 3.0
-	var tile_h := 196.0
-	var ty := r.position.y + 52.0
+	var gap := 40.0
+	var tile_w := (r.size.x - 72.0 - gap * 2.0) / 3.0
+	var tile_h := 336.0
+	var ty := r.position.y + 72.0
 	for i in 3:
-		var tr := Rect2(Vector2(r.position.x + 30.0 + i * (tile_w + 30.0), ty), Vector2(tile_w, tile_h))
-		var tint := accent.lerp(Color.WHITE, 0.82)
-		UiTheme.draw_story_rect(self, tr, Color(tint.r, tint.g, tint.b, a), Color(accent.r, accent.g, accent.b, a), 24, 6.0, {"shadow": 6, "border_w": 3})
+		var show := clampf((_intro_len - _intro_t - 0.18 - i * 0.16) / 0.34, 0.0, 1.0)
+		var tr := Rect2(Vector2(r.position.x + 36.0 + i * (tile_w + gap), ty), Vector2(tile_w, tile_h))
+		UiTheme.draw_story_rect(self, tr, accent.lerp(Color.WHITE, 0.74), Color.WHITE, 34, 10.0, {"shadow": 10, "border_w": 5})
+		var win := Rect2(tr.position + Vector2(14, 14), Vector2(tr.size.x - 28.0, 214.0))
+		RaceUiArt.draw_sky(self, win, accent.lerp(Color(0.36, 0.62, 1.0), 0.35), accent.lerp(Color.WHITE, 0.62), _pulse_t, 24)
+		var pc := win.get_center() + Vector2(0, sin(_pulse_t * 2.6 + i * 1.3) * 3.0)
+		var pic := UiStage.shot("class:%s:%d" % [_intro_id, i])
+		if pic:
+			var s := 224.0 * maxf(UiTheme.ease_out_back(show), 0.02)
+			draw_texture_rect(pic, Rect2(pc - Vector2(s, s) * 0.5, Vector2(s, s)), false)
+		else:
+			_draw_intro_picture(_intro_id, i, win.get_center())
 		# Step number sticker.
-		var nc := tr.position + Vector2(22, 22)
-		draw_circle(nc, 16.0, accent.darkened(0.15))
-		draw_arc(nc, 16.0, 0.0, TAU, 20, Color.WHITE, 2.0, true)
-		draw_string(fb, nc + Vector2(-16, 7), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 32, 19, Color.WHITE)
-		_draw_intro_picture(_intro_id, i, tr.position + Vector2(tr.size.x * 0.5, 82.0))
+		UiTheme.draw_gloss_circle(self, tr.position + Vector2(16, 16), 25.0, accent.darkened(0.06), Color.WHITE)
+		UiTheme.draw_puffy(self, tr.position + Vector2(-14, 27), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 60, 32, Color.WHITE, accent.darkened(0.55), {"shadow": 0.0})
 		var lines: PackedStringArray = str(steps[i]).split("\n")
 		for k in lines.size():
-			draw_string(fb, Vector2(tr.position.x + 6.0, tr.position.y + 150.0 + k * 24.0), lines[k], HORIZONTAL_ALIGNMENT_CENTER, tr.size.x - 12.0, 20, accent.darkened(0.5))
+			draw_string(fb, Vector2(tr.position.x + 6.0, tr.position.y + 264.0 + k * 31.0), lines[k], HORIZONTAL_ALIGNMENT_CENTER, tr.size.x - 12.0, 26, accent.darkened(0.58))
 		if i < 2:
-			var ac := Vector2(tr.end.x + 15.0, ty + 82.0)
-			draw_colored_polygon(PackedVector2Array([ac + Vector2(-8, -12), ac + Vector2(9, 0), ac + Vector2(-8, 12)]), accent.darkened(0.1))
+			var ac := Vector2(tr.end.x + gap * 0.5 + sin(_pulse_t * 5.0) * 3.0, ty + 120.0)
+			var art := func(ci: CanvasItem, at: Vector2, s: float) -> void:
+				ci.draw_colored_polygon(PackedVector2Array([at + Vector2(-9, -13) * s, at + Vector2(13, 0) * s, at + Vector2(-9, 13) * s]), UiTheme.GOLD)
+			if not UiPuff.draw(self, "school_next", ac, 46.0, 28.0, art):
+				art.call(self, ac, 1.2)
 
-	# "Let's go!" pill with a countdown ring (or the pad's A badge).
-	var go_r := Rect2(Vector2(c.x - 110.0, r.end.y - 82.0), Vector2(220.0, 58.0))
-	var bounce := sin(_pulse_t * 5.0) * 2.0
-	go_r.position.y += bounce
-	UiTheme.draw_story_rect(self, go_r, UiTheme.MINT, Color.WHITE, 26, 6.0, {"shadow": 8})
-	draw_string_outline(fb, Vector2(go_r.position.x, go_r.position.y + 35.0), "Let's go!", HORIZONTAL_ALIGNMENT_CENTER, go_r.size.x, 24, 6, Color(UiTheme.MINT.darkened(0.5), 0.85))
-	draw_string(fb, Vector2(go_r.position.x, go_r.position.y + 35.0), "Let's go!", HORIZONTAL_ALIGNMENT_CENTER, go_r.size.x, 24, Color.WHITE)
-	var ring_c := Vector2(go_r.end.x + 34.0, go_r.get_center().y - 3.0)
+	# "Let's go!" with a ring that runs out (or the pad's A badge).
+	var go_r := Rect2(Vector2(c.x - 160.0, r.end.y - 112.0 + sin(_pulse_t * 5.0) * 2.5), Vector2(320.0, 84.0))
+	UiTheme.draw_story_rect(self, go_r, UiTheme.MINT, Color.WHITE, 38, 10.0, {"shadow": 12, "border_w": 5})
+	UiTheme.draw_puffy(self, Vector2(go_r.position.x, go_r.position.y + 51.0), "Let's go!", HORIZONTAL_ALIGNMENT_CENTER, go_r.size.x, 42, Color.WHITE, UiTheme.MINT.darkened(0.58), {"shadow": 0.15})
+	var ring_c := Vector2(go_r.end.x + 48.0, go_r.get_center().y - 4.0)
 	if Game.gamepad_mode:
-		UiTheme.draw_pad_badge(self, ring_c, "A", 18.0)
+		UiTheme.draw_pad_badge(self, ring_c, "A", 26.0)
 	else:
-		draw_circle(ring_c, 18.0, Color(accent.r, accent.g, accent.b, 0.22))
-		draw_arc(ring_c, 18.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(_intro_t / _intro_len, 0.0, 1.0), 28, accent.darkened(0.1), 4.0, true)
+		draw_arc(ring_c, 22.0, 0.0, TAU, 36, Color(accent, 0.25), 9.0, true)
+		draw_arc(ring_c, 22.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(_intro_t / _intro_len, 0.0, 1.0), 36, accent.darkened(0.05), 9.0, true)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -816,7 +814,7 @@ func _draw_intro_picture(id: String, step: int, c: Vector2) -> void:
 					_draw_move_icon("dance", bc + Vector2(0, -3), 0.62, Color.WHITE)
 					if Game.gamepad_mode:
 						UiTheme.draw_pad_badge(self, bc + Vector2(30, -28), "B", 13.0)
-					_draw_pointer_paw(bc + Vector2(0, -54.0 + press * 6.0))
+					_draw_pointer_paw(bc + Vector2(0, -54.0 + press * 6.0), 60.0)
 				_:
 					for k in 5:
 						var sc := c + Vector2(-48 + k * 24.0, -4 + (0.0 if k % 2 == 0 else -10.0))
@@ -861,43 +859,62 @@ func _draw_cat_icon(c: Vector2, s: float, col: Color) -> void:
 	draw_circle(c + Vector2(14, 6) * s, 4.0 * s, Color(1.0, 0.56, 0.64, 0.5))
 
 
+func _dash_emblem(idx: int, c: Vector2, side: float) -> void:
+	if not UiPuff.draw(self, "dash_%d" % idx, c, side, 36.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: _emblem_art(ci, idx, at, s)):
+		_emblem_art(self, idx, c, side / 42.0)
+
+
 func _draw_dash_emblem(idx: int, c: Vector2, s: float) -> void:
-	var w := Color(1, 1, 1, 0.96)
+	_emblem_art(self, idx, c, s)
+
+
+static func _emblem_art(ci: CanvasItem, idx: int, c: Vector2, s: float) -> void:
+	var w := Color(1.0, 0.99, 0.95)
+	var pts := SchoolDiorama.outline(idx)
+	for k in pts.size():
+		pts[k] = c + pts[k] * 34.0 * s
+	ci.draw_colored_polygon(pts, w)
 	match idx:
-		0:  # Apple
-			draw_circle(c + Vector2(0, 3) * s, 13.0 * s, w)
-			draw_line(c + Vector2(0, -10) * s, c + Vector2(4, -17) * s, w, 3.0 * s, true)
-		1:  # Fish
-			draw_circle(c + Vector2(3, 0) * s, 10.0 * s, w)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-5, 0) * s, c + Vector2(-16, -9) * s, c + Vector2(-16, 9) * s]), w)
-		2:  # Star
-			_draw_star5(c, 15.0 * s, w)
-		_:  # Leaf
-			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -15) * s, c + Vector2(12, 2) * s, c + Vector2(0, 14) * s, c + Vector2(-12, 2) * s]), w)
+		0:  # Apple: stalk and leaf
+			ci.draw_line(c + Vector2(0, -5) * s, c + Vector2(2, -15) * s, Color(0.56, 0.36, 0.22), 3.0 * s, true)
+			ci.draw_circle(c + Vector2(7, -13) * s, 3.6 * s, Color(0.36, 0.80, 0.42))
+		1:  # Fish: eye
+			ci.draw_circle(c + Vector2(-9.5, -2) * s, 2.2 * s, Color(0.22, 0.20, 0.40))
+		3:  # Leaf: vein and stalk
+			ci.draw_line(c + Vector2(-13, 14) * s, c + Vector2(7, -8) * s, Color(0.30, 0.68, 0.44), 2.2 * s, true)
+
+
+func _move_icon(id: String, c: Vector2, side: float) -> void:
+	if not UiPuff.draw(self, "move_" + id, c, side, 58.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: _move_art(ci, id, at, s, Color.WHITE)):
+		_move_art(self, id, c, side / 74.0, Color.WHITE)
 
 
 func _draw_move_icon(id: String, c: Vector2, s: float, col: Color) -> void:
+	_move_art(self, id, c, s, col)
+
+
+static func _move_art(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -> void:
 	match id:
 		"sit":
-			draw_circle(c + Vector2(0, 10) * s, 16 * s, col)
-			draw_circle(c + Vector2(0, -12) * s, 12 * s, col)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -16) * s, c + Vector2(-9, -29) * s, c + Vector2(-2, -21) * s]), col)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(11, -16) * s, c + Vector2(9, -29) * s, c + Vector2(2, -21) * s]), col)
+			ci.draw_circle(c + Vector2(0, 10) * s, 16 * s, col)
+			ci.draw_circle(c + Vector2(0, -12) * s, 12 * s, col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -16) * s, c + Vector2(-9, -29) * s, c + Vector2(-2, -21) * s]), col)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(11, -16) * s, c + Vector2(9, -29) * s, c + Vector2(2, -21) * s]), col)
 		"wave":
-			draw_circle(c + Vector2(0, 8) * s, 15 * s, col)
+			ci.draw_circle(c + Vector2(0, 8) * s, 15 * s, col)
 			for k in 4:
 				var a := lerpf(-2.4, -0.7, k / 3.0)
-				draw_circle(c + Vector2(cos(a), sin(a)) * 22 * s + Vector2(0, 4) * s, 6.5 * s, col)
-			draw_arc(c + Vector2(18, -16) * s, 9 * s, -1.2, 0.6, 8, col, 4 * s, true)
+				ci.draw_circle(c + Vector2(cos(a), sin(a)) * 22 * s + Vector2(0, 4) * s, 6.5 * s, col)
+			ci.draw_arc(c + Vector2(18, -16) * s, 9 * s, -1.2, 0.6, 8, col, 4 * s, true)
 		"dance":
-			draw_circle(c + Vector2(-11, 14) * s, 8 * s, col)
-			draw_circle(c + Vector2(11, 8) * s, 8 * s, col)
-			draw_line(c + Vector2(-3, 14) * s, c + Vector2(-3, -16) * s, col, 5 * s, true)
-			draw_line(c + Vector2(19, 8) * s, c + Vector2(19, -22) * s, col, 5 * s, true)
-			draw_line(c + Vector2(-3, -16) * s, c + Vector2(19, -22) * s, col, 6.5 * s, true)
+			ci.draw_circle(c + Vector2(-11, 14) * s, 8 * s, col)
+			ci.draw_circle(c + Vector2(11, 8) * s, 8 * s, col)
+			ci.draw_line(c + Vector2(-3, 14) * s, c + Vector2(-3, -16) * s, col, 5 * s, true)
+			ci.draw_line(c + Vector2(19, 8) * s, c + Vector2(19, -22) * s, col, 5 * s, true)
+			ci.draw_line(c + Vector2(-3, -16) * s, c + Vector2(19, -22) * s, col, 6.5 * s, true)
 		_:  # roll
-			draw_arc(c, 18 * s, 0.3, TAU - 0.5, 24, col, 5.5 * s, true)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(12, -13) * s, c + Vector2(25, -2) * s, c + Vector2(10, 4) * s]), col)
+			ci.draw_arc(c, 18 * s, 0.3, TAU - 0.5, 24, col, 5.5 * s, true)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(12, -13) * s, c + Vector2(25, -2) * s, c + Vector2(10, 4) * s]), col)
 
 
 func _draw_star5(c: Vector2, r: float, col: Color) -> void:
@@ -912,94 +929,71 @@ func _draw_star5(c: Vector2, r: float, col: Color) -> void:
 # Victory card pieces
 # ---------------------------------------------------------------------------
 
-class _VictoryRibbon extends Control:
+class _VictoryTitle extends Control:
 	var text := ""
+	var _t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
 
 	func _draw() -> void:
-		UiTheme.draw_ribbon(self, Rect2(Vector2(34, 4), Vector2(size.x - 68, size.y - 18)), text, UiTheme.CORAL, 27)
+		var fs := UiTheme.fit_size(text, 64, size.x - 60.0)
+		draw_set_transform(size * 0.5, sin(_t * 1.6) * 0.012 - 0.015)
+		UiTheme.draw_puffy(self, Vector2(-size.x * 0.5, fs * 0.35), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, UiTheme.CORAL, UiTheme.CORAL.darkened(0.60), {"sticker": true})
+		draw_set_transform(Vector2.ZERO)
 
 
-## Stars that pop in one after another (earned ones gold, the rest empty).
+## Stars that land one after another with a chime (earned ones gold, the rest dents).
 class _StarRow extends Control:
 	var earned := 0
 	var total := 5
 	var _t := 0.0
+	var _rung := 0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _process(delta: float) -> void:
 		_t += delta
-		if _t < 2.4:
-			queue_redraw()
+		while _rung < earned and _t > 0.55 + _rung * 0.24:
+			Sfx.note(_rung * 2)
+			_rung += 1
+		queue_redraw()
 
 	func _draw() -> void:
-		var gap := 66.0
+		var s := minf(128.0, (size.x - 40.0) / float(maxi(total, 1)) - 12.0)
+		var gap := s + 12.0
 		var x0 := size.x * 0.5 - gap * (total - 1) * 0.5
+		var pic := UiStage.shot("star")
 		for i in total:
 			var c := Vector2(x0 + i * gap, size.y * 0.5)
-			var k := clampf((_t - 0.25 - i * 0.16) / 0.3, 0.0, 1.0)
-			var s := UiTheme.ease_out_back(k) if i < earned else 1.0
-			_star(c + Vector2(0, 4), 27.0 * s, Color(0.30, 0.18, 0.04, 0.25))
-			if i < earned:
-				_star(c, 28.0 * s, Color(0.96, 0.62, 0.10))
-				_star(c + Vector2(0, -2), 24.0 * s, Color(1.0, 0.82, 0.28))
-				_star(c + Vector2(-5, -8), 7.0 * s, Color(1, 1, 1, 0.55))
+			RaceUiArt.draw_star5(self, c + Vector2(0, 3), s * 0.42, Color(1, 1, 1, 0.9))
+			RaceUiArt.draw_star5(self, c, s * 0.42, Color(0.88, 0.80, 0.70))
+			RaceUiArt.draw_star5(self, c + Vector2(0, 3), s * 0.36, Color(0.95, 0.89, 0.80))
+			if i >= earned:
+				continue
+			var k := clampf((_t - 0.40 - i * 0.24) / 0.34, 0.0, 1.0)
+			if k <= 0.0:
+				continue
+			# It drops in from above, big, then glows as it lands.
+			var big := lerpf(2.2, 1.0, UiTheme.ease_out_back(k))
+			var glow := clampf(1.0 - (_t - 0.74 - i * 0.24) / 0.5, 0.0, 1.0) if k >= 1.0 else 0.0
+			if glow > 0.0:
+				draw_circle(c, s * (0.95 - glow * 0.35), Color(1.0, 0.92, 0.50, glow * 0.45))
+			draw_set_transform(c, (1.0 - k) * -0.7 + sin(_t * 2.0 + i) * 0.05, Vector2.ONE * big)
+			if pic:
+				draw_texture_rect(pic, Rect2(-Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, minf(1.0, k * 2.0)))
 			else:
-				_star(c, 28.0, Color(0.86, 0.82, 0.78))
-				_star(c, 21.0, Color(0.96, 0.94, 0.92))
-
-	func _star(c: Vector2, r: float, col: Color) -> void:
-		if r < 0.5:
-			return
-		var pts := PackedVector2Array()
-		for i in 10:
-			var a := TAU * i / 10.0 - PI * 0.5
-			pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.48))
-		draw_colored_polygon(pts, col)
-
-
-## "+14 Fish Coins" and "+44 XP" sticker chips.
-class _RewardChips extends Control:
-	var coins := 0
-	var xp := 0
-
-	func _draw() -> void:
-		var fb := UiTheme.font_bold()
-		var items := [["+%d Fish Coins" % coins, Color(1.0, 0.86, 0.42)], ["+%d XP" % xp, Color(0.62, 0.86, 1.0)]]
-		var widths: Array[float] = []
-		var total := 0.0
-		for it in items:
-			var w := fb.get_string_size(str(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 74.0
-			widths.append(w)
-			total += w
-		total += 18.0
-		var x := (size.x - total) * 0.5
-		for i in items.size():
-			var r := Rect2(Vector2(x, 2), Vector2(widths[i], size.y - 6))
-			var col: Color = items[i][1]
-			UiTheme.draw_story_rect(self, r, col, Color.WHITE, 22, 5.0, {"shadow": 6, "border_w": 3})
-			var ic := r.position + Vector2(28, (r.size.y - 5.0) * 0.5)
-			if i == 0:
-				_fish(ic)
-			else:
-				var pts := PackedVector2Array()
-				for k in 10:
-					var a := TAU * k / 10.0 - PI * 0.5
-					pts.append(ic + Vector2(cos(a), sin(a)) * (13.0 if k % 2 == 0 else 5.8))
-				draw_colored_polygon(pts, Color(1.0, 0.98, 0.86))
-			draw_string(fb, Vector2(r.position.x + 50, r.position.y + (r.size.y - 5.0) * 0.5 + 8.0), str(items[i][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, UiTheme.INK)
-			x += widths[i] + 18.0
-
-	func _fish(c: Vector2) -> void:
-		var body := PackedVector2Array()
-		for k in 16:
-			var a := TAU * k / 16.0
-			body.append(c + Vector2(cos(a) * 13.0, sin(a) * 8.5))
-		draw_colored_polygon(body, Color(0.98, 0.62, 0.14))
-		draw_colored_polygon(PackedVector2Array([c + Vector2(-10, 0), c + Vector2(-20, -8), c + Vector2(-20, 8)]), Color(0.92, 0.46, 0.10))
-		draw_circle(c + Vector2(6, -2), 2.0, Color(0.2, 0.12, 0.08))
+				RaceUiArt.draw_star5(self, Vector2.ZERO, s * 0.42, UiTheme.GOLD)
+			draw_set_transform(Vector2.ZERO)
 
 
 class _PadBadge extends Control:
 	var glyph := "A"
 
 	func _draw() -> void:
-		UiTheme.draw_pad_badge(self, size * 0.5, glyph, 14.0)
+		UiTheme.draw_pad_badge(self, size * 0.5, glyph, 18.0)

@@ -441,26 +441,25 @@ func _draw() -> void:
 	var white := Color(1, 1, 1, 0.90)
 	# Floating left thumbstick.
 	if _count_role(Role.STICK) > 0:
-		_ci.draw_circle(_stick_center, STICK_RADIUS, Color(0.16, 0.12, 0.28, 0.24))
-		_ci.draw_arc(_stick_center, STICK_RADIUS, 0, TAU, 48, Color(1, 1, 1, 0.58), 3.0, true)
+		_draw_stick_well(_stick_center, STICK_RADIUS, 1.0)
 		var knob := _stick_center + move * STICK_RADIUS
-		UiTheme.draw_gloss_circle(_ci, knob, 44.0, Color(1, 1, 1, 0.82), white, false)
+		UiTheme.draw_gloss_circle(_ci, knob, 48.0, Color(0.72, 0.60, 1.0, 0.94), white, false)
+		_paw_icon(knob + Vector2(0, 1), 56.0, 0.9)
 	else:
 		var hint := Vector2(size.x - 188.0 - _safe.z, size.y - 188.0 - _safe.w) if _left_handed() else Vector2(188.0 + _safe.x, size.y - 188.0 - _safe.w)
-		_ci.draw_circle(hint, STICK_RADIUS * 0.68, Color(0.16, 0.12, 0.28, 0.14))
-		_ci.draw_arc(hint, STICK_RADIUS * 0.68, 0, TAU, 40, Color(1, 1, 1, 0.26), 2.5, true)
-		_ci.draw_circle(hint, 28.0, Color(1, 1, 1, 0.24))
+		_draw_stick_well(hint, STICK_RADIUS * 0.70, 0.55)
+		UiTheme.draw_gloss_circle(_ci, hint, 32.0, Color(0.80, 0.72, 1.0, 0.50), Color(1, 1, 1, 0.55))
 
 	# Bottom-right Jump (blush coral), Meow (sky blue), and Action (sunny gold).
 	var jc := jump_center()
 	var jr := JUMP_RADIUS * _jump_s
-	UiTheme.draw_gloss_circle(_ci, jc, jr, Color(0.98, 0.50, 0.60, 0.84 if jump_held else 0.72), white, jump_held)
-	_draw_paw(jc + Vector2(0, 5), _jump_s)
+	UiTheme.draw_gloss_circle(_ci, jc, jr, Color(0.98, 0.46, 0.58, 0.96 if jump_held else 0.90), white, jump_held)
+	_paw_icon(jc + Vector2(0, 3), 118.0 * _jump_s)
 
 	var mc := meow_center()
 	var mr := MEOW_RADIUS * _meow_s
-	UiTheme.draw_gloss_circle(_ci, mc, mr, Color(0.38, 0.70, 0.98, 0.72), white, _meow_s < 0.95)
-	_draw_cat_face(mc, _meow_s)
+	UiTheme.draw_gloss_circle(_ci, mc, mr, Color(0.34, 0.68, 0.99, 0.90), white, _meow_s < 0.95)
+	_icon3d("cat", mc + Vector2(0, -1), 68.0 * _meow_s, 52.0, func(at: Vector2, s: float) -> void: _draw_cat_face(at + Vector2(0, 2) * s, s), func() -> void: _draw_cat_face(mc, _meow_s))
 
 	if _action_pop > 0.001 and _shown_icon >= 0:
 		var ac := action_center()
@@ -471,8 +470,52 @@ func _draw() -> void:
 		var ar := ACTION_RADIUS * _action_s * pulse * pop
 		if ar > 2.0:
 			UiTheme.draw_gloss_circle(_ci, ac, ar, Color(1.0, 0.76, 0.24, 0.88), white, _action_s < 0.95, (0.65 + 0.3 * sin(t * 5.0)) * _action_pop)
-			draw_icon(_shown_icon, ac, ar / 72.0)
+			var ic := _shown_icon
+			if ic == I.TROPHY and UiStage.shot("trophy"):
+				var side := 104.0 * ar / 72.0
+				_ci.draw_texture_rect(UiStage.shot("trophy"), Rect2(ac - Vector2(side, side) * 0.5 + Vector2(0, side * 0.04), Vector2(side, side)), false, Color(0.10, 0.05, 0.22, 0.30))
+				_ci.draw_texture_rect(UiStage.shot("trophy"), Rect2(ac - Vector2(side, side) * 0.5, Vector2(side, side)), false)
+			else:
+				_icon3d("act%d" % ic, ac, 92.0 * ar / 72.0, 84.0, func(at: Vector2, s: float) -> void: draw_icon(ic, at, s), func() -> void: draw_icon(ic, ac, ar / 72.0))
 
+
+
+## One of the flat icons below, puffed up (see UiPuff). `art` draws it at a
+## position and scale; `flat` is the fallback until its picture is ready.
+func _icon3d(key: String, c: Vector2, side: float, design: float, art: Callable, flat: Callable, alpha := 1.0) -> void:
+	var wrapped := func(ci: CanvasItem, at: Vector2, s: float) -> void:
+		var keep := _ci
+		_ci = ci
+		art.call(at, s)
+		_ci = keep
+	if not UiPuff.draw(_ci, key, c, side, design, wrapped, alpha):
+		flat.call()
+
+
+## The same for icons drawn without a scale of their own.
+func _dock_icon(key: String, c: Vector2, art: Callable) -> void:
+	var at_scale := func(at: Vector2, s: float) -> void:
+		_ci.draw_set_transform(at, 0.0, Vector2.ONE * s)
+		art.call(Vector2.ZERO)
+		_ci.draw_set_transform(Vector2.ZERO)
+	_icon3d("dock_" + key, c, 46.0, 44.0, at_scale, func() -> void: art.call(c))
+
+
+func _paw_icon(c: Vector2, side: float, alpha := 1.0) -> void:
+	_icon3d("paw", c, side, 106.0, func(at: Vector2, s: float) -> void: _draw_paw(at + Vector2(0, -2) * s, s), func() -> void: _draw_paw(c, side / 106.0), alpha)
+
+
+## The dished ring the thumb knob slides in.
+func _draw_stick_well(c: Vector2, r: float, a: float) -> void:
+	_ci.draw_circle(c, r, Color(0.16, 0.10, 0.32, 0.30 * a), true, -1.0, true)
+	_ci.draw_arc(c, r - 5.0, PI * 1.05, PI * 1.95, 32, Color(0.06, 0.02, 0.18, 0.30 * a), 9.0, true)
+	_ci.draw_arc(c, r - 5.0, PI * 0.05, PI * 0.95, 32, Color(1, 1, 1, 0.20 * a), 7.0, true)
+	_ci.draw_arc(c, r, 0, TAU, 56, Color(1, 1, 1, 0.80 * a), 4.0, true)
+	for k in 4:
+		var d := Vector2.RIGHT.rotated(PI * 0.5 * k)
+		var tip := c + d * (r - 14.0)
+		var side := Vector2(-d.y, d.x) * 8.0
+		_ci.draw_colored_polygon(PackedVector2Array([tip, tip - d * 10.0 + side, tip - d * 10.0 - side]), Color(1, 1, 1, 0.55 * a))
 
 
 func _draw_dock_layer() -> void:
@@ -486,16 +529,16 @@ func _draw_dock() -> void:
 	var dock_l := settings_center().x - TOP_RADIUS - 14.0
 	var dock_r := mute_center().x + TOP_RADIUS + 14.0
 	var dock_rect := Rect2(Vector2(dock_l, 12.0 + _safe.y), Vector2(dock_r - dock_l, TOP_RADIUS * 2.0 + 16.0))
-	UiTheme.draw_glass_rect(_ci, dock_rect, UiTheme.GLASS_DARK, Color(1, 1, 1, 0.45), 42, 10, 2)
+	UiTheme.draw_story_rect(_ci, dock_rect, Color(0.24, 0.16, 0.46, 0.80), Color(0.86, 0.80, 1.0), 44, 7.0, {"border_w": 4, "shadow": 12, "sheen": 0.20, "lip": Color(0.34, 0.24, 0.62, 0.95)})
 
 	var sc := settings_center()
-	UiTheme.draw_gloss_circle(_ci, sc, _dock_r(5), Color(0.32, 0.72, 0.74, 0.86), Color(1, 1, 1, 0.82), _dock_press[5] > 0.5)
-	_draw_gear(sc)
+	UiTheme.draw_gloss_circle(_ci, sc, _dock_r(5), Color(0.26, 0.74, 0.72), Color.WHITE, _dock_press[5] > 0.5)
+	_dock_icon("gear", sc, func(p: Vector2) -> void: _draw_gear(p))
 
 	var muted := Game.has_flag("muted")
 	var uc := mute_center()
-	UiTheme.draw_gloss_circle(_ci, uc, _dock_r(0), Color(0.42, 0.44, 0.58, 0.82), Color(1, 1, 1, 0.78), _dock_press[0] > 0.5)
-	_draw_speaker(uc, muted)
+	UiTheme.draw_gloss_circle(_ci, uc, _dock_r(0), Color(0.48, 0.50, 0.70), Color.WHITE, _dock_press[0] > 0.5)
+	_dock_icon("mute%d" % int(muted), uc, func(p: Vector2) -> void: _draw_speaker(p, muted))
 
 	var time_phase := int(Game.flags.get("time_phase", 2 if Game.has_flag("night") else 0))
 	var dc := day_night_center()
@@ -504,20 +547,20 @@ func _draw_dock() -> void:
 		dn_fill = Color(0.98, 0.50, 0.36, 0.90)
 	elif time_phase == 2:
 		dn_fill = Color(0.32, 0.34, 0.72, 0.88)
-	UiTheme.draw_gloss_circle(_ci, dc, _dock_r(1), dn_fill, Color(1, 1, 1, 0.82), _dock_press[1] > 0.5)
-	_draw_day_night(dc, time_phase)
+	UiTheme.draw_gloss_circle(_ci, dc, _dock_r(1), dn_fill, Color.WHITE, _dock_press[1] > 0.5)
+	_dock_icon("sky%d" % time_phase, dc, func(p: Vector2) -> void: _draw_day_night(p, time_phase))
 
 	var mapc := map_center()
-	UiTheme.draw_gloss_circle(_ci, mapc, _dock_r(2), Color(0.24, 0.74, 0.94, 0.86), Color(1, 1, 1, 0.82), _dock_press[2] > 0.5)
-	_draw_compass(mapc)
+	UiTheme.draw_gloss_circle(_ci, mapc, _dock_r(2), Color(0.20, 0.70, 0.98), Color.WHITE, _dock_press[2] > 0.5)
+	_dock_icon("compass", mapc, func(p: Vector2) -> void: _draw_compass(p))
 
 	var wc := wardrobe_center()
-	UiTheme.draw_gloss_circle(_ci, wc, _dock_r(3), Color(0.98, 0.56, 0.74, 0.86), Color(1, 1, 1, 0.82), _dock_press[3] > 0.5)
-	draw_icon(I.HANGER, wc + Vector2(0, 3), 0.56)
+	UiTheme.draw_gloss_circle(_ci, wc, _dock_r(3), Color(1.0, 0.50, 0.70), Color.WHITE, _dock_press[3] > 0.5)
+	_icon3d("act%d" % I.HANGER, wc + Vector2(0, 1), 50.0, 84.0, func(at: Vector2, s: float) -> void: draw_icon(I.HANGER, at, s), func() -> void: draw_icon(I.HANGER, wc + Vector2(0, 3), 0.56))
 
 	var ec := emote_center()
-	UiTheme.draw_gloss_circle(_ci, ec, _dock_r(4), Color(0.64, 0.50, 0.98, 0.86), Color(1, 1, 1, 0.82), _dock_press[4] > 0.5)
-	_star(ec, 19.0, Color(1, 1, 1, 0.96))
+	UiTheme.draw_gloss_circle(_ci, ec, _dock_r(4), Color(0.64, 0.46, 1.0), Color.WHITE, _dock_press[4] > 0.5)
+	_dock_icon("emote", ec, func(p: Vector2) -> void: _draw_emote_face(p))
 	if Game.gamepad_mode:
 		var centers := [mute_center(), day_night_center(), map_center(), wardrobe_center(), emote_center(), settings_center()]
 		for i in DOCK_PAD_GLYPHS.size():
@@ -526,6 +569,13 @@ func _draw_dock() -> void:
 
 
 ## Dock button radius: dips on tap and springs back.
+## Where the row of buttons in the top right corner begins (full width if it's off).
+func dock_left() -> float:
+	if hide_dock:
+		return size.x
+	return settings_center().x - TOP_RADIUS - 16.0
+
+
 func _dock_r(i: int) -> float:
 	var f := _dock_press[i]
 	return TOP_RADIUS * (1.0 - 0.14 * sin(f * PI) * f)
@@ -538,6 +588,16 @@ func _draw_paw(c: Vector2, s: float) -> void:
 		var a := lerpf(-2.45, -0.69, float(i) / 3.0)
 		var r := 40.0 if i == 0 or i == 3 else 44.0
 		_ci.draw_circle(c + Vector2(cos(a), sin(a)) * r * s + Vector2(0, 10) * s, 12.0 * s, w)
+
+
+## Emotes: a happy face with a twinkle.
+func _draw_emote_face(c: Vector2) -> void:
+	_ci.draw_circle(c + Vector2(-2, 2), 16.0, Color(1.0, 0.86, 0.36))
+	var ink := Color(0.40, 0.20, 0.36)
+	for sx: float in [-1.0, 1.0]:
+		_ci.draw_arc(c + Vector2(-2 + sx * 6.0, 0), 3.2, PI, TAU, 8, ink, 2.6, true)
+	_ci.draw_arc(c + Vector2(-2, 4), 6.5, 0.25, PI - 0.25, 12, ink, 2.8, true)
+	_star(c + Vector2(13, -12), 8.0, Color(1, 1, 1, 1))
 
 
 func _draw_cat_face(c: Vector2, s := 1.0) -> void:

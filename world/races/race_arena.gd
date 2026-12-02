@@ -39,7 +39,10 @@ var _rivals: Array[RaceKittenAI] = []
 var _hud_layer: CanvasLayer
 var _flash_layer: CanvasLayer
 var _podium_cam: Camera3D
+var _podium_t := 0.0
 var _fireworks: CPUParticles3D
+var _cloud_sea: CloudSea
+var _saved_far := 1400.0
 
 var _return_xf := Transform3D.IDENTITY
 var _saved_void_level := -INF
@@ -51,6 +54,8 @@ var _race_time := 0.0
 var _player_score := 0
 var _player_rank := 1
 var _showdown_tempo := 0
+## When she reached the points target (Ski Fall).
+var _player_done_t := INF
 
 
 static func enter(p: KittenPlayer, from_gate: Node3D, cid: String, is_cup := false) -> RaceArena:
@@ -81,13 +86,20 @@ static func enter(p: KittenPlayer, from_gate: Node3D, cid: String, is_cup := fal
 
 
 func _ready() -> void:
-	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
 	if streamer:
 		_saved_pinned = streamer.pinned
 	_build_hud()
 	_build_fireworks()
+	_cloud_sea = CloudSea.new()
+	add_child(_cloud_sea)
 	if player:
+		if player.activity:
+			player.end_activity()
+		if player.camera and player.camera.camera:
+			# From this high up the sea reaches much further than at home.
+			_saved_far = player.camera.camera.far
+			player.camera.camera.far = 5200.0
 		player.race_base_moves_only = true
 		player.return_offer = 0.0
 		player.close_emote_wheel()
@@ -104,22 +116,28 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if active == self:
 		active = null
-	if player and is_instance_valid(player):
-		player.race_base_moves_only = false
-		player.void_level = _saved_void_level
-		if player.controls:
-			player.controls.hide_dock = false
-			player.controls.extra_block_rects.clear()
-			player.controls.block_rect = Rect2()
-		if player.camera and player.camera.camera:
-			player.camera.camera.current = true
+	_hand_back_player()
 	var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer if is_inside_tree() else null
 	if streamer:
 		streamer.pinned = _saved_pinned
-	if _hud_layer and is_instance_valid(_hud_layer):
-		_hud_layer.queue_free()
 	if _flash_layer and is_instance_valid(_flash_layer):
 		_flash_layer.queue_free()
+
+
+## Undoes everything the event borrowed from her: powers, controls, camera.
+func _hand_back_player() -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	player.race_base_moves_only = false
+	player.void_level = _saved_void_level
+	if player.controls:
+		player.controls.hide_dock = false
+		player.controls.visible = true
+		player.controls.extra_block_rects.clear()
+		player.controls.block_rect = Rect2()
+	if player.camera and player.camera.camera:
+		player.camera.camera.far = _saved_far
+		player.camera.camera.current = true
 
 
 func _build_hud() -> void:
@@ -161,6 +179,16 @@ func _build_fireworks() -> void:
 	add_child(_fireworks)
 
 
+## The course name swings up onto the beam of the start gate.
+func _lift_title() -> void:
+	var t := _course_root.find_child("Title", true, false) as Node3D if _course_root else null
+	if t:
+		var tw := t.create_tween().set_parallel(true)
+		tw.tween_property(t, "position", Vector3(0, 5.12, 0.62), 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(t.get_node("Ropes"), "scale", Vector3(1, 0.01, 1), 0.2)
+		tw.tween_property(t, "rotation:x", -TAU, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+
 func _arena_origin_for(cid: String) -> Vector3:
 	var c := RaceDefs.get_course(cid)
 	var sky_y := float(c.get("sky_y", 220.0))
@@ -189,6 +217,9 @@ func _load_round(cid: String) -> void:
 	if streamer:
 		streamer.pinned = cid if cid != "home_meadow" else ""
 	global_position = _arena_origin_for(cid)
+	_cloud_sea.position = Vector3(0.0, -52.0 if cid in ["snowy_peaks", "wizards_tower"] else -34.0, -45.0)
+	_cloud_sea.wash = course.get("launch_color", Color.WHITE)
+	_cloud_sea.tint()
 
 	_course_root = Node3D.new()
 	_course_root.name = "Course_" + cid
@@ -201,7 +232,14 @@ func _load_round(cid: String) -> void:
 		cz.checkpoint_reached.connect(func(racer: Node, cp_xf: Transform3D) -> void:
 			if racer == player and phase == "racing":
 				_checkpoint_xf = cp_xf
-				hud.show_flash("CHECKPOINT! ★", UiTheme.MINT, 1.15))
+				hud.show_flash("CHECKPOINT!", UiTheme.MINT, 1.15))
+	for bg in (_course_data.get("bogs", []) as Array):
+		(bg as RaceObstacles.RaceZone).bogged.connect(func(racer: Node) -> void:
+			if racer == player and phase == "racing":
+				var grid := _course_data.get("tip_grid", null) as RaceObstacles.RaceTileGrid
+				if grid:
+					grid.splashed()
+				_back_to_checkpoint("SPLOOSH!"))
 	for rg in (_course_data.get("rings", []) as Array):
 		var rz := rg as RaceObstacles.RaceZone
 		rz.scored.connect(func(racer: Node, pts: int, tier_name: String) -> void:
@@ -211,6 +249,7 @@ func _load_round(cid: String) -> void:
 				var col := RaceUiArt.GOLD_MID if pts >= 5 else (UiTheme.AQUA if pts >= 2 else UiTheme.CORAL)
 				hud.show_flash("+%d %s RING!" % [pts, tier_name.to_upper()], col, 1.05)
 				if _player_score >= int(course.get("target_points", 15)):
+					_player_done_t = _race_time
 					_finish_event())
 	var fz := _course_data.get("finish_zone", null) as RaceObstacles.RaceZone
 	if fz:
@@ -225,6 +264,8 @@ func _load_round(cid: String) -> void:
 	if player:
 		player.void_level = global_position.y + float(_course_data.get("fall_y", -10.0)) - 12.0
 		player.place_at(p_start, PI)
+		if player.controls:
+			player.controls.visible = true
 		if player.camera:
 			player.camera.yaw = 0.0
 			player.camera.pitch = -0.32
@@ -246,6 +287,8 @@ func _load_round(cid: String) -> void:
 	var dn := get_tree().get_first_node_in_group("day_night") as DayNight
 	if dn:
 		dn.refresh()
+	# The whole arena just jumped into place: no sliding in from the old spot.
+	reset_physics_interpolation()
 
 	# Start countdown!
 	phase = "countdown"
@@ -253,8 +296,9 @@ func _load_round(cid: String) -> void:
 	_countdown_stage = -1
 	_race_time = 0.0
 	_player_score = 0
-	_player_rank = 1
+	_player_rank = 8
 	_showdown_tempo = 0
+	_player_done_t = INF
 	hud.set_course(cid, cup_mode, cup_round + 1, int(cup_points.get("You", 0)))
 	_warp_flash(course.get("launch_color", Color.WHITE))
 	Sfx.play("sparkle", null, 1.15, -4.0)
@@ -265,6 +309,7 @@ func skip_countdown() -> void:
 		_countdown_t = 0.0
 		phase = "racing"
 		hud.show_countdown("GO!", UiTheme.MINT, 0.5)
+		_lift_title()
 
 
 func _physics_process(delta: float) -> void:
@@ -295,10 +340,17 @@ func _tick_countdown(delta: float) -> void:
 				Sfx.play("race_beep", null, 1.18)
 			0:
 				hud.show_countdown("GO!", UiTheme.MINT, 0.75)
+				_lift_title()
 				Sfx.play("race_go", null, 1.0)
 				phase = "racing"
 	if _countdown_t <= 0.0 and phase == "countdown":
 		phase = "racing"
+
+
+func _back_to_checkpoint(words: String) -> void:
+	player.respawn(_checkpoint_xf)
+	player.set_facing(PI)
+	hud.show_flash(words, UiTheme.AQUA, 0.95)
 
 
 func _tick_racing(delta: float) -> void:
@@ -310,35 +362,34 @@ func _tick_racing(delta: float) -> void:
 	match fmt:
 		RaceDefs.Format.RUN:
 			var course_len := float(_course_data.get("course_len", 90.0))
-			var p_prog := clampf(-(player.global_position.z - global_position.z) / maxf(course_len, 1.0), 0.0, 0.99) if player else 0.0
+			# Not clamped at the start line, so the pack sorts itself out from GO.
+			var raw := -(player.global_position.z - global_position.z) / maxf(course_len, 1.0) if player else 0.0
+			var p_prog := clampf(raw, 0.0, 0.99)
 			hud.progress = p_prog
-			var wps: Array[Vector3] = _course_data.get("waypoints", [])
-			var doors: Array = _course_data.get("doors", [])
-			var tip_grid := _course_data.get("tip_grid", null) as RaceObstacles.RaceTileGrid
 			var dots: Array[Dictionary] = []
 			var ahead := 0
 			for ai in _rivals:
-				ai.tick_run(delta, wps, course_len, p_prog, _race_time, doors, tip_grid)
+				ai.tick_run(delta, _course_data, course_len, p_prog, _race_time)
 				dots.append({"prog": ai.progress, "col": ai.dot_color})
-				if ai.finished or ai.progress > p_prog:
+				if ai.finished or -ai.position.z / maxf(course_len, 1.0) > raw:
 					ahead += 1
 			hud.rival_dots = dots
 			_player_rank = ahead + 1
 			hud.set_rank(_player_rank)
 			if player and player.global_position.y < fall_y:
-				player.respawn(_checkpoint_xf)
-				hud.show_flash("TRY AGAIN! ★", UiTheme.AQUA, 0.95)
+				_back_to_checkpoint("TRY AGAIN!")
 		RaceDefs.Format.POINTS:
 			var dur := float(course.get("duration", 60.0))
 			var tgt := int(course.get("target_points", 15))
 			hud.time_left = maxf(0.0, dur - _race_time)
-			var wps: Array[Vector3] = _course_data.get("waypoints", [])
-			var rings: Array = _course_data.get("rings", [])
 			var top_sp: Vector3 = _course_data.get("top_spawn", Vector3(0, 0.35, 3.0))
 			var ahead := 0
 			for ai in _rivals:
-				ai.tick_points(delta, wps, rings, top_sp, tgt, _race_time)
-				if ai.score > _player_score:
+				var was_done := ai.finished
+				ai.tick_points(delta, _course_data, tgt, _race_time, _player_score)
+				if ai.finished and not was_done:
+					hud.show_flash("%s got %d!" % [ai.racer_name, tgt], UiTheme.LAVENDER, 1.1)
+				if ai.finished or ai.score > _player_score:
 					ahead += 1
 			_player_rank = ahead + 1
 			hud.set_rank(_player_rank)
@@ -355,7 +406,8 @@ func _tick_racing(delta: float) -> void:
 			if grid and player:
 				hud.current_layer = grid.layer_for_world_y(player.global_position.y) + 1
 			if sw:
-				sw.speed_mult = lerpf(1.0, 1.85, clampf(_race_time / maxf(dur, 1.0), 0.0, 1.0))
+				# Eases in over the first seconds, then keeps speeding up.
+				sw.speed_mult = lerpf(1.0, 1.85, clampf(_race_time / maxf(dur, 1.0), 0.0, 1.0)) * lerpf(0.35, 1.0, smoothstep(0.0, 3.0, _race_time))
 				var tempo_step := int(_race_time / 15.0)
 				if tempo_step > _showdown_tempo and tempo_step > 0:
 					_showdown_tempo = tempo_step
@@ -363,13 +415,14 @@ func _tick_racing(delta: float) -> void:
 			var alive_ai := 0
 			for ai in _rivals:
 				if grid:
-					ai.tick_hex_survival(delta, grid, _race_time, float(_course_data.get("fall_y", -23.0)))
+					ai.tick_hex(delta, grid, _race_time, float(_course_data.get("fall_y", -23.0)))
 				else:
-					ai.tick_jump_showdown(delta, stage, sw, _race_time, float(_course_data.get("fall_y", -6.0)))
+					ai.tick_showdown(delta, stage, sw, _race_time, dur, float(_course_data.get("fall_y", -6.0)))
 				if not ai.eliminated:
 					alive_ai += 1
 			hud.survivors = alive_ai + 1
-			_player_rank = 1
+			# What she'd get if she fell right now: it climbs as others drop out.
+			_player_rank = alive_ai + 1
 			hud.set_rank(_player_rank)
 			# Instant placement finish: fall out, outlast everyone, or survive timer!
 			if player and player.global_position.y < fall_y:
@@ -381,13 +434,30 @@ func _tick_racing(delta: float) -> void:
 
 
 func _tick_podium(delta: float) -> void:
-	if _podium_cam and is_instance_valid(_podium_cam):
-		var pod_world := global_position + (_course_data.get("podium_origin", RaceCourses.PODIUM_OFFSET) as Vector3)
-		var ang := sin(_race_time * 0.65) * 0.16
-		_race_time += delta
-		var cam_off := Vector3(sin(ang) * 9.8 + 3.8, 3.5, cos(ang) * 9.8)
-		_podium_cam.global_position = pod_world + cam_off
-		_podium_cam.look_at(pod_world + Vector3(3.1, 1.5, -0.4))
+	_podium_t += delta
+	_aim_podium_cam()
+
+
+## The ceremony plays on the left; the results card sits on the right. The shot
+## is framed so all three steps fit in the open part, whatever the screen shape.
+func _aim_podium_cam() -> void:
+	if _podium_cam == null or not is_instance_valid(_podium_cam):
+		return
+	var pod_world := global_position + (_course_data.get("podium_origin", RaceCourses.PODIUM_OFFSET) as Vector3)
+	var vp := get_viewport().get_visible_rect().size
+	var open := clampf(hud.podium_open_fraction(), 0.35, 1.0)
+	var aspect := vp.x / maxf(vp.y, 1.0)
+	var half_h := tan(deg_to_rad(_podium_cam.fov * 0.5))
+	# Room for the steps (about 9.4 m across) and the shell with its trophy (8.6 m high).
+	var dist := maxf(9.8 / (2.0 * half_h * aspect * open), 9.3 / (2.0 * half_h)) + 1.2
+	var ang := sin(_podium_t * 0.5) * 0.13
+	var intro := 1.0 - UiTheme.ease_out_back(clampf(_podium_t / 1.1, 0.0, 1.0))
+	dist += intro * 5.0
+	var mid := pod_world + Vector3(0.0, 3.35, 0.0)
+	_podium_cam.global_position = mid + Vector3(sin(ang) * dist, 1.0 + intro * 2.5, cos(ang) * dist)
+	_podium_cam.look_at(mid)
+	# Shift the picture sideways so the podium sits in the middle of the open part.
+	_podium_cam.h_offset = (1.0 - open) * half_h * aspect * dist
 
 
 ## Immediately transitions into the joyful 3-Step Podium Ceremony!
@@ -395,6 +465,9 @@ func _finish_event() -> void:
 	if phase == "podium":
 		return
 	phase = "podium"
+	_podium_t = 0.0
+	if player and player.activity:
+		player.end_activity()
 	var fmt := int(course.get("format", RaceDefs.Format.RUN))
 
 	# Build sorted 8-cat standings!
@@ -415,9 +488,9 @@ func _finish_event() -> void:
 		if fmt == RaceDefs.Format.POINTS:
 			det = "%d pts" % ai.score
 		elif fmt == RaceDefs.Format.SURVIVAL:
-			det = "Out %.0fs" % ai.elim_time if ai.eliminated else "Aloft!"
+			det = "Out %.0fs" % ai.elim_time if ai.eliminated else "Safe!"
 		else:
-			det = "%.1fs" % ai.finish_time if ai.finished else "%d%%" % int(ai.progress * 100.0)
+			det = "%.1fs" % ai.finish_time if ai.finished else "Running"
 		entries.append({
 			"name": ai.racer_name,
 			"is_player": false,
@@ -477,36 +550,35 @@ func _finish_event() -> void:
 			if str(cup_rew.unlocked_badge) != "":
 				rew["unlocked_badge"] = str(cup_rew.unlocked_badge)
 
-	# Place Top-3 cats on the 3D Royal Podium!
+	# Place Top-3 cats on the 3D Royal Podium! In a cup, the final shows the
+	# overall champions (the entries are already sorted by cup points).
 	var pod_world := global_position + (_course_data.get("podium_origin", RaceCourses.PODIUM_OFFSET) as Vector3)
-	var spots := [
-		pod_world + Vector3(0.0, 1.85, -0.4),
-		pod_world + Vector3(-2.6, 1.25, -0.4),
-		pod_world + Vector3(2.6, 0.80, -0.4),
-	]
+	for ai in _rivals:
+		ai.visible = false
 	var player_placed := false
 	for i in mini(3, entries.size()):
 		var n: Node = entries[i].node
+		var spot := pod_world + RaceCourses.PODIUM_STEPS[i] + Vector3.UP * 0.03
 		if n == player and player:
-			player.place_at(spots[i], 0.0)
-			player.celebrate()
+			player.place_at(spot, 0.0)
 			player_placed = true
 		elif n is RaceKittenAI:
 			var ai := n as RaceKittenAI
-			ai.visible = true
-			ai.global_position = spots[i]
+			ai.global_position = spot
 			ai.set_podium_pose(i + 1)
-	if not player_placed and player:
-		player.place_at(pod_world + Vector3(0.0, 0.1, 2.4), 0.0)
+	if player:
+		if not player_placed:
+			player.place_at(pod_world + Vector3(0.0, 0.1, 3.0), 0.0)
 		player.celebrate()
+		if player.controls:
+			player.controls.visible = false
 
 	# Dedicated Podium Camera & celebratory fireworks!
 	_podium_cam = Camera3D.new()
-	_podium_cam.fov = 52.0
-	_podium_cam.far = 1400.0
+	_podium_cam.fov = 46.0
+	_podium_cam.far = 5200.0
+	_podium_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_podium_cam)
-	_podium_cam.global_position = pod_world + Vector3(3.8, 3.5, 9.8)
-	_podium_cam.look_at(pod_world + Vector3(3.1, 1.5, -0.4))
 	_podium_cam.current = true
 	if _fireworks:
 		_fireworks.global_position = pod_world + Vector3(0, 2.5, -1.2)
@@ -527,12 +599,20 @@ func _finish_event() -> void:
 		"first_gold": rew.first_gold,
 		"cup_mid": cup_mid,
 		"cup_final": cup_final,
+		"is_new_best": rew.is_new_best,
+		"record": RaceDefs.format_record(course_id, player_metric),
 	})
+	_aim_podium_cam()
 
 
 func _sort_key_for(is_player: bool, fmt: int, p_rank: int, metric: float, ai: RaceKittenAI = null) -> float:
 	match fmt:
 		RaceDefs.Format.POINTS:
+			# First to the target wins: those who got there rank by when they did,
+			# everyone else by their score.
+			var t := _player_done_t if is_player else (ai.finish_time if ai.finished else INF)
+			if t < INF:
+				return 100000.0 - t
 			return metric * 100.0 + (10.0 if is_player else 0.0)
 		RaceDefs.Format.SURVIVAL:
 			if is_player:
@@ -566,14 +646,9 @@ func _on_next_cup_round() -> void:
 
 func return_to_island(immediate := false) -> void:
 	if player and is_instance_valid(player):
-		player.race_base_moves_only = false
-		player.void_level = _saved_void_level
-		if player.controls:
-			player.controls.hide_dock = false
-			player.controls.extra_block_rects.clear()
-			player.controls.block_rect = Rect2()
-		if player.camera and player.camera.camera:
-			player.camera.camera.current = true
+		if player.activity:
+			player.end_activity()
+		_hand_back_player()
 		player.place_at(_return_xf.origin)
 		if not immediate:
 			Sfx.play("sparkle", _return_xf.origin, 1.15)

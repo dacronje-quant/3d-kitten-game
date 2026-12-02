@@ -42,7 +42,8 @@ class RaceDoorRow extends Node3D:
 		# Frame pillars & overhead crossbar.
 		for i in door_count + 1:
 			var px := -total_width * 0.5 + float(i) * step
-			mk_frame.box(Transform3D(Basis.IDENTITY, Vector3(px, door_height * 0.5, 0)), Vector3(0.32, door_height + 0.2, 0.42), frame_color)
+			mk_frame.cylinder(Transform3D(Basis.IDENTITY, Vector3(px, 0, 0)), 0.22, 0.22, door_height + 0.2, 14, frame_color)
+			mk_frame.sphere(Transform3D(Basis.IDENTITY, Vector3(px, door_height + 0.52, 0)), 0.26, trim_color, 8, 12)
 		mk_frame.box(Transform3D(Basis.IDENTITY, Vector3(0, door_height + 0.18, 0)), Vector3(total_width + 0.5, 0.36, 0.48), frame_color, trim_color)
 		mk_frame.make_instance(self, "DoorFrame")
 
@@ -68,7 +69,13 @@ class RaceDoorRow extends Node3D:
 			var mk := MeshKit.new()
 			var col := door_color if (i % 2 == 0) else door_color.lerp(trim_color, 0.35)
 			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, door_height * 0.5, 0)), Vector3(door_w, door_height - 0.08, 0.20), col)
-			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, door_height * 0.5, 0)), Vector3(door_w * 0.65, 0.24, 0.24), Color.WHITE)
+			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, door_height * 0.5, 0)), Vector3(door_w - 0.36, door_height - 0.46, 0.26), col.lightened(0.16))
+			# A big white paw on every door: which ones open is a guess.
+			var face := Basis(Vector3.RIGHT, PI * 0.5)
+			mk.cylinder(Transform3D(face, Vector3(0, door_height * 0.42, 0.12)), 0.40, 0.38, 0.07, 18, Color.WHITE)
+			for k in 4:
+				var a := lerpf(-1.0, 1.0, float(k) / 3.0)
+				mk.cylinder(Transform3D(face, Vector3(sin(a) * 0.66, door_height * 0.42 + cos(a) * 0.58 + 0.08, 0.12)), 0.19, 0.17, 0.07, 12, Color.WHITE)
 			mk.make_instance(panel, "DoorLeaf")
 
 			var solid_body: StaticBody3D = null
@@ -131,6 +138,7 @@ class RaceDoorRow extends Node3D:
 		d.broken = true
 		var panel: Node3D = d.panel
 		Sfx.play("pop", panel.global_position, randf_range(0.95, 1.18))
+		_burst(panel.position + Vector3(0, door_height * 0.5, -0.2), [door_color, trim_color, Color.WHITE])
 		var tw := panel.create_tween().set_parallel(true)
 		tw.tween_property(panel, "rotation:x", -1.45, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(panel, "scale", Vector3(1.0, 0.12, 1.0), 0.24)
@@ -138,11 +146,61 @@ class RaceDoorRow extends Node3D:
 			if is_instance_valid(panel):
 				panel.visible = false)
 
-	func get_open_door_x() -> float:
+	## Index of the door panel at this x (-1 = she's at a post).
+	func door_at(x: float) -> int:
+		for i in doors.size():
+			if absf(x - float(doors[i].x)) <= float(doors[i].width) * 0.5 + 0.1:
+				return i
+		return -1
+
+	## The nearest door a rival heads for: one that opens if she's `smart`,
+	## otherwise just the closest (which may well be a solid one).
+	func pick_door_x(x: float, smart: bool) -> float:
+		var best := 0.0
+		var best_d := INF
 		for d in doors:
-			if bool(d.is_real):
-				return float(d.x)
-		return 0.0
+			if smart and not bool(d.is_real):
+				continue
+			var dist := absf(float(d.x) - x) - (1.5 if bool(d.broken) else 0.0)
+			if dist < best_d:
+				best_d = dist
+				best = float(d.x)
+		return best
+
+	## Paper scraps when a door bursts.
+	func _burst(at: Vector3, cols: Array) -> void:
+		var p := CPUParticles3D.new()
+		p.one_shot = true
+		p.amount = 18
+		p.lifetime = 0.9
+		p.explosiveness = 0.95
+		p.direction = Vector3(0, 0.6, -1)
+		p.spread = 55.0
+		p.initial_velocity_min = 2.5
+		p.initial_velocity_max = 5.5
+		p.angular_velocity_min = -360.0
+		p.angular_velocity_max = 360.0
+		p.gravity = Vector3(0, -9.0, 0)
+		p.scale_amount_min = 0.6
+		p.scale_amount_max = 1.2
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.20, 0.13)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.vertex_color_use_as_albedo = true
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		qm.material = mat
+		p.mesh = qm
+		var g := Gradient.new()
+		g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+		g.offsets = PackedFloat32Array([0.0, 0.34, 0.67])
+		g.colors = PackedColorArray([cols[0], cols[1], cols[2]])
+		p.color_initial_ramp = g
+		p.position = at
+		add_child(p)
+		p.emitting = true
+		p.finished.connect(p.queue_free)
 
 	func _process(delta: float) -> void:
 		for d in doors:
@@ -202,7 +260,16 @@ class RaceBumper extends Node3D:
 		var mk := MeshKit.new()
 		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3.ZERO), radius * 0.92, radius, height * 0.72, 16, primary_color)
 		mk.dome(Transform3D(Basis.IDENTITY, Vector3(0, height * 0.72, 0)), radius, radius * 0.55, primary_color.lightened(0.14), 6, 16, secondary_color)
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, height * 0.36, 0)), radius * 1.04, radius * 1.04, 0.18, 16, secondary_color)
+		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, height * 0.16, 0)), radius * 1.05, radius * 1.05, 0.18, 20, secondary_color)
+		# A cheeky face, looking at whoever is coming.
+		for sx: float in [-1.0, 1.0]:
+			var e := Vector3(sx * radius * 0.34, height * 0.66, radius * 0.90)
+			mk.sphere(Transform3D(Basis.IDENTITY, e), radius * 0.20, Color.WHITE, 8, 12)
+			mk.sphere(Transform3D(Basis.IDENTITY, e + Vector3(0, 0, radius * 0.12)), radius * 0.12, Color(0.16, 0.12, 0.24), 6, 10)
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * radius * 0.62, height * 0.46, radius * 0.74)), radius * 0.13, Color(1.0, 0.62, 0.68), 6, 10)
+		for k in 5:
+			var a := lerpf(-0.9, 0.9, float(k) / 4.0)
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sin(a) * radius * 0.24, height * 0.50 - cos(a) * radius * 0.16, radius * 0.97)), radius * 0.05, Color(0.16, 0.12, 0.24), 4, 6)
 		mk.make_instance(_visual, "PostMesh")
 
 		var body := StaticBody3D.new()
@@ -217,26 +284,31 @@ class RaceBumper extends Node3D:
 		body.add_child(cs)
 		add_child(body)
 
-		var area := Area3D.new()
-		area.collision_layer = 0
-		area.collision_mask = Layers.PLAYER
-		area.monitorable = false
-		var acs := CollisionShape3D.new()
-		var ac := CylinderShape3D.new()
-		ac.radius = radius + 0.36
-		ac.height = height + 0.4
-		acs.shape = ac
-		acs.position = Vector3(0, height * 0.5, 0)
-		area.add_child(acs)
-		add_child(area)
-		area.body_entered.connect(func(b: Node) -> void:
-			if b is KittenPlayer:
-				var p := b as KittenPlayer
-				var out := p.global_position - global_position
-				out.y = 0.0
-				out = out.normalized() if out.length() > 0.05 else Vector3.BACK
-				_squash = 1.0
-				p.apply_knockback(out * 7.8 + Vector3.UP * 3.8, false))
+	## A squishy wobble when someone bumps it.
+	func poke() -> void:
+		_squash = 1.0
+
+	## Where the swinging ball is now.
+	func bob_world() -> Vector3:
+		return _pendulum_piv.to_global(Vector3(0, -arm_length, 0)) if _pendulum_piv else global_position
+
+	## Will the ball be near this x when a cat gets there, about `lead` seconds on?
+	func bob_near(world_x: float, lead: float) -> bool:
+		for k in 3:
+			var ang := sin((_t + lead * (0.5 + 0.5 * float(k))) * swing_speed) * swing_amp
+			if absf(global_position.x + sin(ang) * arm_length - world_x) < radius + 0.75:
+				return true
+		return false
+
+	## Seconds until the low sweeper bar reaches this spot (big if it never will).
+	func time_to_bar(world_pos: Vector3) -> float:
+		var l := to_local(world_pos)
+		var rho := Vector2(l.x, l.z).length()
+		if rho > arm_length + 0.9 or rho < 0.7:
+			return 99.0
+		var rate := absf(spin_speed) * speed_mult * (0.76 if Game.is_easy_mode() else 1.0)
+		var gap := wrapf((atan2(l.z, l.x) - _lower_ang) * signf(spin_speed), 0.0, TAU)
+		return maxf(0.0, gap - 0.5 / maxf(rho, 1.0)) / maxf(rate, 0.05)
 
 	func _build_pendulum() -> void:
 		var arch_h := arm_length + 1.15
@@ -277,7 +349,7 @@ class RaceBumper extends Node3D:
 		_lower_arm.position = Vector3(0, bar_height, 0)
 		add_child(_lower_arm)
 		var lmk := MeshKit.new()
-		lmk.cylinder(Transform3D(Basis(Vector3.FORWARD, -PI * 0.5), Vector3(0.4, 0, 0)), 0.22, 0.22, arm_length, 10, primary_color)
+		_striped_bar(lmk, arm_length, 0.22, primary_color)
 		lmk.sphere(Transform3D(Basis.IDENTITY, Vector3(arm_length + 0.4, 0, 0)), 0.28, Color.WHITE, 6, 10)
 		lmk.make_instance(_lower_arm, "LowerBar")
 
@@ -286,12 +358,26 @@ class RaceBumper extends Node3D:
 			_upper_arm.position = Vector3(0, upper_bar_height, 0)
 			add_child(_upper_arm)
 			var umk := MeshKit.new()
-			umk.cylinder(Transform3D(Basis(Vector3.FORWARD, -PI * 0.5), Vector3(0.4, 0, 0)), 0.20, 0.20, arm_length * 0.96, 10, secondary_color)
+			_striped_bar(umk, arm_length * 0.96, 0.20, secondary_color)
 			umk.sphere(Transform3D(Basis.IDENTITY, Vector3(arm_length * 0.96 + 0.4, 0, 0)), 0.26, Color.WHITE, 6, 10)
 			umk.make_instance(_upper_arm, "UpperBar")
 
+	static func _striped_bar(mk: MeshKit, length: float, r: float, col: Color) -> void:
+		var n := maxi(4, int(length / 0.8))
+		for i in n:
+			mk.cylinder(Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(0.4 + length * float(i) / n, 0, 0)), r, r, length / n, 14, col if i % 2 == 0 else Color.WHITE, false)
+
 	func lower_angle() -> float:
 		return _lower_ang
+
+	## Where the bars wait during the countdown (radians).
+	func set_angles(low: float, high: float) -> void:
+		_lower_ang = wrapf(low, -PI, PI)
+		_upper_ang = wrapf(high, -PI, PI)
+		if _lower_arm:
+			_lower_arm.rotation.y = -_lower_ang
+		if _upper_arm:
+			_upper_arm.rotation.y = -_upper_ang
 
 	func upper_angle() -> float:
 		return _upper_ang
@@ -317,7 +403,21 @@ class RaceBumper extends Node3D:
 
 	func _physics_process(delta: float) -> void:
 		var easy := 0.76 if Game.is_easy_mode() else 1.0
+		# Nobody can move during 3-2-1, so nothing may hit anyone either.
+		var locked := RaceArena.is_countdown_locked()
+		if locked and has_upper_bar:
+			return
 		_t += delta * easy * speed_mult
+		if mode == Mode.POST and not locked:
+			var pp := get_tree().get_first_node_in_group("player") as KittenPlayer
+			if pp and pp.activity == null:
+				var out := pp.global_position - global_position
+				if out.y > -0.8 and out.y < height:
+					out.y = 0.0
+					if out.length() < radius + 0.38 and pp._knockback_invuln <= 0.0:
+						_squash = 1.0
+						out = out.normalized() if out.length() > 0.05 else Vector3.BACK
+						pp.apply_knockback(out * 7.8 + Vector3.UP * 3.8, false)
 		if _squash > 0.0 and _visual:
 			_squash = maxf(0.0, _squash - delta * 4.0)
 			var s := sin(_squash * PI * 2.0) * _squash * 0.24
@@ -325,10 +425,11 @@ class RaceBumper extends Node3D:
 		if mode == Mode.PENDULUM and _pendulum_piv:
 			var ang := sin(_t * swing_speed) * swing_amp
 			_pendulum_piv.rotation.z = ang
-			var bob_world := _pendulum_piv.to_global(Vector3(0, -arm_length, 0))
+			var bob := bob_world()
 			var p := get_tree().get_first_node_in_group("player") as KittenPlayer
-			if p and p.activity == null and p.global_position.distance_to(bob_world) < radius + 0.52:
-				var dir := (p.global_position - bob_world)
+			# Measure from her middle: she is nearly a metre tall.
+			if p and not locked and p.activity == null and (p.global_position + Vector3.UP * 0.45).distance_to(bob) < radius + 0.46:
+				var dir := p.global_position - bob
 				dir.y = 0.0
 				dir = dir.normalized() if dir.length() > 0.05 else Vector3.RIGHT
 				p.apply_knockback(dir * 7.2 + Vector3.UP * 3.6, true)
@@ -341,7 +442,7 @@ class RaceBumper extends Node3D:
 				if _upper_arm:
 					_upper_arm.rotation.y = -_upper_ang
 			var p := get_tree().get_first_node_in_group("player") as KittenPlayer
-			if p and p.activity == null:
+			if p and not locked and p.activity == null:
 				var res := check_bar_hit(p.global_position)
 				if bool(res.hit):
 					p.apply_knockback(global_basis * (res.impulse as Vector3), true)
@@ -387,17 +488,30 @@ class RaceRollerSpawner extends Node3D:
 				"node": n,
 				"u": float(i) / maxf(float(count), 1.0),
 				"lane_idx": i % maxi(lanes.size(), 1),
+				"trips": 0,
 			})
+
+	## Where ball `i` is (course space) and how many times it has rolled down.
+	func ball_position(i: int) -> Vector3:
+		return position + (_rollers[i].node as Node3D).position
+
+	func trips(i: int) -> int:
+		return int(_rollers[i].trips)
 
 	func _physics_process(delta: float) -> void:
 		var easy := 0.75 if Game.is_easy_mode() else 1.0
 		var dist := maxf(start_local.distance_to(end_local), 1.0)
 		var du := (speed * easy / dist) * delta
+		# Knocked the way the ball is rolling, and off to the side.
+		var roll_dir := global_basis * (end_local - start_local).normalized()
+		var locked := RaceArena.is_countdown_locked()
 		var p := get_tree().get_first_node_in_group("player") as KittenPlayer
 		for r in _rollers:
 			var u := float(r.u) + du
-			if u >= 1.0:
+			var wrapped := u >= 1.0
+			if wrapped:
 				u -= 1.0
+				r.trips = int(r.trips) + 1
 				r.lane_idx = (int(r.lane_idx) + 1) % maxi(lanes.size(), 1)
 			r.u = u
 			var lx: float = lanes[int(r.lane_idx)] if not lanes.is_empty() else 0.0
@@ -406,10 +520,16 @@ class RaceRollerSpawner extends Node3D:
 				pos.y += absf(sin(u * PI * 4.0)) * 1.35
 			var n: Node3D = r.node
 			n.position = pos
-			n.rotation.x += delta * speed * 1.6
-			if p and p.activity == null and p.global_position.distance_to(n.global_position) < ball_radius + 0.48:
+			n.rotation.x += delta * speed * easy / maxf(ball_radius, 0.2) * (1.0 if roll_dir.z >= 0.0 else -1.0)
+			# Swells out of the top and shrinks away at the bottom, never blinks.
+			var k := smoothstep(0.0, 0.05, u) * smoothstep(1.0, 0.96, u)
+			n.scale = Vector3.ONE * maxf(k, 0.01)
+			if wrapped:
+				n.reset_physics_interpolation()
+			if p and not locked and k > 0.6 and p.activity == null \
+					and (p.global_position + Vector3.UP * 0.45).distance_to(n.global_position) < ball_radius + 0.36:
 				var side := 1.0 if p.global_position.x >= n.global_position.x else -1.0
-				p.apply_knockback(Vector3(side * 5.2, 3.6, 3.2), true)
+				p.apply_knockback(Vector3(side * 5.2, 3.6, roll_dir.z * 3.4), true)
 
 
 # ---------------------------------------------------------------------------
@@ -459,7 +579,10 @@ class RaceTilter extends AnimatableBody3D:
 		var easy := 0.65 if Game.is_easy_mode() else 1.0
 		var dt := get_physics_process_delta_time()
 		if mode == Mode.LOG_ROLLER:
-			(p as Node3D).global_position += global_basis.x * (spin_speed * radius * 0.95 * easy * dt)
+			# The top of the log slides sideways as it turns (always the same way
+			# in the world, however far round the log itself has rolled).
+			var side := (get_parent() as Node3D).global_basis.x if get_parent() is Node3D else Vector3.RIGHT
+			(p as Node3D).global_position += side * (-spin_speed * radius * 0.55 * easy * dt)
 		else:
 			var local := to_local((p as Node3D).global_position)
 			var tgt := clampf(-local.x / maxf(width * 0.5, 0.5) * 0.28, -0.28, 0.28)
@@ -493,7 +616,7 @@ class RaceTileGrid extends Node3D:
 	var rows := 6
 	var tile_size := 2.2
 	var hex_radius := 1.18
-	var hex_rings := 3
+	var hex_rings := 4
 	var layer_count := 5
 	var layer_spacing := 4.8
 	var petal_radius := 9.5
@@ -503,6 +626,9 @@ class RaceTileGrid extends Node3D:
 	var _petal_timer := 10.0
 	var _rng := RandomNumberGenerator.new()
 	var _tip_path_centers: Array[Vector3] = []
+	## One material per layer and state, shared by all its tiles (so the hundreds
+	## of hexes draw in a handful of batches).
+	var _mats: Dictionary = {}
 
 	func _ready() -> void:
 		_rng.randomize()
@@ -543,12 +669,13 @@ class RaceTileGrid extends Node3D:
 				tile["layer"] = 0
 				tiles.append(tile)
 			if row_real_n > 0:
+				# Two real tiles side by side: aim between them (both hold).
 				_tip_path_centers.append(Vector3(row_real_x / float(row_real_n), 0.2, -float(r) * (tile_size + 0.22)))
 
 	func _build_hex_a_gone() -> void:
 		var dx := hex_radius * 1.76
 		var dz := hex_radius * 1.52
-		var hex_mesh := _make_hex_mesh(hex_radius * 0.94, 0.30)
+		var hex_mesh := _make_hex_mesh(hex_radius * 0.965, 0.34)
 		var hex_shape := CylinderShape3D.new()
 		hex_shape.radius = hex_radius * 0.92
 		hex_shape.height = 0.32
@@ -564,13 +691,7 @@ class RaceTileGrid extends Node3D:
 					var pos := Vector3(lx, ly, lz)
 					var mi := MeshInstance3D.new()
 					mi.mesh = hex_mesh
-					var mat := StandardMaterial3D.new()
-					mat.albedo_color = base_col
-					mat.roughness = 0.36
-					mat.emission_enabled = true
-					mat.emission = base_col
-					mat.emission_energy_multiplier = 0.22
-					mi.material_override = mat
+					mi.material_override = _tile_mat("hex%d" % layer, base_col, 0.20)
 					mi.position = pos
 					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					add_child(mi)
@@ -591,7 +712,6 @@ class RaceTileGrid extends Node3D:
 						"body": body,
 						"cs": cs,
 						"mesh": mi,
-						"mat": mat,
 						"state": 0,
 						"timer": 0.0,
 						"is_real": false,
@@ -628,22 +748,45 @@ class RaceTileGrid extends Node3D:
 			mk.quad(p1, p1 + d, p2 + d, p2, col.darkened(0.12), Vector3.BACK)
 			mk.quad(p3, p3 + d, p0 + d, p0, col.darkened(0.12), Vector3.FORWARD)
 			mk.quad(p2, p2 + d, p3 + d, p3, Color(1.0, 0.86, 0.42), Vector3.RIGHT)
+			# A lighter heart of the petal, a ribbon across it, a gold hem with
+			# pearls, and a little rose.
+			mk.jitter = 0.0
+			var up := Vector3(0, 0.012, 0)
+			var lit := col.lerp(Color.WHITE, 0.45)
+			mk.quad(p0.lerp(p2, 0.16) + up, p1.lerp(p3, 0.16) + up, p2.lerp(p0, 0.13) + up, p3.lerp(p1, 0.13) + up, lit, Vector3.UP)
+			var rib := Color(0.98, 0.46, 0.70) if i % 2 == 0 else Color(0.66, 0.52, 0.98)
+			for rk in 2:
+				var u0 := 0.40 + 0.30 * float(rk)
+				var u1 := u0 + 0.045
+				mk.quad(p0.lerp(p3, u0) + up * 2.0, p1.lerp(p2, u0) + up * 2.0, p1.lerp(p2, u1) + up * 2.0, p0.lerp(p3, u1) + up * 2.0, rib, Vector3.UP)
+			var hem := p2 - p3
+			for hk in 9:
+				var hp := p3 + hem * ((float(hk) + 0.5) / 9.0)
+				mk.sphere(Transform3D(Basis.IDENTITY, hp + Vector3(0, -0.10, 0)), 0.30, Color(1.0, 0.84, 0.36) if hk % 2 == 0 else Color(1.0, 0.98, 0.94), 7, 10)
+			var rose := p0.lerp(p2, 0.56).lerp(p1.lerp(p3, 0.56), 0.5)
+			for k in 6:
+				var ra := TAU * float(k) / 6.0
+				mk.cylinder(Transform3D(Basis.IDENTITY, rose + Vector3(cos(ra) * 0.42, 0.02, sin(ra) * 0.42)), 0.34, 0.32, 0.02, 12, rib.lightened(0.25))
+			mk.cylinder(Transform3D(Basis.IDENTITY, rose + Vector3(0, 0.035, 0)), 0.30, 0.27, 0.03, 12, Color(1.0, 0.84, 0.36))
 			var mi := MeshInstance3D.new()
 			mi.mesh = mk.commit()
 			var mat := StandardMaterial3D.new()
 			mat.vertex_color_use_as_albedo = true
-			mat.roughness = 0.42
+			mat.vertex_color_is_srgb = true
+			mat.roughness = 0.38
+			mat.rim_enabled = true
+			mat.rim = 0.2
 			mi.material_override = mat
 			piv.add_child(mi)
 
 			var body := StaticBody3D.new()
 			body.collision_layer = Layers.PLATFORM
 			body.collision_mask = 0
+			# The very wedge you see (a plain box left holes between the petals).
 			var cs := CollisionShape3D.new()
-			var b := BoxShape3D.new()
-			b.size = Vector3(seg_len, 0.45, (w_in + w_out) * 0.46)
-			cs.shape = b
-			cs.position = Vector3(seg_len * 0.5, -0.225, 0.0)
+			var hull := ConvexPolygonShape3D.new()
+			hull.points = PackedVector3Array([p0, p1, p2, p3, p0 + d, p1 + d, p2 + d, p3 + d])
+			cs.shape = hull
 			body.add_child(cs)
 			piv.add_child(body)
 
@@ -664,17 +807,9 @@ class RaceTileGrid extends Node3D:
 
 	func _make_box_tile(pos: Vector3, sz: Vector3, col: Color) -> Dictionary:
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = sz
-		mi.mesh = bm
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = col
-		mat.roughness = 0.38
-		mat.emission_enabled = true
-		mat.emission = col
-		mat.emission_energy_multiplier = 0.25
-		mi.material_override = mat
-		mi.position = pos + Vector3(0, -sz.y * 0.5, 0)
+		mi.mesh = _cap_mesh(sz)
+		mi.material_override = _tile_mat("tip", col, 0.25)
+		mi.position = pos
 		add_child(mi)
 
 		var body := StaticBody3D.new()
@@ -689,38 +824,75 @@ class RaceTileGrid extends Node3D:
 		body.add_child(cs)
 		add_child(body)
 		return {
-			"pos": pos, "body": body, "cs": cs, "mesh": mi, "mat": mat,
+			"pos": pos, "body": body, "cs": cs, "mesh": mi,
 			"state": 0, "timer": 0.0, "col": col,
 		}
+
+	## A chunky tile with a bevelled edge and a paw print pressed into the top.
+	var _cap: ArrayMesh
+
+	func _cap_mesh(sz: Vector3) -> ArrayMesh:
+		if _cap == null:
+			var mk := MeshKit.new()
+			mk.jitter = 0.0
+			var lit := Color(1.0, 1.0, 1.0)
+			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -sz.y * 0.5 - 0.04, 0)), Vector3(sz.x, sz.y - 0.08, sz.z), Color(0.70, 0.70, 0.74), Color(0.80, 0.80, 0.84))
+			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -0.06, 0)), Vector3(sz.x - 0.18, 0.12, sz.z - 0.18), Color(0.86, 0.86, 0.90), lit)
+			_paw_print(mk, sz.x * 0.30, Color(0.78, 0.78, 0.86))
+			_cap = mk.commit()
+		return _cap
+
+	static func _paw_print(mk: MeshKit, s: float, col: Color) -> void:
+		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, s * 0.35)), s * 0.52, s * 0.48, 0.012, 12, col)
+		for k in 4:
+			var a := lerpf(-1.05, 1.05, float(k) / 3.0)
+			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(sin(a) * s * 0.92, 0.0, -cos(a) * s * 0.72 + s * 0.25)), s * 0.24, s * 0.21, 0.012, 9, col)
+
+	func _tile_mat(key: String, col: Color, glow: float) -> StandardMaterial3D:
+		if not _mats.has(key):
+			var mat := StandardMaterial3D.new()
+			mat.vertex_color_use_as_albedo = true
+			mat.vertex_color_is_srgb = true
+			mat.albedo_color = col
+			mat.roughness = 0.34
+			mat.emission_enabled = true
+			mat.emission = col
+			mat.emission_energy_multiplier = glow
+			_mats[key] = mat
+		return _mats[key]
 
 	func _make_hex_mesh(r: float, h: float) -> ArrayMesh:
 		var mk := MeshKit.new()
 		mk.jitter = 0.0
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -h, 0)), r, r, h, 6, Color.WHITE)
+		# Turned so the flat sides face their neighbours: the tiles then fit
+		# together like honeycomb instead of leaving triangular holes.
+		var turn := Basis(Vector3.UP, PI / 6.0)
+		mk.cylinder(Transform3D(turn, Vector3(0, -h, 0)), r * 0.97, r, h - 0.08, 6, Color(0.66, 0.66, 0.72))
+		mk.cylinder(Transform3D(turn, Vector3(0, -0.08, 0)), r, r * 0.90, 0.08, 6, Color(0.90, 0.90, 0.94), true, 1, Color.WHITE)
+		_paw_print(mk, r * 0.42, Color(0.80, 0.80, 0.88))
 		return mk.commit()
 
 	## Called by player & AI cats when stepping on/near tiles.
 	func touch_at(world_pos: Vector3, play_sfx := true) -> void:
 		var local := to_local(world_pos)
 		if mode == Mode.HEX_A_GONE:
-			var r2 := (hex_radius * 1.05) * (hex_radius * 1.05)
+			# Only the one tile under her paws, not its neighbours too.
+			var hit: Dictionary = {}
+			var hit_d := hex_radius * hex_radius * 1.1
 			for t in tiles:
-				if int(t.state) != 0:
-					continue
 				var tp: Vector3 = t.pos
-				if absf(local.y - tp.y) > 0.72:
+				if int(t.state) == 2 or absf(local.y - tp.y) > 0.72:
 					continue
-				var dx := local.x - tp.x
-				var dz := local.z - tp.z
-				if dx * dx + dz * dz <= r2:
-					t.state = 1
-					t.timer = 0.85 if Game.is_easy_mode() else 0.65
-					var mat: StandardMaterial3D = t.mat
-					mat.albedo_color = Color.WHITE
-					mat.emission = Color.WHITE
-					mat.emission_energy_multiplier = 1.6
-					if play_sfx:
-						Sfx.note(int(t.layer) * 2 % Sfx.SCALE.size(), to_global(tp))
+				var d2 := Vector2(local.x - tp.x, local.z - tp.z).length_squared()
+				if d2 < hit_d:
+					hit_d = d2
+					hit = t
+			if not hit.is_empty() and int(hit.state) == 0:
+				hit.state = 1
+				hit.timer = 1.10 if Game.is_easy_mode() else 0.85
+				(hit.mesh as MeshInstance3D).material_override = _tile_mat("flash", Color.WHITE, 1.5)
+				if play_sfx:
+					Sfx.note(int(hit.layer) * 2 % Sfx.SCALE.size(), to_global(hit.pos as Vector3))
 		elif mode == Mode.TIP_TOE:
 			var half := tile_size * 0.56
 			for t in tiles:
@@ -730,20 +902,16 @@ class RaceTileGrid extends Node3D:
 				if absf(local.y - tp.y) > 0.75:
 					continue
 				if absf(local.x - tp.x) <= half and absf(local.z - tp.z) <= half:
-					var mat: StandardMaterial3D = t.mat
+					var mi: MeshInstance3D = t.mesh
 					if bool(t.is_real):
 						t.state = 3  # lit real tile!
-						mat.albedo_color = Color(0.26, 0.96, 0.90)
-						mat.emission = Color(0.26, 0.96, 0.90)
-						mat.emission_energy_multiplier = 1.35
+						mi.material_override = _tile_mat("lit", Color(0.26, 0.96, 0.90), 1.0)
 						if play_sfx:
 							Sfx.note(5, to_global(tp))
 					else:
 						t.state = 1
 						t.timer = 0.28
-						mat.albedo_color = Color(1.0, 0.45, 0.72)
-						mat.emission = Color(1.0, 0.45, 0.72)
-						mat.emission_energy_multiplier = 1.2
+						mi.material_override = _tile_mat("fake", Color(1.0, 0.45, 0.72), 1.0)
 						if play_sfx:
 							Sfx.play("pop", to_global(tp), 0.85)
 
@@ -752,20 +920,18 @@ class RaceTileGrid extends Node3D:
 		var idx := int(roundf(-ly / layer_spacing))
 		return clampi(idx, 0, layer_count - 1)
 
-	func find_nearest_solid_hex(world_pos: Vector3, pref_layer := -1) -> Dictionary:
-		var local := to_local(world_pos)
-		var ly := pref_layer if pref_layer >= 0 else layer_for_world_y(world_pos.y)
-		var best: Dictionary = {}
-		var best_d2 := INF
-		for t in tiles:
-			if int(t.layer) != ly or int(t.state) != 0:
+	## How many of a hex's neighbours are still there (0..6).
+	func solid_neighbours(t: Dictionary) -> int:
+		var n := 0
+		var a: Vector3 = t.pos
+		var reach := hex_radius * 2.0
+		for o in tiles:
+			if int(o.layer) != int(t.layer) or int(o.state) != 0:
 				continue
-			var tp: Vector3 = t.pos
-			var d2 := Vector2(tp.x - local.x, tp.z - local.z).length_squared()
-			if d2 < best_d2:
-				best_d2 = d2
-				best = t
-		return best
+			var b: Vector3 = o.pos
+			if absf(a.x - b.x) < reach and absf(a.z - b.z) < reach and not (a == b):
+				n += 1
+		return n
 
 	func standing_petal_count() -> int:
 		var n := 0
@@ -788,11 +954,46 @@ class RaceTileGrid extends Node3D:
 				best_p = tp
 		return to_global(best_p)
 
-	func get_tip_toe_waypoints() -> Array[Vector3]:
-		var out: Array[Vector3] = []
-		for p in _tip_path_centers:
-			out.append(to_global(p))
-		return out
+	## A spot on a petal that isn't folding away, near `from` (course space).
+	## `slow` cats only notice once the petal has really started to drop.
+	func safe_petal_local(from: Vector3, bias: float, slow: bool) -> Vector3:
+		var here := atan2(from.z - position.z, from.x - position.x)
+		var r := clampf(Vector2(from.x - position.x, from.z - position.z).length(), petal_radius * 0.50, petal_radius * 0.72)
+		var best := from
+		var best_d := INF
+		for t in tiles:
+			var ok := int(t.state) == 0 or (slow and int(t.state) == 1 and float(t.timer) > 0.7)
+			if not ok:
+				continue
+			var d := absf(wrapf(float(t.angle) - here, -PI, PI))
+			if d < best_d:
+				best_d = d
+				var a := float(t.angle) + clampf(bias, -0.22, 0.22)
+				best = position + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		return best
+
+	var _splashes := 0
+
+	## She fell through a pretend tile. After a couple of those the real ones
+	## shimmer, so nobody is stuck guessing.
+	func splashed() -> void:
+		_splashes += 1
+		if _splashes != 2:
+			return
+		for t in tiles:
+			if int(t.state) == 0 and bool(t.is_real):
+				(t.mesh as MeshInstance3D).material_override = _tile_mat("hint", Color(0.46, 0.72, 0.98), 0.75)
+
+	## Tip-Toe: the tile row at this course z, and the x of a real tile in it
+	## (NAN when z is off the grid).
+	func row_at(z: float) -> int:
+		return int(roundf((position.z - z) / (tile_size + 0.22)))
+
+	func path_x_at(z: float) -> float:
+		var r := row_at(z)
+		if r < 0 or r >= _tip_path_centers.size():
+			return NAN
+		return position.x + _tip_path_centers[r].x
 
 	func _physics_process(delta: float) -> void:
 		if RaceArena.is_countdown_locked():
@@ -810,7 +1011,7 @@ class RaceTileGrid extends Node3D:
 					var mi: MeshInstance3D = t.mesh
 					var tp: Vector3 = t.pos
 					if rem > 0.0:
-						mi.position = tp + Vector3(sin(rem * 55.0) * 0.06, -0.15 if mode == Mode.TIP_TOE else 0.0, cos(rem * 48.0) * 0.06)
+						mi.position = tp + Vector3(sin(rem * 55.0) * 0.06, -0.06, cos(rem * 48.0) * 0.06)
 					else:
 						t.state = 2
 						(t.cs as CollisionShape3D).disabled = true
@@ -851,11 +1052,13 @@ class RaceTileGrid extends Node3D:
 # 6. RaceZone — Speed Boost, Wind Fan, Ice, Score Rings, Teleporter, Bounce, Checkpoint, Finish/Crown
 # ---------------------------------------------------------------------------
 class RaceZone extends Node3D:
-	enum Kind { SPEED_BOOST, WIND_FAN, SLIPPERY_ICE, SCORE_RING, TELEPORTER, BOUNCE_PAD, CHECKPOINT_ARCH, FINISH_RIBBON, FLOATING_CROWN }
+	enum Kind { SPEED_BOOST, WIND_FAN, SLIPPERY_ICE, SCORE_RING, TELEPORTER, BOUNCE_PAD, CHECKPOINT_ARCH, FINISH_RIBBON, FLOATING_CROWN, BOG }
 
 	signal scored(racer: Node, points: int, tier_name: String)
 	signal checkpoint_reached(racer: Node, cp_xf: Transform3D)
 	signal finish_crossed(racer: Node)
+	## She splashed into the goo under the Tip-Toe tiles.
+	signal bogged(racer: Node)
 
 	var kind: Kind = Kind.SPEED_BOOST
 	var zone_size := Vector3(4.0, 2.0, 4.0)
@@ -872,9 +1075,14 @@ class RaceZone extends Node3D:
 	var color_a := Color(0.28, 0.86, 0.56)
 	var color_b := Color(1.0, 0.84, 0.30)
 
+	const SLAB_DEPTH := 3.0
 	var _spin_node: Node3D
 	var _cooldowns: Dictionary = {}
 	var _t := 0.0
+	var _mark: MeshInstance3D
+	var _mark_mat: StandardMaterial3D
+	var reached := false
+	var _ring_pop := 0.0
 
 	func _ready() -> void:
 		match kind:
@@ -896,14 +1104,73 @@ class RaceZone extends Node3D:
 				_build_finish_ribbon()
 			Kind.FLOATING_CROWN:
 				_build_floating_crown()
+			Kind.BOG:
+				_build_bog()
+
+	func _build_bog() -> void:
+		var mk := MeshKit.new()
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -0.4, 0)), Vector3(zone_size.x, 0.8, zone_size.z), color_a.darkened(0.25), color_a)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77
+		for k in 16:
+			var r := rng.randf_range(0.25, 0.7)
+			var at := Vector3(rng.randf_range(-0.46, 0.46) * zone_size.x, 0.0, rng.randf_range(-0.46, 0.46) * zone_size.z)
+			mk.dome(Transform3D(Basis.IDENTITY, at), r, r * 0.45, color_b, 4, 10, color_a.lightened(0.15))
+		mk.make_instance(self, "Bog")
+
+	const BOOST_SHADER := """
+shader_type spatial;
+render_mode specular_schlick_ggx;
+// Bright chevrons rushing along a strip (-Z is the way it whooshes her).
+uniform vec3 col_a : source_color = vec3(0.2, 0.8, 0.5);
+uniform vec3 col_b : source_color = vec3(1.0, 0.85, 0.3);
+uniform float rows = 4.0;
+uniform float speed = 1.6;
+uniform float solid = 1.0;
+void fragment() {
+	float v = UV.y * rows + TIME * speed - abs(UV.x - 0.5) * 1.5;
+	float s = fract(v);
+	float w = fwidth(v) * 1.2;
+	float chev = smoothstep(0.0, w, s) * (1.0 - smoothstep(0.42, 0.42 + w, s));
+	float edge = smoothstep(0.0, 0.07, UV.x) * smoothstep(1.0, 0.93, UV.x);
+	float ends = smoothstep(0.0, 0.10, UV.y) * smoothstep(1.0, 0.90, UV.y);
+	vec3 base = mix(vec3(1.0), col_a, edge);
+	ALBEDO = mix(base, col_b, chev * edge);
+	EMISSION = mix(col_a * 0.18, col_b * 0.75, chev) * edge * ends;
+	ROUGHNESS = 0.3;
+	ALPHA = mix(chev * 0.55, 1.0, solid) * ends;
+}
+"""
+	static var _boost_sh: Shader
+
+	func _strip(size: Vector2, a: Color, b: Color, rows: float, speed: float, is_solid: bool) -> void:
+		if _boost_sh == null:
+			_boost_sh = Shader.new()
+			_boost_sh.code = BOOST_SHADER
+		var pm := PlaneMesh.new()
+		pm.size = size
+		var sm := ShaderMaterial.new()
+		sm.shader = _boost_sh
+		sm.set_shader_parameter("col_a", a)
+		sm.set_shader_parameter("col_b", b)
+		sm.set_shader_parameter("rows", rows)
+		sm.set_shader_parameter("speed", speed)
+		sm.set_shader_parameter("solid", 1.0 if is_solid else 0.0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = pm
+		mi.material_override = sm
+		mi.position.y = 0.035
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 	func _build_speed_boost() -> void:
+		_strip(Vector2(zone_size.x, zone_size.z), color_a, color_b, maxf(2.0, roundf(zone_size.z / 1.6)), 1.2 + boost_power * 0.25, true)
 		var mk := MeshKit.new()
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.04, 0)), Vector3(zone_size.x, 0.08, zone_size.z), color_a)
-		for k in 3:
-			var z := lerpf(zone_size.z * 0.32, -zone_size.z * 0.32, float(k) / 2.0)
-			mk.prism(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.09, z)), Vector3(zone_size.x * 0.55, 0.75, 0.06), color_b)
-		mk.make_instance(self, "BoostStrip")
+		mk.jitter = 0.0
+		for sx: float in [-1.0, 1.0]:
+			var lay := Basis(Vector3.RIGHT, PI * 0.5)
+			mk.cylinder(Transform3D(lay, Vector3(sx * zone_size.x * 0.5, 0.05, -zone_size.z * 0.5)), 0.11, 0.11, zone_size.z, 8, Color.WHITE)
+		mk.make_instance(self, "BoostRails")
 
 	func _build_wind_fan() -> void:
 		var mk := MeshKit.new()
@@ -931,9 +1198,7 @@ class RaceZone extends Node3D:
 		add_child(parts)
 
 	func _build_ice() -> void:
-		var mk := MeshKit.new()
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.03, 0)), Vector3(zone_size.x, 0.06, zone_size.z), Color(0.76, 0.94, 1.0))
-		mk.make_instance(self, "IceStrip")
+		_strip(Vector2(zone_size.x, zone_size.z), Color(0.80, 0.95, 1.0), Color(1, 1, 1), 7.0, 1.5, false)
 
 	func _build_score_ring() -> void:
 		_spin_node = Node3D.new()
@@ -955,22 +1220,51 @@ class RaceZone extends Node3D:
 		mi.material_override = mat
 		_spin_node.add_child(mi)
 
-		var lbl := Label3D.new()
-		lbl.text = "+%d" % points
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.font_size = 56
-		lbl.outline_size = 14
-		lbl.modulate = Color.WHITE
-		lbl.outline_modulate = ring_color.darkened(0.45)
-		lbl.pixel_size = 0.0085
-		lbl.position = Vector3(0, ring_radius + 0.65, 0)
+		var lbl := Text3D.make("+%d" % points, 0.85 if points < 5 else 1.15, Color.WHITE, ring_color.darkened(0.5), 0.2, 0.0, 0.35)
+		lbl.position = Vector3(0, ring_radius + 0.75, 0)
 		add_child(lbl)
 
 	func _build_teleporter() -> void:
 		var mk := MeshKit.new()
-		mk.cylinder(Transform3D.IDENTITY, 5.5, 5.2, 0.22, 20, Color(0.36, 0.84, 1.0))
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.14, 0)), 4.2, 4.0, 0.12, 20, Color(0.88, 0.98, 1.0))
+		mk.jitter = 0.0
+		mk.cylinder(Transform3D.IDENTITY, 5.6, 5.3, 0.16, 40, Color(0.28, 0.72, 1.0), true, 1, Color(0.40, 0.82, 1.0))
+		for k in 24:
+			var a := TAU * float(k) / 24.0
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 5.5, 0.12, sin(a) * 5.5)), 0.28, Color.WHITE if k % 2 == 0 else Color(0.58, 0.88, 1.0), 6, 10)
 		mk.make_instance(self, "SnowTeleporter")
+		# A swirl of snow turning in the middle.
+		_spin_node = Node3D.new()
+		_spin_node.position.y = 0.18
+		add_child(_spin_node)
+		var sk := MeshKit.new()
+		sk.jitter = 0.0
+		for arm in 4:
+			for k in 16:
+				var u := float(k) / 15.0
+				var a := TAU * float(arm) / 4.0 + u * 2.6
+				sk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a), 0, sin(a)) * lerpf(0.4, 4.8, u)), lerpf(0.16, 0.42, u), Color.WHITE, 5, 8, 0.0, 0.0, 0.45)
+		sk.make_instance(_spin_node, "Swirl", false)
+		var parts := CPUParticles3D.new()
+		parts.amount = 26
+		parts.lifetime = 1.8
+		parts.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		parts.emission_ring_axis = Vector3.UP
+		parts.emission_ring_radius = 5.0
+		parts.emission_ring_inner_radius = 1.0
+		parts.emission_ring_height = 0.2
+		parts.direction = Vector3.UP
+		parts.spread = 8.0
+		parts.initial_velocity_min = 1.6
+		parts.initial_velocity_max = 3.4
+		parts.gravity = Vector3.ZERO
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.20, 0.20)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		FxMat.sprite(qm, mat, "sparkle")
+		parts.mesh = qm
+		add_child(parts)
 
 	func _build_bounce_pad() -> void:
 		var pad := _BouncePadBody.new()
@@ -981,45 +1275,112 @@ class RaceZone extends Node3D:
 		pad.color_b = color_b
 		add_child(pad)
 
+	## Every checkpoint brings its own slab of solid ground, so popping back to it
+	## can never drop her through a gap in the course.
 	func _build_checkpoint() -> void:
 		var mk := MeshKit.new()
 		var hw := zone_size.x * 0.5
+		var slab := Vector3(zone_size.x - 0.7, 0.5, SLAB_DEPTH)
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -0.22, 0)), slab, color_a.darkened(0.12), Color(1.0, 0.98, 0.93))
+		var body := StaticBody3D.new()
+		body.collision_layer = Layers.WORLD
+		body.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = slab
+		cs.shape = b
+		cs.position = Vector3(0, -0.22, 0)
+		body.add_child(cs)
+		add_child(body)
+		for e: float in [-1.0, 1.0]:
+			var cells := 14
+			for i in cells:
+				if i % 2 == 0:
+					mk.box(Transform3D(Basis.IDENTITY, Vector3(lerpf(-slab.x * 0.5, slab.x * 0.5, (float(i) + 0.5) / cells), 0.035, e * (SLAB_DEPTH * 0.5 - 0.2))),
+						Vector3(slab.x / cells, 0.02, 0.4), color_a)
+		# The big paw print lights up gold once she's been here.
+		_mark = MeshInstance3D.new()
+		var pmk := MeshKit.new()
+		pmk.jitter = 0.0
+		RaceTileGrid._paw_print(pmk, 0.62, Color.WHITE)
+		_mark.mesh = pmk.commit()
+		_mark_mat = StandardMaterial3D.new()
+		_mark_mat.albedo_color = color_a
+		_mark_mat.emission_enabled = true
+		_mark_mat.emission = color_a
+		_mark_mat.emission_energy_multiplier = 0.25
+		_mark.material_override = _mark_mat
+		_mark.position = Vector3(0, 0.035, 0)
+		add_child(_mark)
 		for sx: float in [-1.0, 1.0]:
-			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(sx * hw, 0, 0)), 0.24, 0.20, 4.2, 8, Color.WHITE)
-			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * hw, 4.35, 0)), 0.34, color_b, 6, 10)
-		for i in 7:
-			var u := (float(i) + 0.5) / 7.0
+			for k in 6:
+				mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(sx * hw, float(k) * 0.72 - 0.3, 0)), 0.27, 0.27, 0.72, 12, Color.WHITE if k % 2 == 0 else color_a, false)
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * hw, 4.25, 0)), 0.46, color_b, 8, 14)
+		# A garland of fat flags on a drooping rope.
+		for i in 11:
+			var u := (float(i) + 0.5) / 11.0
 			var x := lerpf(-hw + 0.4, hw - 0.4, u)
-			mk.prism(Transform3D(Basis(Vector3.BACK, PI), Vector3(x, 3.85 - sin(u * PI) * 0.45, 0)), Vector3(0.72, 0.55, 0.08), color_a if i % 2 == 0 else color_b)
+			var y := 4.05 - sin(u * PI) * 0.55
+			mk.prism(Transform3D(Basis(Vector3.BACK, PI), Vector3(x, y, 0)), Vector3(0.80, 0.70, 0.12), color_a if i % 2 == 0 else color_b)
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(x, y, 0)), 0.10, Color.WHITE, 5, 8)
 		mk.make_instance(self, "CheckpointArch")
+
+	func _finish_floor(mk: MeshKit, z0: float) -> void:
+		var cells := 12
+		var cw := zone_size.x / float(cells)
+		for i in cells:
+			for j in 3:
+				var col := Color(0.17, 0.14, 0.26) if (i + j) % 2 == 0 else Color.WHITE
+				mk.box(Transform3D(Basis.IDENTITY, Vector3(-zone_size.x * 0.5 + (float(i) + 0.5) * cw, 0.015, z0 - float(j) * cw)), Vector3(cw, 0.03, cw), col)
 
 	func _build_finish_ribbon() -> void:
 		var mk := MeshKit.new()
+		mk.jitter = 0.0
 		var hw := zone_size.x * 0.5
+		var gold := Color(1.0, 0.82, 0.28)
 		for sx: float in [-1.0, 1.0]:
-			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(sx * hw, 0, 0)), 0.34, 0.28, 5.4, 10, Color(1.0, 0.84, 0.30))
-			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * hw, 5.6, 0)), 0.45, Color(1.0, 0.90, 0.40), 6, 10)
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 5.1, 0)), Vector3(zone_size.x + 0.8, 0.65, 0.36), color_a, Color.WHITE)
-		# Checkered floor strip.
-		var cells := 8
-		var cw := zone_size.x / float(cells)
-		for i in cells:
-			for j in 2:
-				var col := Color(0.16, 0.14, 0.24) if (i + j) % 2 == 0 else Color.WHITE
-				mk.box(Transform3D(Basis.IDENTITY, Vector3(-hw + (float(i) + 0.5) * cw, 0.03, -0.45 + float(j) * 0.9)), Vector3(cw, 0.06, 0.9), col)
+			for k in 8:
+				mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(sx * hw, float(k) * 0.72, 0)), 0.42, 0.42, 0.72, 16, gold if k % 2 == 0 else Color.WHITE, k == 0)
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * hw, 5.95, 0)), 0.66, color_a, 10, 16)
+			# A bunch of balloons tied to each side.
+			var bcols := [Color(0.98, 0.42, 0.54), Color(0.30, 0.74, 1.0), Color(1.0, 0.80, 0.28), Color(0.34, 0.82, 0.56)]
+			for k in 4:
+				var a := TAU * float(k) / 4.0 + 0.6
+				var at := Vector3(sx * (hw + 0.5) + cos(a) * 0.62, 7.4 + float(k % 2) * 0.75, sin(a) * 0.55)
+				mk.sphere(Transform3D(Basis.IDENTITY, at), 0.56, bcols[k], 10, 14, 0.0, 0.0, 1.18)
+				mk.cylinder(Transform3D(BuiltLandmark.basis_y(Vector3(sx * hw, 5.9, 0) - at), at), 0.02, 0.02, at.distance_to(Vector3(sx * hw, 5.9, 0)), 4, Color.WHITE, false)
+		var lay := Basis(Vector3.BACK, -PI * 0.5)
+		for i in 12:
+			mk.cylinder(Transform3D(lay, Vector3(-hw + zone_size.x * float(i) / 12.0, 5.75, 0)), 0.46, 0.46, zone_size.x / 12.0, 16, color_a if i % 2 == 0 else Color.WHITE, false)
+		_finish_floor(mk, 0.9)
 		mk.make_instance(self, "FinishArch")
+		var sign3 := Text3D.make("FINISH", 1.15, Color(1.0, 0.90, 0.36), Color(0.36, 0.16, 0.42), 0.28, zone_size.x - 2.0, 0.35)
+		sign3.position = Vector3(0, 7.2, 0.1)
+		add_child(sign3)
 
 	func _build_floating_crown() -> void:
 		_spin_node = Node3D.new()
 		_spin_node.position = Vector3(0, 1.8, 0)
 		add_child(_spin_node)
+		var cr := Text3D.crown()
+		cr.scale = Vector3.ONE * 1.35
+		_spin_node.add_child(cr)
+		# Columns and a checkered floor, so this reads as the finish too.
 		var mk := MeshKit.new()
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.35, 0)), 1.05, 1.18, 0.65, 12, Color(1.0, 0.80, 0.20))
-		for k in 6:
-			var a := TAU * float(k) / 6.0
-			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 1.0, 0.25, sin(a) * 1.0)), 0.26, 0.04, 0.72, 6, Color(1.0, 0.88, 0.34))
-			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 1.0, 1.02, sin(a) * 1.0)), 0.16, Color(1.0, 0.44, 0.58) if k % 2 == 0 else Color(0.32, 0.84, 1.0), 5, 8)
-		mk.make_instance(_spin_node, "RoyalCrown")
+		mk.jitter = 0.0
+		var hw := zone_size.x * 0.5
+		for sx: float in [-1.0, 1.0]:
+			for k in 7:
+				mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(sx * hw, float(k) * 0.72, 0)), 0.40, 0.40, 0.72, 16, Color.WHITE if k % 2 == 0 else color_a, k == 0)
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(sx * hw, 5.2, 0)), 0.64, color_a, 10, 16)
+		for k in 18:
+			var a := TAU * float(k) / 18.0
+			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 2.6, 0.06, sin(a) * 2.6)), 0.20, color_a if k % 2 == 0 else Color.WHITE, 6, 10)
+		_finish_floor(mk, 4.6)
+		mk.make_instance(self, "CrownStage")
+		var sign3 := Text3D.make("GRAB THE CROWN!", 0.85, Color(1.0, 0.90, 0.36), Color(0.36, 0.16, 0.42), 0.24, zone_size.x - 1.6, 0.35)
+		sign3.position = Vector3(0, 5.6, 0)
+		add_child(sign3)
 
 	func _physics_process(delta: float) -> void:
 		_t += delta
@@ -1034,7 +1395,11 @@ class RaceZone extends Node3D:
 				_spin_node.rotation.y += delta * 1.6
 				_spin_node.position.y = 1.9 + sin(_t * 3.0) * 0.32
 			elif kind == Kind.SCORE_RING:
-				_spin_node.rotation.z += delta * 0.85
+				_ring_pop = maxf(0.0, _ring_pop - delta * 2.2)
+				_spin_node.rotation.z += delta * (0.85 + _ring_pop * 9.0)
+				_spin_node.scale = Vector3.ONE * (1.0 + sin(_ring_pop * PI) * 0.28)
+			elif kind == Kind.TELEPORTER:
+				_spin_node.rotation.y += delta * 2.2
 
 		var p := get_tree().get_first_node_in_group("player") as KittenPlayer
 		if p == null or p.activity != null:
@@ -1057,7 +1422,8 @@ class RaceZone extends Node3D:
 			Kind.SCORE_RING:
 				if not _cooldowns.has("p"):
 					if Vector2(local.x, local.y).length() <= ring_radius + 0.45 and absf(local.z) <= 1.2:
-						_cooldowns["p"] = 1.4
+						_cooldowns["p"] = 4.0
+						_ring_pop = 1.0
 						Sfx.play("ring_score", global_position, 1.0 + float(points) * 0.08)
 						scored.emit(p, points, ring_tier)
 			Kind.TELEPORTER:
@@ -1068,12 +1434,18 @@ class RaceZone extends Node3D:
 					p.place_at(world_dest, PI)
 					Sfx.play("sparkle", world_dest, 1.25)
 			Kind.CHECKPOINT_ARCH:
-				if not _cooldowns.has("p") and absf(local.x) <= zone_size.x * 0.55 and absf(local.z) <= 1.5 and local.y >= -0.5 and local.y <= 4.5:
-					_cooldowns["p"] = 999.0
+				# Passing it counts however high she sails over on a bounce.
+				if not reached and absf(local.x) <= zone_size.x * 0.75 and local.z <= 1.4 and local.y >= -1.2:
+					reach()
 					Sfx.play("ring_score", global_position, 1.15, -3.0)
 					checkpoint_reached.emit(p, Transform3D(Basis.IDENTITY, global_position + Vector3.UP * 0.25))
+			Kind.BOG:
+				if not _cooldowns.has("p") and absf(local.x) <= zone_size.x * 0.5 and absf(local.z) <= zone_size.z * 0.5 and local.y <= 0.55 and local.y >= -3.0:
+					_cooldowns["p"] = 0.5
+					Sfx.play("splash", p.global_position, 1.15, -4.0)
+					bogged.emit(p)
 			Kind.FINISH_RIBBON:
-				if not _cooldowns.has("p") and absf(local.x) <= zone_size.x * 0.6 and local.z <= 0.8 and local.z >= -4.5 and local.y >= -1.5 and local.y <= 6.5:
+				if not _cooldowns.has("p") and absf(local.x) <= zone_size.x * 0.6 and local.z <= 0.8 and local.z >= -6.0 and local.y >= -1.5 and local.y <= 9.0:
 					_cooldowns["p"] = 999.0
 					finish_crossed.emit(p)
 			Kind.FLOATING_CROWN:
@@ -1081,13 +1453,26 @@ class RaceZone extends Node3D:
 					_cooldowns["p"] = 999.0
 					finish_crossed.emit(p)
 
-	## AI ring scoring helper.
-	func try_ai_score(ai_node: Node3D) -> int:
+	## Checkpoint: light up the paw print and give it a happy hop.
+	func reach() -> void:
+		reached = true
+		if _mark == null:
+			return
+		_mark_mat.albedo_color = Color(1.0, 0.80, 0.24)
+		_mark_mat.emission = Color(1.0, 0.80, 0.24)
+		_mark_mat.emission_energy_multiplier = 1.3
+		var tw := _mark.create_tween()
+		tw.tween_property(_mark, "scale", Vector3(1.5, 4.0, 1.5), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_mark, "scale", Vector3.ONE * 1.15, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+	## A rival going through a ring. She only scores one she was `trying` for
+	## (her flight is approximate, so the height isn't held against her).
+	func try_ai_score(ai_node: Node3D, trying: bool) -> int:
 		var key := str(ai_node.get_instance_id())
-		if _cooldowns.has(key):
+		if not trying or _cooldowns.has(key):
 			return 0
 		var local := to_local(ai_node.global_position)
-		if Vector2(local.x, local.y).length() <= ring_radius + 0.85 and absf(local.z) <= 1.5:
+		if absf(local.x) <= ring_radius and absf(local.y) <= ring_radius + 2.6 and absf(local.z) <= 1.0:
 			_cooldowns[key] = 1.5
 			return points
 		return 0
@@ -1108,9 +1493,20 @@ class _BouncePadBody extends StaticBody3D:
 		_visual = Node3D.new()
 		add_child(_visual)
 		var mk := MeshKit.new()
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.35, 0)), pad_radius * 0.85, pad_radius, 0.35, 18, color_a)
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, 0)), pad_radius * 0.55, pad_radius * 0.55, 0.05, 16, color_b)
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.04, 0)), pad_radius * 0.25, pad_radius * 0.25, 0.04, 14, Color(1.0, 0.84, 0.28))
+		mk.jitter = 0.0
+		# A fat tube round a springy dome, with a bullseye for the big bounce.
+		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.42, 0)), pad_radius * 0.82, pad_radius * 0.96, 0.36, 32, color_a.darkened(0.2))
+		var tube := 0.20
+		var seg := 32
+		for i in seg:
+			var a := TAU * float(i) / seg
+			var b := TAU * float(i + 1) / seg
+			var p0 := Vector3(cos(a), 0, sin(a)) * (pad_radius - tube)
+			var p1 := Vector3(cos(b), 0, sin(b)) * (pad_radius - tube)
+			mk.cylinder(Transform3D(BuiltLandmark.basis_y(p1 - p0), p0 + Vector3(0, 0.0, 0)), tube, tube, p0.distance_to(p1) * 1.04, 8, color_a if (i / 4) % 2 == 0 else Color.WHITE, false)
+		mk.dome(Transform3D(Basis.IDENTITY, Vector3(0, -0.06, 0)), pad_radius - tube, 0.16, color_a.lightened(0.18), 4, 32, color_a)
+		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.04, 0)), pad_radius * 0.50, pad_radius * 0.48, 0.07, 28, color_b)
+		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.10, 0)), pad_radius * 0.28, pad_radius * 0.26, 0.04, 22, Color(1.0, 0.80, 0.24))
 		mk.make_instance(_visual, "BouncePadMesh")
 
 		var cs := CollisionShape3D.new()
@@ -1127,6 +1523,12 @@ class _BouncePadBody extends StaticBody3D:
 
 	func bounce() -> float:
 		return bounce_height
+
+	## A rival landed on it: how high she goes.
+	func bounce_rival() -> float:
+		_squash = 1.0
+		set_physics_process(true)
+		return bounce_height * 0.95
 
 	func bounce_for(p: KittenPlayer) -> float:
 		_squash = 1.0
@@ -1146,7 +1548,7 @@ class _BouncePadBody extends StaticBody3D:
 		_squash = maxf(0.0, _squash - delta * 3.8)
 		if _visual:
 			var s := sin(_squash * PI * 2.0) * _squash * 0.22
-			_visual.scale = Vector3(1.0 + s, 1.0 - s * 0.8, 1.0 + s)
+			_visual.scale = Vector3(1.0 + s * 0.6, 1.0 - s * 2.6, 1.0 + s * 0.6)
 		if _squash <= 0.0:
 			set_physics_process(false)
 
@@ -1178,6 +1580,13 @@ class RaceGateWall extends Node3D:
 			body.position = Vector3(cx, 0, 0)
 			var mk := MeshKit.new()
 			mk.box(Transform3D(Basis.IDENTITY, Vector3(0, wall_height * 0.5, 0)), Vector3(w, wall_height, 0.42), wall_color, trim_color)
+			# Chunky wafer squares, and icing dripping over the top edge.
+			for gx in 3:
+				for gy in 3:
+					mk.box(Transform3D(Basis.IDENTITY, Vector3((float(gx) - 1.0) * w / 3.2, wall_height * (0.20 + 0.27 * float(gy)), 0.0)), Vector3(w / 3.9, wall_height * 0.20, 0.54), wall_color.lightened(0.14))
+			for k in 6:
+				var dx := lerpf(-w * 0.42, w * 0.42, float(k) / 5.0)
+				mk.sphere(Transform3D(Basis.IDENTITY, Vector3(dx, wall_height - 0.04, 0)), w / 9.0, trim_color, 7, 12, 0.0, 0.0, 0.8 + 0.5 * float(k % 2))
 			mk.make_instance(body, "GateWall_%d" % i)
 			var cs := CollisionShape3D.new()
 			var b := BoxShape3D.new()
@@ -1188,6 +1597,12 @@ class RaceGateWall extends Node3D:
 			add_child(body)
 			_walls.append({"body": body, "phase": float(i) * (TAU / float(count))})
 		smk.make_instance(self, "GateShadows")
+
+	## Is the wall in front of this x down far enough to run over?
+	func lane_open(x: float) -> bool:
+		var step := total_width / float(count)
+		var i := clampi(int(floorf((x - position.x + total_width * 0.5) / step)), 0, count - 1)
+		return (_walls[i].body as Node3D).position.y < -wall_height * 0.82
 
 	func _physics_process(delta: float) -> void:
 		var easy := 0.75 if Game.is_easy_mode() else 1.0

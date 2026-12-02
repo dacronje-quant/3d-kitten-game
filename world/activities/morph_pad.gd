@@ -57,12 +57,10 @@ func _build_visuals() -> void:
 		var br := load("res://kittens/breeds/%s.tres" % breed_slug) as KittenBreed
 		lbl.text = br.display_name if br else breed_slug.capitalize()
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 40
-	lbl.outline_size = 10
 	lbl.modulate = Color.WHITE
 	lbl.outline_modulate = pad_color.darkened(0.45)
-	lbl.pixel_size = 0.0055
 	lbl.position = Vector3(0, 1.25, 0)
+	UiTheme.tag3d(lbl, 0.22, 34.0)
 	add_child(lbl, false, Node.INTERNAL_MODE_BACK)
 
 	var cs := CollisionShape3D.new()

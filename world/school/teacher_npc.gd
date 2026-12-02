@@ -10,21 +10,21 @@ const CLASSES := [
 	{
 		"id": "stop_go",
 		"title": "Stop / Go!",
-		"sub": "Red Light, Green Light\nFreeze when Teacher looks!",
+		"sub": "Run on green,\nfreeze on red!",
 		"accent": UiTheme.MINT,
 		"star_flag": "school_star_stop_go",
 	},
 	{
 		"id": "copy_teacher",
 		"title": "Copy Teacher!",
-		"sub": "Simon Says Emote Class\nMatch Miss Whiskers' moves!",
+		"sub": "Do the same moves\nas Miss Whiskers!",
 		"accent": UiTheme.LAVENDER,
 		"star_flag": "school_star_copy_teacher",
 	},
 	{
 		"id": "color_dash",
 		"title": "Color Dash!",
-		"sub": "Chalkboard Tile Match\nRun to the matching color!",
+		"sub": "Run to the color\nshe calls!",
 		"accent": UiTheme.AQUA,
 		"star_flag": "school_star_color_dash",
 	},
@@ -71,12 +71,10 @@ func _ready() -> void:
 	_tag = Label3D.new()
 	_tag.text = "Miss Whiskers"
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_tag.font_size = 44
-	_tag.outline_size = 12
 	_tag.modulate = Color(1.0, 0.96, 0.80)
 	_tag.outline_modulate = Color(0.32, 0.20, 0.42)
-	_tag.pixel_size = 0.0058
 	_tag.position = Vector3(0, 1.68, 0)
+	UiTheme.tag3d(_tag, 0.26, 34.0)
 	add_child(_tag, false, Node.INTERNAL_MODE_BACK)
 
 	if Engine.is_editor_hint():
@@ -225,68 +223,56 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 	if not get_viewport().size_changed.is_connected(_fit_root):
 		get_viewport().size_changed.connect(_fit_root)
 
-	var bg_dim := ColorRect.new()
-	bg_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg_dim.color = Color(0.10, 0.08, 0.22, 0.50)
-	bg_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_ctrl.add_child(bg_dim)
+	root_ctrl.add_child(UiTheme.backdrop(Color(1.0, 0.56, 0.62)))
 
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_panel.custom_minimum_size = Vector2(880, 500)
+	_panel.custom_minimum_size = Vector2(1240, 700)
 	# Cream storybook page: chunky coral lip, felt stitching and faint polka dots.
-	var sb := UiTheme.story_box(Color(1.0, 0.97, 0.93), UiTheme.CORAL, 34, 10.0, {
-		"border_w": 4, "shadow": 22, "stitch": Color(0.96, 0.48, 0.54, 0.45), "stitch_inset": 11.0,
-		"dots": Color(0.96, 0.48, 0.54, 0.07), "margin": 26.0})
+	var sb := UiTheme.story_box(Color(1.0, 0.97, 0.93), UiTheme.CORAL, 44, 14.0, {
+		"border_w": 5, "shadow": 26, "stitch": Color(0.96, 0.48, 0.54, 0.45), "stitch_inset": 13.0,
+		"dots": Color(0.96, 0.48, 0.54, 0.07), "margin": 30.0})
 	_panel.add_theme_stylebox_override("panel", sb)
 	root_ctrl.add_child(_panel)
 
-	var fr := UiTheme.font_regular()
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	_panel.add_child(vbox)
 
-	# Header: star count, title ribbon, Done.
+	# Header: star count, the big balloon title, close.
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 14)
 	vbox.add_child(hdr)
 
 	var star_pill := _StarPill.new()
 	star_pill.stars = _stars_earned()
-	star_pill.custom_minimum_size = Vector2(150, 58)
+	star_pill.custom_minimum_size = Vector2(176, 68)
 	star_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hdr.add_child(star_pill)
 
-	var ribbon := _Ribbon.new()
-	ribbon.text = "Miss Whiskers' Cat School"
-	ribbon.color = UiTheme.CORAL
-	ribbon.custom_minimum_size = Vector2(420, 66)
-	ribbon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(ribbon)
+	var title := _Title.new()
+	title.custom_minimum_size = Vector2(420, 112)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(title)
 
-	var close_btn := Button.new()
-	close_btn.text = "Done"
-	close_btn.custom_minimum_size = Vector2(124, 58)
-	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiTheme.style_button(close_btn, UiTheme.CORAL, {"radius": 22, "depth": 6.0, "font_size": 22})
+	# (As wide as the star count, so the title sits in the middle.)
+	var corner := HBoxContainer.new()
+	corner.custom_minimum_size = Vector2(176, 72)
+	corner.alignment = BoxContainer.ALIGNMENT_END
+	corner.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hdr.add_child(corner)
+	var close_btn := UiTheme.close_button(34.0)
+	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(func() -> void:
 		Sfx.play("click")
 		p.end_activity())
-	hdr.add_child(close_btn)
+	corner.add_child(close_btn)
 
-	var sub_hdr := Label.new()
-	sub_hdr.text = "Pick a class and warp up to the Sky Schoolyard!"
-	sub_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub_hdr.add_theme_font_override("font", fr)
-	sub_hdr.add_theme_font_size_override("font_size", 20)
-	sub_hdr.add_theme_color_override("font_color", Color(0.42, 0.32, 0.50))
-	vbox.add_child(sub_hdr)
-
-	# 3 big illustrated class cards side-by-side.
+	# 3 big class cards side by side, each with the class going on inside it.
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", 24)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(row)
 
@@ -298,20 +284,20 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 		b.name = "Class_" + cid
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(250, 318)
+		b.custom_minimum_size = Vector2(350, 500)
 		b.text = ""
-		var card_fill := accent.lerp(Color.WHITE, 0.80)
-		var rim := UiTheme.GOLD if mastered else accent
-		var opts := {"border_w": 4, "shadow": 12, "stitch": Color(accent.darkened(0.1), 0.40), "stitch_inset": 9.0, "margin": 12.0}
-		b.add_theme_stylebox_override("normal", UiTheme.story_box(card_fill, rim, 28, 10.0, opts))
+		var card_fill := accent.lerp(Color.WHITE, 0.72)
+		var rim := UiTheme.GOLD if mastered else Color.WHITE
+		var opts := {"border_w": 5, "shadow": 16, "stitch": Color(accent.darkened(0.1), 0.40), "stitch_inset": 11.0, "margin": 12.0}
+		b.add_theme_stylebox_override("normal", UiTheme.story_box(card_fill, rim, 36, 14.0, opts))
 		var hov := opts.duplicate()
 		hov.glow = Color(accent.r, accent.g, accent.b, 0.42)
-		b.add_theme_stylebox_override("hover", UiTheme.story_box(accent.lerp(Color.WHITE, 0.70), UiTheme.GOLD, 28, 10.0, hov))
+		b.add_theme_stylebox_override("hover", UiTheme.story_box(accent.lerp(Color.WHITE, 0.62), UiTheme.GOLD, 36, 14.0, hov))
 		var prs := opts.duplicate()
 		prs.pressed = true
-		b.add_theme_stylebox_override("pressed", UiTheme.story_box(accent.lerp(Color.WHITE, 0.66), UiTheme.GOLD, 28, 10.0, prs))
-		b.add_theme_stylebox_override("hover_pressed", UiTheme.story_box(accent.lerp(Color.WHITE, 0.66), UiTheme.GOLD, 28, 10.0, prs))
-		b.add_theme_stylebox_override("focus", UiTheme.story_box(card_fill, UiTheme.GOLD, 28, 10.0, {"ring_only": true}))
+		b.add_theme_stylebox_override("pressed", UiTheme.story_box(accent.lerp(Color.WHITE, 0.58), UiTheme.GOLD, 36, 14.0, prs))
+		b.add_theme_stylebox_override("hover_pressed", UiTheme.story_box(accent.lerp(Color.WHITE, 0.58), UiTheme.GOLD, 36, 14.0, prs))
+		b.add_theme_stylebox_override("focus", UiTheme.story_box(card_fill, UiTheme.GOLD, 36, 14.0, {"ring_only": true}))
 		b.pressed.connect(func() -> void:
 			Sfx.play("click", null, 1.2)
 			launch_game(p, cid))
@@ -322,56 +308,21 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 			_squash(b, 1.03))
 		b.focus_exited.connect(func() -> void: _squash(b, 1.0))
 
-		var cv := VBoxContainer.new()
-		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
-		cv.offset_left = 16
-		cv.offset_right = -16
-		cv.offset_top = 14
-		cv.offset_bottom = -22
-		cv.alignment = BoxContainer.ALIGNMENT_CENTER
-		cv.add_theme_constant_override("separation", 6)
-		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(cv)
-
 		var ic := _ClassIcon.new()
 		ic.kind = cid
+		ic.title = str(c.title)
+		ic.sub = str(c.sub)
 		ic.accent = accent
 		ic.mastered = mastered
-		ic.custom_minimum_size = Vector2(150, 132)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(ic)
-
-		var tl := Label.new()
-		tl.text = str(c.title)
-		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tl.add_theme_font_override("font", UiTheme.font_bold())
-		tl.add_theme_font_size_override("font_size", 27)
-		tl.add_theme_color_override("font_color", accent.darkened(0.45))
-		tl.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.9))
-		tl.add_theme_constant_override("outline_size", 8)
-		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(tl)
-
-		var dl := Label.new()
-		dl.text = str(c.sub)
-		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		dl.add_theme_font_override("font", fr)
-		dl.add_theme_font_size_override("font_size", 16)
-		dl.add_theme_color_override("font_color", Color(0.36, 0.28, 0.44))
-		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(dl)
-
-		var go := _PlayPill.new()
-		go.text = "PLAY AGAIN" if mastered else "PLAY!"
-		go.color = UiTheme.GOLD if mastered else accent
-		go.custom_minimum_size = Vector2(176, 50)
-		go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		go.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(go)
+		b.add_child(ic)
 
 		row.add_child(b)
 		_class_buttons.append(b)
+		# Take the how-to-play photos now, so they're ready when the class starts.
+		for k in 3:
+			UiStage.shot("class:%s:%d" % [cid, k])
 
 	# Gamepad hint strip (only with a controller).
 	var hint := _PadHints.new()
@@ -381,14 +332,7 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 	vbox.add_child(hint)
 
 	# Spring the page in, then pop the cards one after another.
-	_panel.modulate.a = 0.0
-	_panel.scale = Vector2.ONE * 0.9
-	(func() -> void:
-		if _panel and is_instance_valid(_panel):
-			_panel.pivot_offset = _panel.size * 0.5).call_deferred()
-	var tw := _panel.create_tween().set_parallel(true)
-	tw.tween_property(_panel, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_panel, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	UiTheme.pop_in(_panel)
 	for i in _class_buttons.size():
 		var cb := _class_buttons[i]
 		cb.modulate.a = 0.0
@@ -413,50 +357,39 @@ func _squash(b: Control, to: float) -> void:
 	tw.tween_property(b, "scale", Vector2.ONE * to, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## Title ribbon across the top of the page.
-class _Ribbon extends Control:
-	var text := ""
-	var color := UiTheme.CORAL
+## The name of the school in big balloon letters.
+class _Title extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var r := Rect2(Vector2(34, 4), Vector2(size.x - 68, size.y - 18))
-		UiTheme.draw_ribbon(self, r, text, color, 28)
+		UiTheme.draw_puffy(self, Vector2(0, 34), "Miss Whiskers'", HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, UiTheme.GOLD, Color(0.56, 0.28, 0.06), {"sticker": true})
+		UiTheme.draw_puffy(self, Vector2(0, 96), "Cat School", HORIZONTAL_ALIGNMENT_CENTER, size.x, 66, UiTheme.CORAL, UiTheme.CORAL.darkened(0.58), {"sticker": true})
 
 
-## "★ 2 / 3" gold sticker.
+## "2 / 3" with a gold star.
 class _StarPill extends Control:
 	var stars := 0
+	var _seen := -1
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(_d: float) -> void:
+		if _seen != UiStage.version:
+			_seen = UiStage.version
+			queue_redraw()
 
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size - Vector2(0, 4))
-		UiTheme.draw_story_rect(self, r, Color(1.0, 0.92, 0.62), UiTheme.GOLD, 24, 5.0, {"shadow": 6})
-		var sc := Vector2(32, r.size.y * 0.5 - 2)
-		var pts := PackedVector2Array()
-		for i in 10:
-			var a := TAU * i / 10.0 - PI * 0.5
-			pts.append(sc + Vector2(cos(a), sin(a)) * (15.0 if i % 2 == 0 else 6.8))
-		draw_colored_polygon(pts, Color(0.98, 0.66, 0.10))
-		draw_polyline(pts + PackedVector2Array([pts[0]]), Color(1, 1, 1, 0.9), 2.0, true)
-		draw_string(UiTheme.font_bold(), Vector2(52, r.size.y * 0.5 + 6), "%d / 3" % stars, HORIZONTAL_ALIGNMENT_LEFT, size.x - 56, 22, Color(0.46, 0.28, 0.04))
-
-
-## The "PLAY!" button-look pill at the bottom of each class card.
-class _PlayPill extends Control:
-	var text := "PLAY!"
-	var color := UiTheme.MINT
-
-	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		UiTheme.draw_story_rect(self, r, color, Color.WHITE, 22, 5.0, {"shadow": 5, "border_w": 3})
-		var fb := UiTheme.font_bold()
-		var ty := (r.size.y - 5.0) * 0.5 + 8.0
-		# Little play triangle before the word.
-		var tw := fb.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-		var x0 := (r.size.x - tw - 22.0) * 0.5
-		var tri_c := Vector2(x0 + 7.0, (r.size.y - 5.0) * 0.5)
-		draw_colored_polygon(PackedVector2Array([tri_c + Vector2(-6, -8), tri_c + Vector2(8, 0), tri_c + Vector2(-6, 8)]), Color.WHITE)
-		draw_string_outline(fb, Vector2(x0 + 22.0, ty), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, 6, Color(color.darkened(0.45), 0.85))
-		draw_string(fb, Vector2(x0 + 22.0, ty), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color.WHITE)
+		var r := Rect2(Vector2.ZERO, size - Vector2(0, 2))
+		UiTheme.draw_story_rect(self, r, Color(1.0, 0.90, 0.56), UiTheme.GOLD, 30, 8.0, {"shadow": 8, "border_w": 4})
+		var sc := Vector2(40, r.size.y * 0.5 - 4.0)
+		var pic := UiStage.shot("star")
+		if pic:
+			draw_texture_rect(pic, Rect2(sc - Vector2(34, 34), Vector2(68, 68)), false)
+		else:
+			RaceUiArt.draw_star5(self, sc, 22.0, Color(0.98, 0.66, 0.10))
+		UiTheme.draw_puffy(self, Vector2(78, r.size.y * 0.5 + 8.0), "%d / 3" % stars, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE, Color(0.56, 0.30, 0.04))
 
 
 ## "Ⓐ Pick  ·  ◀▶ Choose  ·  Ⓑ Close" with real button badges.
@@ -479,20 +412,74 @@ class _PadHints extends Control:
 			if it[1] != "":
 				UiTheme.draw_pad_badge(self, Vector2(x + 44.0, cy), str(it[1]), 13.0)
 				tx = x + 64.0
-			draw_string(fb, Vector2(tx, cy + 6.0), str(it[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.40, 0.30, 0.50))
+			draw_string(fb, Vector2(tx, cy + 6.0), str(it[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.40, 0.26, 0.46))
 			x += widths[i]
 
 
+## One class card: the class itself in 3D in a window of sky, its name, what you
+## do, and PLAY.
 class _ClassIcon extends Control:
 	var kind := "stop_go"
+	var title := ""
+	var sub := ""
 	var accent := UiTheme.MINT
 	var mastered := false
+	var _t := 0.0
+	var _stage: UiStage
+	var _go: _PlayPill
+
+	func _ready() -> void:
+		_stage = UiStage.make("class:" + kind)
+		add_child(_stage)
+		_go = _PlayPill.new()
+		_go.text = "Play again" if mastered else "PLAY!"
+		_go.color = UiTheme.GOLD if mastered else accent.lerp(Color(0.16, 0.74, 0.44), 0.35 if kind == "stop_go" else 0.0)
+		_go.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_go)
+		UiTheme.add_glint(_go, 30.0, 8.0)
+		resized.connect(_fit)
+		_fit()
+
+	func _window() -> Rect2:
+		return Rect2(Vector2(18, 18), Vector2(size.x - 36.0, size.y - 238.0))
+
+	func _fit() -> void:
+		var w := _window()
+		# A little of the scene pokes out of its window, towards her.
+		_stage.position = w.position + Vector2(-10, -16)
+		_stage.size = w.size + Vector2(20, 24)
+		_go.size = Vector2(minf(250.0, size.x - 60.0), 70)
+		_go.position = Vector2((size.x - _go.size.x) * 0.5, size.y - 98.0)
+		_go.pivot_offset = _go.size * 0.5
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_go.scale = Vector2.ONE * (1.0 + sin(_t * 3.2) * 0.018)
+		queue_redraw()
 
 	func _draw() -> void:
-		var c := size * 0.5
-		# Soft halo disc behind every illustration.
-		draw_circle(c + Vector2(0, 6), 60.0, Color(accent.r, accent.g, accent.b, 0.18))
-		draw_circle(c + Vector2(0, 4), 54.0, Color(1, 1, 1, 0.55))
+		var w := _window()
+		RaceUiArt.draw_sky(self, w, accent.lerp(Color(0.36, 0.62, 1.0), 0.35), accent.lerp(Color.WHITE, 0.62), _t, 28)
+		if not UiStage.enabled():
+			_flat(w.get_center())
+		var fs := UiTheme.fit_size(title, 42, size.x - 40.0)
+		UiTheme.draw_puffy(self, Vector2(0, w.end.y + 50.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, accent.lerp(Color.WHITE, 0.10), accent.darkened(0.62), {"sticker": true})
+		var lines := sub.split("\n")
+		for i in lines.size():
+			draw_string(UiTheme.font_bold(), Vector2(0, w.end.y + 84.0 + i * 25.0), lines[i], HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, Color(0.34, 0.24, 0.46))
+		if mastered:
+			var pic := UiStage.shot("star")
+			var c := Vector2(size.x - 34.0, 34.0)
+			if pic:
+				var s := 104.0 + sin(_t * 2.2) * 4.0
+				draw_set_transform(c, 0.22 + sin(_t * 1.3) * 0.06)
+				draw_texture_rect(pic, Rect2(-Vector2(s, s) * 0.5, Vector2(s, s)), false)
+				draw_set_transform(Vector2.ZERO)
+			else:
+				RaceUiArt.draw_star5(self, c, 26.0, UiTheme.GOLD)
+
+	## Where nothing is rendered: a flat picture of it.
+	func _flat(c: Vector2) -> void:
 		match kind:
 			"stop_go":
 				# Chunky traffic light: housing with lip, glowing lamps with shine.
@@ -541,13 +528,21 @@ class _ClassIcon extends Control:
 				for k in 3:
 					var a := lerpf(-2.3, -0.84, k / 2.0)
 					draw_circle(pc + Vector2(cos(a), sin(a)) * 11.0, 4.0, Color.WHITE)
-		if mastered:
-			var sc := c + Vector2(52, -46)
-			draw_circle(sc + Vector2(0, 3), 19.0, Color(0.70, 0.46, 0.06))
-			draw_circle(sc, 19.0, UiTheme.GOLD)
-			draw_arc(sc, 19.0, 0.0, TAU, 20, Color.WHITE, 2.5, true)
-			var pts := PackedVector2Array()
-			for i in 10:
-				var a := TAU * i / 10.0 - PI * 0.5
-				pts.append(sc + Vector2(cos(a), sin(a)) * (12.0 if i % 2 == 0 else 5.4))
-			draw_colored_polygon(pts, Color.WHITE)
+
+
+## The PLAY! button look at the bottom of each card (the whole card is the button).
+class _PlayPill extends Control:
+	var text := "PLAY!"
+	var color := UiTheme.MINT
+
+	func _draw() -> void:
+		UiTheme.draw_story_rect(self, Rect2(Vector2.ZERO, size), color, Color.WHITE, 30, 9.0, {"shadow": 8, "border_w": 4})
+		var fs := 34 if text.length() < 7 else 28
+		var tw := UiTheme.font_bold().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var cy := (size.y - 9.0) * 0.5
+		var x0 := (size.x - tw - 34.0) * 0.5
+		var art := func(ci: CanvasItem, at: Vector2, s: float) -> void:
+			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(-9, -12) * s, at + Vector2(13, 0) * s, at + Vector2(-9, 12) * s]), Color.WHITE)
+		if not UiPuff.draw(self, "play_tri", Vector2(x0 + 11.0, cy), 30.0, 26.0, art):
+			art.call(self, Vector2(x0 + 11.0, cy), 1.0)
+		UiTheme.draw_puffy(self, Vector2(x0 + 34.0, cy + fs * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE, color.darkened(0.55), {"shadow": 0.15})

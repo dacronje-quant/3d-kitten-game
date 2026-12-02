@@ -369,15 +369,9 @@ func _build_bell_tower() -> void:
 func _build_sign_and_lights() -> void:
 	var roof_y := 0.5 + size.y
 	var fz := size.z * 0.5 + 0.02
-	var sign_lbl := Label3D.new()
+	var sign_lbl := Text3D.make("CAT SCHOOL", 0.40, Color(1.0, 0.90, 0.46), Color(0.20, 0.10, 0.22), 0.12, 3.4, 0.25)
 	sign_lbl.name = "SchoolSignLabel"
-	sign_lbl.text = "CAT SCHOOL"
-	sign_lbl.font_size = 56
-	sign_lbl.outline_size = 10
-	sign_lbl.modulate = Color(1.0, 0.96, 0.78)
-	sign_lbl.outline_modulate = Color(0.16, 0.24, 0.20)
-	sign_lbl.pixel_size = 0.0055
-	sign_lbl.position = Vector3(0, roof_y + 0.45, fz + 0.26)
+	sign_lbl.position = Vector3(0, roof_y + 0.45, fz + 0.30)
 	sign_lbl.set_meta("_built", true)
 	add_child(sign_lbl, false, Node.INTERNAL_MODE_BACK)
 
@@ -385,6 +379,7 @@ func _build_sign_and_lights() -> void:
 	var chalk_lbl := Label3D.new()
 	chalk_lbl.name = "ChalkboardLabel"
 	chalk_lbl.text = "★  CAT SCHOOL  ★\nTalk to Miss Whiskers!"
+	chalk_lbl.font = UiTheme.font_bold()
 	chalk_lbl.font_size = 44
 	chalk_lbl.outline_size = 6
 	chalk_lbl.modulate = Color(0.98, 0.98, 0.92)

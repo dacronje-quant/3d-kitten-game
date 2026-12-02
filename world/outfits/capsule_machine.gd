@@ -75,11 +75,9 @@ func _ready() -> void:
 		return
 	var tag := Label3D.new()
 	tag.text = "%d" % price
-	tag.font_size = 64
-	tag.outline_size = 14
-	tag.pixel_size = 0.006
 	tag.modulate = Color(1.0, 0.85, 0.3)
 	tag.position = Vector3(0, 1.05, 0.7)
+	UiTheme.tag3d(tag, 0.34, 34.0)
 	add_child(tag, false, Node.INTERNAL_MODE_BACK)
 
 

@@ -88,11 +88,9 @@ func _ready() -> void:
 		return
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.font_size = 56
-	_label.outline_size = 14
-	_label.pixel_size = 0.006
 	_label.position = Vector3(0, 3.2, 0)
 	_label.visible = false
+	UiTheme.tag3d(_label, 0.36, 60.0)
 	add_child(_label, false, Node.INTERNAL_MODE_BACK)
 
 
