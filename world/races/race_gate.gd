@@ -324,11 +324,8 @@ func _build_ui(p: KittenPlayer) -> void:
 	if not get_viewport().size_changed.is_connected(_fit_root):
 		get_viewport().size_changed.connect(_fit_root)
 
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.10, 0.07, 0.22, 0.52)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_ctrl.add_child(dim)
+	var c_bg := RaceDefs.get_course(course_id)
+	root_ctrl.add_child(KidUi.backdrop(c_bg.get("accent", RaceUiArt.GOLD_MID) as Color, 0.72))
 
 	if course_id == "home_meadow":
 		_build_hub_pavilion(p)
@@ -337,7 +334,7 @@ func _build_ui(p: KittenPlayer) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Outer Island: 1-Tap Storybook Race Card
+# Outer Island: 1-Tap Storybook Race Card (5-Year-Old Kid-First Design!)
 # ---------------------------------------------------------------------------
 func _build_single_card(p: KittenPlayer) -> void:
 	var c := RaceDefs.get_course(course_id)
@@ -348,7 +345,7 @@ func _build_single_card(p: KittenPlayer) -> void:
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_panel.custom_minimum_size = Vector2(minf(860.0, root_ctrl.size.x - 60.0), minf(520.0, root_ctrl.size.y - 60.0))
+	_panel.custom_minimum_size = Vector2(minf(840.0, root_ctrl.size.x - 60.0), minf(500.0, root_ctrl.size.y - 60.0))
 	_panel.add_theme_stylebox_override("panel", UiTheme.story_box(Color(1.0, 0.98, 0.94), accent, 34, 10.0, {
 		"border_w": 4, "shadow": 24, "stitch": Color(accent.r, accent.g, accent.b, 0.45),
 		"stitch_inset": 11.0, "dots": Color(accent.r, accent.g, accent.b, 0.07), "margin": 24.0}))
@@ -358,14 +355,14 @@ func _build_single_card(p: KittenPlayer) -> void:
 	vb.add_theme_constant_override("separation", 14)
 	_panel.add_child(vb)
 
-	# Header: Format Pill + Folded Biome Ribbon + Coral Close button!
+	# Header: Circular Format Icon + Folded Biome Ribbon + Round Coral X!
 	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 12)
+	hdr.add_theme_constant_override("separation", 14)
 	vb.add_child(hdr)
 
-	var fpill := _FormatPillCtrl.new()
+	var fpill := _FormatIconCtrl.new()
 	fpill.fmt = int(c.format)
-	fpill.custom_minimum_size = Vector2(168, 46)
+	fpill.custom_minimum_size = Vector2(58, 58)
 	fpill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hdr.add_child(fpill)
 
@@ -376,48 +373,39 @@ func _build_single_card(p: KittenPlayer) -> void:
 	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(rib)
 
-	var close_btn := Button.new()
-	close_btn.text = "Done"
-	close_btn.custom_minimum_size = Vector2(118, 54)
-	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiTheme.style_button(close_btn, UiTheme.CORAL, {"radius": 22, "depth": 6.0, "font_size": 20})
-	close_btn.pressed.connect(func() -> void:
+	var close_btn := KidUi.make_close_x(func() -> void:
 		Sfx.play("click")
-		p.end_activity())
+		p.end_activity(), 56.0)
 	hdr.add_child(close_btn)
 
-	# Center Split Hero: Left Animated Course Art + Right Medal & Reward Showcase!
+	# Center Split Hero: Left Big Course Art + Right 2 Giant Bubbles (Medal & Prize)!
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 20)
+	body.add_theme_constant_override("separation", 22)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(body)
 
 	var art := _CourseHeroArt.new()
 	art.course_id = course_id
-	art.custom_minimum_size = Vector2(350, 290)
+	art.custom_minimum_size = Vector2(380, 270)
 	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(art)
 
 	var info := _CourseInfoPanel.new()
 	info.course_id = course_id
-	info.custom_minimum_size = Vector2(410, 290)
+	info.custom_minimum_size = Vector2(360, 270)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(info)
 
-	# Bottom Big Juicy "GO!" Button!
+	# Bottom ONE Giant Glossy "▶ GO!" Button!
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(foot)
 
-	_go_btn = Button.new()
-	_go_btn.text = "GO!  START RACE"
-	_go_btn.custom_minimum_size = Vector2(320, 66)
-	UiTheme.style_button(_go_btn, UiTheme.MINT, {"radius": 28, "depth": 8.0, "font_size": 26, "stitch": true})
-	_go_btn.pressed.connect(func() -> void:
+	_go_btn = KidUi.make_icon_pill("play", "GO!", UiTheme.MINT, func() -> void:
 		Sfx.play("click", null, 1.25)
-		launch_event(p, course_id, false))
+		launch_event(p, course_id, false), Vector2(270, 68), 30, true)
 	foot.add_child(_go_btn)
 
 	_spring_in(_panel)
@@ -426,7 +414,7 @@ func _build_single_card(p: KittenPlayer) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Home Meadow: 2-Tab Paw Prix Pavilion Board (Island Events + Whisker Cup)
+# Home Meadow: 2-Tab Paw Prix Pavilion Board (Picture-First Kid Design!)
 # ---------------------------------------------------------------------------
 func _build_hub_pavilion(p: KittenPlayer) -> void:
 	for c in RaceDefs.COURSES:
@@ -437,8 +425,8 @@ func _build_hub_pavilion(p: KittenPlayer) -> void:
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var pw := minf(960.0, root_ctrl.size.x - 48.0)
-	var ph := minf(610.0, root_ctrl.size.y - 44.0)
+	var pw := minf(920.0, root_ctrl.size.x - 48.0)
+	var ph := minf(590.0, root_ctrl.size.y - 44.0)
 	_panel.custom_minimum_size = Vector2(pw, ph)
 	_panel.add_theme_stylebox_override("panel", UiTheme.story_box(Color(1.0, 0.98, 0.93), RaceUiArt.GOLD_MID, 34, 10.0, {
 		"border_w": 4, "shadow": 24, "stitch": Color(0.96, 0.68, 0.14, 0.48),
@@ -449,51 +437,46 @@ func _build_hub_pavilion(p: KittenPlayer) -> void:
 	vb.add_theme_constant_override("separation", 12)
 	_panel.add_child(vb)
 
-	# Header: Medals Pill + Folded Gold Title Ribbon + Done button!
+	# Header: Medal Pill · Iconic 2-Tab Switcher (🗺️ 9 vs 🏆 3) · Round Coral X!
 	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 12)
+	hdr.add_theme_constant_override("separation", 14)
 	vb.add_child(hdr)
 
 	var mpill := _MedalCountPill.new()
 	mpill.count = RaceDefs.total_medals()
-	mpill.custom_minimum_size = Vector2(158, 54)
+	mpill.custom_minimum_size = Vector2(146, 54)
 	mpill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hdr.add_child(mpill)
 
-	var rib := _GateRibbonCtrl.new()
-	rib.text = "Whisker Isles Paw Prix"
-	rib.color = RaceUiArt.GOLD_MID
-	rib.custom_minimum_size = Vector2(400, 62)
-	rib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(rib)
-
-	var close_btn := Button.new()
-	close_btn.text = "Done"
-	close_btn.custom_minimum_size = Vector2(118, 54)
-	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiTheme.style_button(close_btn, UiTheme.CORAL, {"radius": 22, "depth": 6.0, "font_size": 20})
-	close_btn.pressed.connect(func() -> void:
-		Sfx.play("click")
-		p.end_activity())
-	hdr.add_child(close_btn)
-
-	# Squishy 2-Tab Selector Row!
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_theme_constant_override("separation", 16)
-	vb.add_child(tabs)
+	hdr.add_child(tabs)
 	_tab_btns.clear()
-	var tab_specs := [["Island Events (9)", UiTheme.MINT], ["3-Round Whisker Cup", UiTheme.LAVENDER]]
+	var tab_specs := [["map", "9", UiTheme.MINT], ["trophy", "3", UiTheme.LAVENDER]]
 	for i in 2:
 		var tb := Button.new()
-		tb.text = str(tab_specs[i][0])
-		tb.custom_minimum_size = Vector2(260, 48)
+		tb.text = ""
+		tb.custom_minimum_size = Vector2(148, 54)
+		var tc := _IconTabContent.new()
+		tc.name = "TabArt"
+		tc.icon_kind = str(tab_specs[i][0])
+		tc.num_txt = str(tab_specs[i][1])
+		tc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tb.add_child(tc)
 		var ti := i
 		tb.pressed.connect(func() -> void:
 			Sfx.play("click", null, 1.15)
 			select_tab(ti))
 		tabs.add_child(tb)
 		_tab_btns.append(tb)
+
+	var close_btn := KidUi.make_close_x(func() -> void:
+		Sfx.play("click")
+		p.end_activity(), 54.0)
+	hdr.add_child(close_btn)
 
 	_tab_content = Control.new()
 	_tab_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -512,8 +495,13 @@ func _rebuild_hub_tab(p: KittenPlayer) -> void:
 	var tab_cols := [UiTheme.MINT, UiTheme.LAVENDER]
 	for i in _tab_btns.size():
 		var active_t := i == _active_tab
-		var col: Color = tab_cols[i] if active_t else Color(0.84, 0.80, 0.90)
-		UiTheme.style_button(_tab_btns[i], col, {"radius": 22, "depth": 6.0 if active_t else 3.0, "font_size": 19})
+		var col: Color = tab_cols[i] if active_t else Color(0.86, 0.83, 0.92)
+		UiTheme.style_button(_tab_btns[i], col, {"radius": 26, "depth": 6.0 if active_t else 3.0, "font_size": 22})
+		var art := _tab_btns[i].get_node_or_null("TabArt") as _IconTabContent
+		if art:
+			art.active = active_t
+			art.fill = col
+			art.queue_redraw()
 
 	if _active_tab == 0:
 		_build_hub_events_grid(p)
@@ -529,8 +517,8 @@ func _build_hub_events_grid(p: KittenPlayer) -> void:
 
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(grid)
@@ -543,7 +531,7 @@ func _build_hub_events_grid(p: KittenPlayer) -> void:
 		b.name = "Event_" + cid
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(250, 96)
+		b.custom_minimum_size = Vector2(240, 108)
 		b.text = ""
 		var sel := cid == _selected_id
 		_style_event_tile(b, accent, unlocked, sel)
@@ -565,9 +553,10 @@ func _build_hub_events_grid(p: KittenPlayer) -> void:
 		grid.add_child(b)
 		_grid_btns[cid] = b
 
-	# Bottom Gleaming Launch Strip (Selected Course + Reward Outfit + GO!)
+	# Clean Kid-First Bottom Dock: Selected Prize Medallion + Short Title + Giant ▶ GO!
 	var strip := HBoxContainer.new()
-	strip.add_theme_constant_override("separation", 14)
+	strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	strip.add_theme_constant_override("separation", 18)
 	strip.custom_minimum_size = Vector2(0, 82)
 	vb.add_child(strip)
 
@@ -577,13 +566,9 @@ func _build_hub_events_grid(p: KittenPlayer) -> void:
 	_preview_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	strip.add_child(_preview_bar)
 
-	_go_btn = Button.new()
-	_go_btn.text = "GO!"
-	_go_btn.custom_minimum_size = Vector2(180, 74)
-	UiTheme.style_button(_go_btn, UiTheme.MINT, {"radius": 26, "depth": 7.0, "font_size": 28, "stitch": true})
-	_go_btn.pressed.connect(func() -> void:
+	_go_btn = KidUi.make_icon_pill("play", "GO!", UiTheme.MINT, func() -> void:
 		Sfx.play("click", null, 1.25)
-		launch_event(p, _selected_id, false))
+		launch_event(p, _selected_id, false), Vector2(220, 74), 28, true)
 	strip.add_child(_go_btn)
 	if Game.gamepad_mode and _grid_btns.has(_selected_id):
 		(_grid_btns[_selected_id] as Button).grab_focus.call_deferred()
@@ -634,14 +619,21 @@ func _build_hub_cup_view(p: KittenPlayer) -> void:
 	vb.add_child(brow)
 
 	var unlocked := RaceDefs.is_cup_unlocked()
-	_go_btn = Button.new()
-	_go_btn.text = "START WHISKER CUP!" if unlocked else "Visit 2 Islands to Unlock (%d / 2)" % RaceDefs.visited_outer_count()
-	_go_btn.disabled = not unlocked
-	_go_btn.custom_minimum_size = Vector2(380, 64)
-	UiTheme.style_button(_go_btn, RaceUiArt.GOLD_MID if unlocked else UiTheme.LAVENDER, {"radius": 28, "depth": 8.0, "font_size": 24, "stitch": true})
-	_go_btn.pressed.connect(func() -> void:
-		Sfx.play("click", null, 1.25)
-		launch_event(p, "home_meadow", true))
+	if unlocked:
+		_go_btn = KidUi.make_icon_pill("trophy", "GO!", RaceUiArt.GOLD_MID, func() -> void:
+			Sfx.play("click", null, 1.25)
+			launch_event(p, "home_meadow", true), Vector2(280, 68), 30, true)
+	else:
+		_go_btn = Button.new()
+		_go_btn.text = ""
+		_go_btn.disabled = true
+		_go_btn.custom_minimum_size = Vector2(340, 66)
+		UiTheme.style_button(_go_btn, Color(0.88, 0.85, 0.94), {"radius": 32, "depth": 5.0})
+		var stamps := _CupLockStamps.new()
+		stamps.have = RaceDefs.visited_outer_count()
+		stamps.set_anchors_preset(Control.PRESET_FULL_RECT)
+		stamps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_go_btn.add_child(stamps)
 	brow.add_child(_go_btn)
 	if Game.gamepad_mode and unlocked:
 		_go_btn.grab_focus.call_deferred()
@@ -659,7 +651,7 @@ func _spring_in(p_node: Control) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Custom Storybook UI Controls for RaceGate
+# Custom Kid-Friendly Storybook UI Controls for RaceGate
 # ---------------------------------------------------------------------------
 
 class _GateRibbonCtrl extends Control:
@@ -670,11 +662,36 @@ class _GateRibbonCtrl extends Control:
 		UiTheme.draw_ribbon(self, Rect2(Vector2(28, 4), Vector2(size.x - 56, size.y - 16)), text, color, 26)
 
 
-class _FormatPillCtrl extends Control:
+class _FormatIconCtrl extends Control:
 	var fmt := 0
 
 	func _draw() -> void:
-		RaceUiArt.draw_format_pill(self, Rect2(Vector2.ZERO, size), fmt)
+		KidUi.draw_format_badge(self, size * 0.5, minf(size.x, size.y) * 0.44, fmt)
+
+
+class _IconTabContent extends Control:
+	var icon_kind := "map"
+	var num_txt := "9"
+	var active := true
+	var fill := UiTheme.MINT
+
+	func _draw() -> void:
+		var cy := (size.y - 5.0) * 0.5
+		var ic := Vector2(size.x * 0.34, cy)
+		var fg := Color.WHITE if active else Color(0.46, 0.40, 0.60)
+		KidUi.draw_icon(self, icon_kind, ic, 15.0, fg)
+		var tx := size.x * 0.54
+		if active:
+			KidUi.draw_puffy(self, Vector2(tx, cy + 9.0), num_txt, HORIZONTAL_ALIGNMENT_LEFT, 48.0, 24, Color.WHITE, fill.darkened(0.5), {"depth": 2.0, "outline": 4, "shadow": 0.16})
+		else:
+			draw_string(UiTheme.font_bold(), Vector2(tx, cy + 9.0), num_txt, HORIZONTAL_ALIGNMENT_LEFT, 48.0, 24, fg)
+
+
+class _CupLockStamps extends Control:
+	var have := 0
+
+	func _draw() -> void:
+		KidUi.draw_stamp_slots(self, Rect2(Vector2.ZERO, size), have, 2, "island")
 
 
 class _MedalCountPill extends Control:
@@ -682,7 +699,7 @@ class _MedalCountPill extends Control:
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size - Vector2(0, 4))
-		UiTheme.draw_story_rect(self, r, Color(1.0, 0.93, 0.68), RaceUiArt.GOLD_MID, 22, 5.0, {"shadow": 6})
+		UiTheme.draw_story_rect(self, r, Color(1.0, 0.93, 0.68), RaceUiArt.GOLD_MID, 24, 5.0, {"shadow": 6})
 		RaceUiArt.draw_medal(self, Vector2(28.0, r.size.y * 0.5 - 3.0), 14.0, 1, 0.0)
 		draw_string(UiTheme.font_bold(), Vector2(52.0, r.size.y * 0.5 + 6.0), "%d / 9" % count, HORIZONTAL_ALIGNMENT_LEFT, size.x - 58.0, 22, Color(0.46, 0.28, 0.04))
 
@@ -697,16 +714,20 @@ class _CourseHeroArt extends Control:
 
 	func _draw() -> void:
 		var c := RaceDefs.get_course(course_id)
-		var art_r := Rect2(Vector2.ZERO, Vector2(size.x, size.y - 12.0))
+		var art_r := Rect2(Vector2.ZERO, Vector2(size.x, size.y - 6.0))
 		RaceUiArt.draw_course_art(self, art_r, course_id, _t)
-		# Star Rival sticker pill tucked cleanly at bottom of illustration!
+		# Pure-icon Cat Rivals Pill at bottom of illustration (ZERO text!).
 		var stars: Array = c.get("star_rivals", ["Mochi"])
-		var rinfo := RaceDefs.get_rival(str(stars[0]))
-		var sr := Rect2(Vector2(14.0, art_r.end.y - 54.0), Vector2(art_r.size.x - 28.0, 42.0))
-		UiTheme.draw_story_rect(self, sr, Color(0.16, 0.11, 0.30, 0.88), RaceUiArt.GOLD_MID, 18, 4.0, {"border_w": 2, "shadow": 6, "sheen": 0.10})
-		RaceUiArt.draw_cat_dot(self, Vector2(sr.position.x + 24.0, sr.position.y + 19.0), 11.0, rinfo.get("dot", UiTheme.CORAL), false)
-		RaceUiArt.draw_sticker_text(self, UiTheme.font_bold(), Vector2(sr.position.x + 44.0, sr.position.y + 26.0),
-			"vs %s & 7 Rival Cats!" % str(stars[0]), HORIZONTAL_ALIGNMENT_LEFT, sr.size.x - 54.0, 17, Color.WHITE, Color(0.10, 0.06, 0.20), 4)
+		var r0 := RaceDefs.get_rival(str(stars[0]))
+		var pw := 214.0
+		var sr := Rect2(Vector2((art_r.size.x - pw) * 0.5, art_r.end.y - 52.0), Vector2(pw, 40.0))
+		UiTheme.draw_story_rect(self, sr, Color(0.16, 0.11, 0.30, 0.88), RaceUiArt.GOLD_MID, 20, 4.0, {"border_w": 2, "shadow": 6, "sheen": 0.10})
+		var cy := sr.position.y + 18.0
+		RaceUiArt.draw_cat_dot(self, Vector2(sr.position.x + 28.0, cy), 12.0, UiTheme.CORAL, true)
+		KidUi.draw_icon(self, "bolt", Vector2(sr.position.x + 62.0, cy), 10.0, RaceUiArt.GOLD_LIGHT)
+		RaceUiArt.draw_cat_dot(self, Vector2(sr.position.x + 96.0, cy), 11.0, r0.get("dot", UiTheme.AQUA), false)
+		RaceUiArt.draw_cat_dot(self, Vector2(sr.position.x + 136.0, cy), 11.0, Color(1.0, 0.86, 0.54), false)
+		RaceUiArt.draw_cat_dot(self, Vector2(sr.position.x + 176.0, cy), 11.0, Color(0.96, 0.72, 0.88), false)
 
 
 class _CourseInfoPanel extends Control:
@@ -720,41 +741,36 @@ class _CourseInfoPanel extends Control:
 	func _draw() -> void:
 		var c := RaceDefs.get_course(course_id)
 		var accent: Color = c.accent
-		var fb := UiTheme.font_bold()
-		var fr := UiTheme.font_regular()
 		var medal := RaceDefs.medal_for(course_id)
-		var best := RaceDefs.best_record(course_id)
-
-		# 1. Best Medal & Record Plaque.
-		var mr := Rect2(Vector2(0, 0), Vector2(size.x, 86.0))
-		UiTheme.draw_story_rect(self, mr, Color(0.96, 0.94, 0.99), accent.lerp(Color.WHITE, 0.35), 22, 5.0, {"border_w": 3, "shadow": 5})
-		RaceUiArt.draw_medal(self, Vector2(44.0, 40.0), 26.0, medal, _t)
-		var m_lbl := "Gold Champion!" if medal == 1 else ("Silver Medalist!" if medal == 2 else ("Bronze Medalist!" if medal == 3 else "No Medal Yet"))
-		draw_string(fb, Vector2(84.0, 34.0), m_lbl, HORIZONTAL_ALIGNMENT_LEFT, size.x - 150.0, 20, UiTheme.INK)
-		draw_string(fr, Vector2(84.0, 60.0), "Best: " + RaceDefs.format_record(course_id, best), HORIZONTAL_ALIGNMENT_LEFT, size.x - 150.0, 17, Color(0.42, 0.32, 0.52))
-		RaceUiArt.draw_crown(self, Vector2(size.x - 42.0, 40.0), 0.78, medal == 1)
-
-		# 2. First-Win Top-3 Outfit & Badge Showcase!
-		var rr := Rect2(Vector2(0, 96.0), Vector2(size.x, 118.0))
 		var rid := str(c.reward_item)
 		var owned := Game.owned.has(rid)
-		UiTheme.draw_story_rect(self, rr, Color(1.0, 0.95, 0.80), RaceUiArt.GOLD_MID, 22, 5.0, {"border_w": 3, "shadow": 6})
-		RaceUiArt.draw_outfit_medallion(self, Vector2(58.0, rr.position.y + 56.0), 38.0, rid, _t, owned)
-		var item := OutfitCatalog.get_item(rid)
-		draw_string(fb, Vector2(110.0, rr.position.y + 32.0), "TOP-3 REWARD" if not owned else "REWARD OWNED!", HORIZONTAL_ALIGNMENT_LEFT, size.x - 122.0, 14, UiTheme.MINT.darkened(0.2) if owned else UiTheme.CORAL.darkened(0.15))
-		draw_string(fb, Vector2(110.0, rr.position.y + 60.0), str(item.get("name", rid)), HORIZONTAL_ALIGNMENT_LEFT, size.x - 122.0, 21, UiTheme.INK)
-		draw_string(fr, Vector2(110.0, rr.position.y + 88.0), "Badge: %s" % str(c.badge_title), HORIZONTAL_ALIGNMENT_LEFT, size.x - 122.0, 16, Color(0.44, 0.32, 0.54))
+		var cy := size.y * 0.42
 
-		# 3. 3 Mini Visual Tip Pills!
+		# Left Giant Bubble: Earned Medal + Crown Topper!
+		var mc := Vector2(size.x * 0.27, cy)
+		UiTheme.draw_gloss_circle(self, mc, 64.0, Color(0.95, 0.96, 1.0), accent.lerp(Color.WHITE, 0.25), false, 0.0, 6.0)
+		RaceUiArt.draw_medal(self, mc + Vector2(0, 4.0), 36.0, medal, _t)
+		RaceUiArt.draw_crown(self, mc + Vector2(0, -56.0), 0.72, medal == 1)
+
+		# Right Giant Bubble: Glowing 3D Outfit Prize Medallion + 1·2·3 Mini-Medals!
+		var pc := Vector2(size.x * 0.73, cy)
+		RaceUiArt.draw_outfit_medallion(self, pc, 62.0, rid, _t, owned)
+		if not owned:
+			KidUi.draw_icon(self, "gift", pc + Vector2(46.0, -48.0), 17.0, UiTheme.CORAL)
+		var pr := Rect2(Vector2(pc.x - 48.0, pc.y + 46.0), Vector2(96.0, 28.0))
+		UiTheme.draw_story_rect(self, pr, Color.WHITE, RaceUiArt.GOLD_MID, 14, 3.0, {"border_w": 2, "shadow": 4})
+		for k in 3:
+			RaceUiArt.draw_medal(self, Vector2(pr.position.x + 22.0 + float(k) * 26.0, pr.position.y + 12.0), 9.0, k + 1, 0.0)
+
+		# Bottom Pure-Icon Hazard Preview Pill (Zero text!).
 		var tips: Array = c.get("tips", [])
 		if not tips.is_empty():
-			var gap := 8.0
-			var tw := (size.x - gap * float(tips.size() - 1)) / float(tips.size())
+			var hw := 184.0
+			var hr := Rect2(Vector2((size.x - hw) * 0.5, size.y - 62.0), Vector2(hw, 50.0))
+			UiTheme.draw_story_rect(self, hr, accent.lerp(Color.WHITE, 0.85), accent.lerp(Color.WHITE, 0.25), 24, 4.0, {"border_w": 2, "shadow": 4})
+			var sp := hw / float(tips.size() + 1)
 			for i in tips.size():
-				var tr := Rect2(Vector2(float(i) * (tw + gap), 226.0), Vector2(tw, 56.0))
-				UiTheme.draw_story_rect(self, tr, accent.lerp(Color.WHITE, 0.84), accent, 16, 4.0, {"border_w": 2, "shadow": 4})
-				RaceUiArt.draw_tip_icon(self, str(tips[i][0]), Vector2(tr.position.x + 18.0, tr.position.y + 26.0), 11.0, accent)
-				draw_string(fb, Vector2(tr.position.x + 33.0, tr.position.y + 31.0), str(tips[i][1]), HORIZONTAL_ALIGNMENT_LEFT, tw - 36.0, 13, UiTheme.INK)
+				RaceUiArt.draw_tip_icon(self, str(tips[i][0]), Vector2(hr.position.x + sp * float(i + 1), hr.position.y + 23.0), 15.0, accent)
 
 
 class _EventTileArt extends Control:
@@ -762,27 +778,19 @@ class _EventTileArt extends Control:
 	var unlocked := true
 
 	func _draw() -> void:
+		var r := Rect2(Vector2(6, 6), size - Vector2(12, 16))
+		if not unlocked:
+			KidUi.draw_biome_locked_tile(self, r, course_id)
+			return
 		var c := RaceDefs.get_course(course_id)
-		var fb := UiTheme.font_bold()
-		var fr := UiTheme.font_regular()
-		# Mini bespoke course art thumbnail on left!
-		var thumb := Rect2(Vector2(8.0, 9.0), Vector2(64.0, size.y - 22.0))
-		if unlocked:
-			RaceUiArt.draw_course_art(self, thumb, course_id, 0.0)
-		else:
-			UiTheme.draw_story_rect(self, thumb, Color(0.80, 0.78, 0.88), Color.WHITE, 14, 3.0, {"shadow": 2, "border_w": 2})
-			draw_string(fb, thumb.position + Vector2(0, thumb.size.y * 0.5 + 8.0), "?", HORIZONTAL_ALIGNMENT_CENTER, thumb.size.x, 28, Color(0.55, 0.50, 0.68))
-
-		var tx := 79.0
-		var tw := (size.x - 116.0) if unlocked else (size.x - 88.0)
-		draw_string(fb, Vector2(tx, 34.0), str(c.event_title), HORIZONTAL_ALIGNMENT_LEFT, tw, 15, UiTheme.INK if unlocked else Color(0.50, 0.46, 0.60))
-		var sub := str(c.island_title) + " · " + str(c.format_label) if unlocked else ("Visit " + str(c.island_title) + "!")
-		draw_string(fr, Vector2(tx, 57.0), sub, HORIZONTAL_ALIGNMENT_LEFT, tw, 12, Color(0.42, 0.34, 0.54))
-
-		# Earned vector medal pin at right!
-		if unlocked:
-			var medal := RaceDefs.medal_for(course_id)
-			RaceUiArt.draw_medal(self, Vector2(size.x - 22.0, size.y * 0.5 - 3.0), 14.0, medal, 0.0)
+		# Full-bleed joyful biome art filling the whole tile!
+		RaceUiArt.draw_course_art(self, r, course_id, 0.0)
+		# Top-left tiny format icon badge + top-right earned medal pin!
+		KidUi.draw_format_badge(self, Vector2(r.position.x + 22.0, r.position.y + 22.0), 16.0, int(c.format))
+		var medal := RaceDefs.medal_for(course_id)
+		var mc := Vector2(r.end.x - 22.0, r.position.y + 22.0)
+		draw_circle(mc, 17.5, Color(1, 1, 1, 0.90))
+		RaceUiArt.draw_medal(self, mc, 14.0, medal, 0.0)
 
 
 class _SelectedCourseStrip extends Control:
@@ -797,16 +805,15 @@ class _SelectedCourseStrip extends Control:
 		var c := RaceDefs.get_course(course_id)
 		var accent: Color = c.accent
 		var fb := UiTheme.font_bold()
-		var fr := UiTheme.font_regular()
 		var r := Rect2(Vector2.ZERO, size)
-		UiTheme.draw_story_rect(self, r, Color(0.98, 0.96, 1.0), accent, 24, 5.0, {"border_w": 3, "shadow": 6})
+		UiTheme.draw_story_rect(self, r, Color(0.98, 0.96, 1.0), accent, 26, 5.0, {"border_w": 3, "shadow": 6})
+		var cy := (r.size.y - 5.0) * 0.5
 		var rid := str(c.reward_item)
-		RaceUiArt.draw_outfit_medallion(self, Vector2(44.0, (r.size.y - 5.0) * 0.5), 28.0, rid, _t, Game.owned.has(rid))
-		draw_string(fb, Vector2(88.0, 32.0), "%s  (%s)" % [str(c.event_title), str(c.format_label)], HORIZONTAL_ALIGNMENT_LEFT, size.x - 210.0, 20, UiTheme.INK)
-		var item := OutfitCatalog.get_item(rid)
-		var best_s := RaceDefs.format_record(course_id, RaceDefs.best_record(course_id))
-		draw_string(fr, Vector2(88.0, 56.0), "Best: %s  ·  Prize: %s" % [best_s, str(item.get("name", rid))], HORIZONTAL_ALIGNMENT_LEFT, size.x - 210.0, 16, Color(0.40, 0.30, 0.54))
-		RaceUiArt.draw_medal(self, Vector2(size.x - 42.0, (r.size.y - 5.0) * 0.5), 20.0, RaceDefs.medal_for(course_id), _t)
+		RaceUiArt.draw_outfit_medallion(self, Vector2(46.0, cy), 30.0, rid, _t, Game.owned.has(rid))
+		if not Game.owned.has(rid):
+			KidUi.draw_icon(self, "gift", Vector2(70.0, cy - 22.0), 11.0, UiTheme.CORAL)
+		draw_string(fb, Vector2(94.0, cy + 9.0), str(c.event_title), HORIZONTAL_ALIGNMENT_LEFT, size.x - 170.0, 24, UiTheme.INK)
+		RaceUiArt.draw_medal(self, Vector2(size.x - 42.0, cy), 22.0, RaceDefs.medal_for(course_id), _t)
 
 
 class _WhiskerCupShowcase extends Control:
@@ -819,32 +826,47 @@ class _WhiskerCupShowcase extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		var r := Rect2(Vector2(6, 6), size - Vector2(12, 14))
+		UiTheme.draw_story_rect(self, r, Color(0.97, 0.95, 1.0), UiTheme.LAVENDER, 28, 6.0, {
+			"border_w": 3, "shadow": 8, "dots": Color(0.65, 0.50, 0.98, 0.08)})
+		var cy := r.position.y + (r.size.y - 6.0) * 0.5
 		var fb := UiTheme.font_bold()
-		var fr := UiTheme.font_regular()
-		# Left: Animated Whisker Cup Art!
-		var art_r := Rect2(Vector2(4, 4), Vector2(size.x * 0.36, size.y - 12.0))
-		RaceUiArt.draw_course_art(self, art_r, "whisker_cup", _t)
 
-		# Right: 3-Round Journey Track + Champion Grand Prize!
-		var rx := art_r.end.x + 18.0
-		var rw := size.x - rx - 4.0
-		var tr := Rect2(Vector2(rx, 4.0), Vector2(rw, 152.0))
-		UiTheme.draw_story_rect(self, tr, Color(0.97, 0.95, 1.0), UiTheme.LAVENDER, 24, 5.0, {"border_w": 3, "shadow": 6})
-		draw_string(fb, Vector2(rx + 20.0, 34.0), "3 Back-to-Back Rounds · Most Cup Points Wins!", HORIZONTAL_ALIGNMENT_LEFT, rw - 40.0, 19, UiTheme.INK)
-		var stages := [["Round 1", "Obstacle Run", UiTheme.MINT], ["Round 2", "Survival / Points", UiTheme.AQUA], ["Round 3", "Crown Finale!", RaceUiArt.GOLD_MID]]
-		var sw := (rw - 60.0) / 3.0
+		# Visual 1 -> 2 -> 3 Stepping-Stone Adventure Path!
+		var step_specs := [
+			["flag", UiTheme.MINT, "1"],
+			["target", UiTheme.AQUA, "2"],
+			["crown", RaceUiArt.GOLD_MID, "3"],
+		]
+		var step_r := clampf(r.size.y * 0.19, 38.0, 52.0)
+		var x_start := r.position.x + 86.0
+		var x_step := clampf((r.size.x - 360.0) * 0.44, 118.0, 175.0)
 		for i in 3:
-			var sr := Rect2(Vector2(rx + 18.0 + float(i) * (sw + 12.0), 50.0), Vector2(sw, 82.0))
-			var scol: Color = stages[i][2]
-			UiTheme.draw_story_rect(self, sr, scol.lerp(Color.WHITE, 0.80), scol, 18, 4.0, {"border_w": 2, "shadow": 4})
-			draw_string(fb, Vector2(sr.position.x, sr.position.y + 32.0), str(stages[i][0]), HORIZONTAL_ALIGNMENT_CENTER, sw, 18, scol.darkened(0.45))
-			draw_string(fr, Vector2(sr.position.x, sr.position.y + 58.0), str(stages[i][1]), HORIZONTAL_ALIGNMENT_CENTER, sw, 15, UiTheme.INK)
+			var sc := Vector2(x_start + float(i) * x_step, cy - 8.0)
+			if i < 2:
+				var nx := sc.x + x_step
+				for d in 4:
+					var dx := lerpf(sc.x + step_r + 12.0, nx - step_r - 12.0, float(d) / 3.0)
+					draw_circle(Vector2(dx, sc.y), 5.0, Color(0.76, 0.68, 0.92))
+			var col: Color = step_specs[i][1]
+			var bob := sin(_t * 3.0 + float(i) * 1.1) * 3.0
+			UiTheme.draw_gloss_circle(self, sc + Vector2(0, bob), step_r, col, Color.WHITE, false, 0.25, 6.0)
+			KidUi.draw_icon(self, str(step_specs[i][0]), sc + Vector2(0, bob), step_r * 0.52, Color.WHITE)
+			# Chunky number pill below step!
+			var nr := Rect2(Vector2(sc.x - 24.0, sc.y + step_r + 10.0), Vector2(48.0, 28.0))
+			UiTheme.draw_story_rect(self, nr, Color.WHITE, col, 14, 3.0, {"border_w": 2, "shadow": 3})
+			draw_string(fb, nr.position + Vector2(0, 20.0), str(step_specs[i][2]), HORIZONTAL_ALIGNMENT_CENTER, nr.size.x, 18, col.darkened(0.45))
 
-		# Grand Prize: Silver Toy Jetpack!
-		var pr := Rect2(Vector2(rx, 168.0), Vector2(rw, size.y - 178.0))
+		# Arrow into Giant Grand Prize Medallion (Trophy + 3D Silver Toy Jetpack)!
+		var last_x := x_start + 2.0 * x_step
+		var pc := Vector2(r.end.x - 134.0, cy + 4.0)
+		var ax := (last_x + step_r + pc.x - 76.0) * 0.5
+		KidUi.draw_icon(self, "play", Vector2(ax, cy - 8.0), 18.0, RaceUiArt.GOLD_MID)
+
 		var won := Game.has_flag("whisker_cup_won")
-		UiTheme.draw_story_rect(self, pr, Color(1.0, 0.94, 0.76), RaceUiArt.GOLD_MID, 24, 6.0, {"border_w": 3, "shadow": 6})
-		RaceUiArt.draw_outfit_medallion(self, Vector2(rx + 66.0, pr.get_center().y - 3.0), 42.0, RaceDefs.CUP_REWARD_ITEM, _t, won)
-		draw_string(fb, Vector2(rx + 124.0, pr.position.y + 38.0), "CUP CHAMPION PRIZE!" if not won else "WHISKER CUP CHAMPION!", HORIZONTAL_ALIGNMENT_LEFT, rw - 138.0, 16, UiTheme.MINT.darkened(0.2) if won else UiTheme.CORAL.darkened(0.15))
-		draw_string(fb, Vector2(rx + 124.0, pr.position.y + 70.0), "Silver Toy Jetpack", HORIZONTAL_ALIGNMENT_LEFT, rw - 138.0, 24, UiTheme.INK)
-		draw_string(fr, Vector2(rx + 124.0, pr.position.y + 100.0), "1st = 8 pts · 2nd = 7 pts · 3rd = 6 pts ...  + Champion Badge!", HORIZONTAL_ALIGNMENT_LEFT, rw - 138.0, 15, Color(0.44, 0.32, 0.54))
+		RaceUiArt.draw_outfit_medallion(self, pc, 72.0, RaceDefs.CUP_REWARD_ITEM, _t, won)
+		RaceUiArt.draw_trophy(self, pc + Vector2(0, -78.0), 0.72, RaceUiArt.GOLD_MID)
+		var gr := Rect2(Vector2(pc.x - 42.0, pc.y + 56.0), Vector2(84.0, 30.0))
+		UiTheme.draw_story_rect(self, gr, Color.WHITE, RaceUiArt.GOLD_MID, 15, 3.0, {"border_w": 2, "shadow": 4})
+		RaceUiArt.draw_medal(self, Vector2(gr.position.x + 24.0, gr.position.y + 13.0), 10.0, 1, 0.0)
+		KidUi.draw_icon(self, "gift", Vector2(gr.position.x + 56.0, gr.position.y + 14.0), 10.0, UiTheme.CORAL)

@@ -72,14 +72,10 @@ func _on_input_mode(_is_pad: bool) -> void:
 
 
 func _build_leave_btn() -> void:
-	_leave_btn = Button.new()
-	_leave_btn.text = "Leave"
-	_leave_btn.custom_minimum_size = Vector2(138, 52)
-	_leave_btn.focus_mode = Control.FOCUS_NONE
-	UiTheme.style_button(_leave_btn, UiTheme.CORAL, {"radius": 24, "depth": 5.0, "font_size": 20})
-	_leave_btn.pressed.connect(func() -> void:
+	_leave_btn = KidUi.make_close_x(func() -> void:
 		Sfx.play("click")
-		leave_requested.emit())
+		leave_requested.emit(), 52.0)
+	_leave_btn.focus_mode = Control.FOCUS_NONE
 	add_child(_leave_btn)
 
 
@@ -88,7 +84,7 @@ func _fit() -> void:
 	size = get_viewport().get_visible_rect().size
 	_safe = UiTheme.safe_margins(get_viewport())
 	if _leave_btn:
-		_leave_btn.position = Vector2(size.x - 158.0 - _safe.z, 20.0 + _safe.y)
+		_leave_btn.position = Vector2(size.x - 74.0 - _safe.z, 20.0 + _safe.y)
 	_sync_touch_blocks()
 	queue_redraw()
 
@@ -221,29 +217,22 @@ func show_podium(result: Dictionary) -> void:
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(vb)
 
-	# 1. Folded Title Ribbon!
+	# 1. Short Celebratory Folded Ribbon!
 	var title_txt := ""
 	var rib_col := UiTheme.CORAL
 	if is_cup_final:
-		title_txt = "Whisker Cup Champion!" if place == 1 else ("Whisker Cup · %s Place!" % RaceDefs.ordinal(place))
+		title_txt = "CUP 1st!" if place == 1 else ("CUP %s!" % RaceDefs.ordinal(place))
 		rib_col = RaceUiArt.GOLD_MID if place == 1 else UiTheme.LAVENDER
 	elif is_cup_mid:
-		title_txt = "Round %d / 3 · %s!" % [cup_round, RaceDefs.ordinal(place)]
+		title_txt = "%d/3 · %s!" % [cup_round, RaceDefs.ordinal(place)]
 		rib_col = course.get("accent", UiTheme.MINT)
 	else:
+		title_txt = "%s!" % RaceDefs.ordinal(place)
 		match place:
-			1:
-				title_txt = "1st Place! Gold Medal!"
-				rib_col = RaceUiArt.GOLD_MID
-			2:
-				title_txt = "2nd Place! Silver Medal!"
-				rib_col = UiTheme.AQUA
-			3:
-				title_txt = "3rd Place! Bronze Medal!"
-				rib_col = UiTheme.CORAL
-			_:
-				title_txt = "Awesome Run! %s Place!" % RaceDefs.ordinal(place)
-				rib_col = UiTheme.LAVENDER
+			1: rib_col = RaceUiArt.GOLD_MID
+			2: rib_col = UiTheme.AQUA
+			3: rib_col = UiTheme.CORAL
+			_: rib_col = UiTheme.LAVENDER
 	var rib := _RibbonCtrl.new()
 	rib.text = title_txt
 	rib.color = rib_col
@@ -251,51 +240,50 @@ func show_podium(result: Dictionary) -> void:
 	rib.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vb.add_child(rib)
 
-	# 2. Hero Medal / Trophy + Outfit Reward Showcase Row!
+	# 2. Hero Medal / Trophy + Giant Sparkling Outfit Prize Bubble!
 	var hero := _PodiumHero.new()
 	hero.medal_tier = medal_tier
 	hero.is_cup_final = is_cup_final
 	hero.unlocked_item = unlocked_item
 	hero.unlocked_badge = unlocked_badge
 	hero.first_gold = bool(result.get("first_gold", false))
-	hero.custom_minimum_size = Vector2(pw - 64.0, 126 if unlocked_item != "" else 108)
+	hero.custom_minimum_size = Vector2(pw - 64.0, 148 if unlocked_item != "" else 128)
 	vb.add_child(hero)
 
-	# 3. Glossy Mini-Leaderboard (Top 4 + Player if 5th-8th).
+	# 3. Cute Top-3 Cat-Head Avatar Podium Pill Strip (Zero time/percent table!).
 	var board := _StandingsCtrl.new()
 	board.standings = standings
 	board.cup_mode = cup_mode
-	board.custom_minimum_size = Vector2(pw - 64.0, 132)
+	board.custom_minimum_size = Vector2(pw - 64.0, 68)
 	vb.add_child(board)
 
-	# 4. Reward Chips (+Coins, +XP).
+	# 4. Pure Icon + Number Reward Pills (🐟 +28, ⭐ +65).
 	var chips := _RewardChipsCtrl.new()
 	chips.coins = coins_won
 	chips.xp = xp_won
-	chips.custom_minimum_size = Vector2(pw - 64.0, 48)
+	chips.custom_minimum_size = Vector2(pw - 64.0, 52)
 	vb.add_child(chips)
 
-	# 5. Chunky Action Buttons!
+	# 5. Giant Icon-Led Action Buttons (↻ AGAIN / 🏝️ HOME)!
 	var brow := HBoxContainer.new()
 	brow.alignment = BoxContainer.ALIGNMENT_CENTER
 	brow.add_theme_constant_override("separation", 18)
 	vb.add_child(brow)
 
 	if is_cup_mid:
-		_primary_btn = _make_btn("Next Round! (%d/3)" % (cup_round + 1), RaceUiArt.GOLD_MID, 250, 60, "A", func() -> void:
+		_primary_btn = _make_btn("play", "NEXT", RaceUiArt.GOLD_MID, 220, 64, "A", func() -> void:
 			Sfx.play("click", null, 1.2)
 			next_cup_round_requested.emit())
 		brow.add_child(_primary_btn)
-		brow.add_child(_make_btn("Leave Cup", UiTheme.CORAL, 195, 60, "B", func() -> void:
+		brow.add_child(_make_btn("home", "HOME", UiTheme.CORAL, 200, 64, "B", func() -> void:
 			Sfx.play("click")
 			leave_requested.emit()))
 	else:
-		var again_txt := "Play Cup Again" if is_cup_final else "Play Again"
-		_primary_btn = _make_btn(again_txt, UiTheme.MINT, 230, 60, "A", func() -> void:
+		_primary_btn = _make_btn("again", "AGAIN", UiTheme.MINT, 220, 64, "A", func() -> void:
 			Sfx.play("click", null, 1.2)
 			play_again_requested.emit())
 		brow.add_child(_primary_btn)
-		brow.add_child(_make_btn("Back to Island", UiTheme.CORAL, 230, 60, "B", func() -> void:
+		brow.add_child(_make_btn("home", "HOME", UiTheme.CORAL, 220, 64, "B", func() -> void:
 			Sfx.play("click")
 			leave_requested.emit()))
 
@@ -314,12 +302,8 @@ func show_podium(result: Dictionary) -> void:
 	queue_redraw()
 
 
-func _make_btn(txt: String, col: Color, w: float, h: float, pad_glyph: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = txt
-	b.custom_minimum_size = Vector2(w, h)
-	UiTheme.style_button(b, col, {"radius": 24, "depth": 6.0, "font_size": 21})
-	b.pressed.connect(cb)
+func _make_btn(icon_kind: String, txt: String, col: Color, w: float, h: float, pad_glyph: String, cb: Callable) -> Button:
+	var b := KidUi.make_icon_pill(icon_kind, txt, col, cb, Vector2(w, h), 24, icon_kind == "play")
 	if pad_glyph != "":
 		var bg := _PadBadgeCtrl.new()
 		bg.glyph = pad_glyph
@@ -544,42 +528,31 @@ class _PodiumHero extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var fb := UiTheme.font_bold()
-		var fr := UiTheme.font_regular()
 		var cy := size.y * 0.5
 		if unlocked_item != "":
-			# Split: Left Medal/Trophy + Right Unlocked Outfit & Badge Showcase!
-			var mc := Vector2(size.x * 0.22, cy - 4.0)
+			# Pure Celebration Centerpiece: Giant Medal/Trophy + Giant Sparkling 🎁 Prize Bubble!
+			var mc := Vector2(size.x * 0.30, cy - 2.0)
 			if is_cup_final:
-				RaceUiArt.draw_trophy(self, mc, 1.45, RaceUiArt.GOLD_MID)
+				RaceUiArt.draw_trophy(self, mc, 1.55, RaceUiArt.GOLD_MID)
 			else:
-				RaceUiArt.draw_medal(self, mc, 40.0, medal_tier, _t)
-			var box := Rect2(Vector2(size.x * 0.39, 4.0), Vector2(size.x * 0.59, size.y - 8.0))
-			UiTheme.draw_story_rect(self, box, Color(1.0, 0.94, 0.76), RaceUiArt.GOLD_MID, 22, 5.0, {"border_w": 3, "shadow": 6})
-			var oc := Vector2(box.position.x + 54.0, box.get_center().y - 2.0)
-			RaceUiArt.draw_outfit_medallion(self, oc, 38.0, unlocked_item, _t, false)
-			var item := OutfitCatalog.get_item(unlocked_item)
-			var tx := box.position.x + 104.0
-			var tw := box.size.x - 114.0
-			draw_string(fb, Vector2(tx, box.position.y + 30.0), "NEW REWARD UNLOCKED!", HORIZONTAL_ALIGNMENT_LEFT, tw, 14, UiTheme.CORAL.darkened(0.15))
-			draw_string(fb, Vector2(tx, box.position.y + 58.0), str(item.get("name", unlocked_item)), HORIZONTAL_ALIGNMENT_LEFT, tw, 20, UiTheme.INK)
-			if unlocked_badge != "":
-				draw_string(fr, Vector2(tx, box.position.y + 84.0), "Badge: %s" % unlocked_badge, HORIZONTAL_ALIGNMENT_LEFT, tw, 15, Color(0.42, 0.30, 0.54))
+				RaceUiArt.draw_medal(self, mc, 44.0, medal_tier, _t)
+			var oc := Vector2(size.x * 0.68, cy)
+			RaceUiArt.draw_outfit_medallion(self, oc, 54.0, unlocked_item, _t, false)
+			KidUi.draw_icon(self, "gift", oc + Vector2(40.0, -40.0), 15.0, UiTheme.CORAL)
 		else:
-			var mc := Vector2(size.x * 0.5, cy - 6.0)
+			var mc := Vector2(size.x * 0.5, cy - 4.0)
 			for i in 10:
 				var a := TAU * float(i) / 10.0 + _t * 0.6
 				var d := Vector2(cos(a), sin(a))
-				draw_line(mc + d * 24.0, mc + d * 56.0, Color(1.0, 0.84, 0.28, 0.26), 5.0, true)
+				draw_line(mc + d * 26.0, mc + d * 60.0, Color(1.0, 0.84, 0.28, 0.28), 5.0, true)
 			if is_cup_final:
-				RaceUiArt.draw_trophy(self, mc, 1.55, RaceUiArt.GOLD_MID)
+				RaceUiArt.draw_trophy(self, mc, 1.65, RaceUiArt.GOLD_MID)
 			elif medal_tier > 0:
-				RaceUiArt.draw_medal(self, mc, 42.0, medal_tier, _t)
+				RaceUiArt.draw_medal(self, mc, 46.0, medal_tier, _t)
 			else:
-				RaceUiArt.draw_star5(self, mc, 36.0, RaceUiArt.GOLD_MID)
+				RaceUiArt.draw_star5(self, mc, 38.0, RaceUiArt.GOLD_MID)
 			if first_gold:
-				RaceUiArt.draw_crown(self, mc + Vector2(68.0, -24.0), 0.72, true)
-				draw_string(fb, Vector2(mc.x + 92.0, mc.y - 16.0), "Arch Crown Lit!", HORIZONTAL_ALIGNMENT_LEFT, 160.0, 16, RaceUiArt.GOLD_DEEP)
+				RaceUiArt.draw_crown(self, mc + Vector2(68.0, -24.0), 0.82, true)
 
 
 class _StandingsCtrl extends Control:
@@ -587,11 +560,10 @@ class _StandingsCtrl extends Control:
 	var cup_mode := false
 
 	func _draw() -> void:
-		var fb := UiTheme.font_bold()
+		# Joyful Horizontal Top-3 Cat-Head Avatar Podium Pill Strip (Zero time/percent table!).
 		var shown: Array = []
-		for i in mini(standings.size(), 4):
+		for i in mini(standings.size(), 3):
 			shown.append(standings[i])
-		# Always include the player row if she placed 5th-8th!
 		var has_player := false
 		for s in shown:
 			if bool(s.get("is_player", false)):
@@ -599,32 +571,31 @@ class _StandingsCtrl extends Control:
 		if not has_player:
 			for s in standings:
 				if bool(s.get("is_player", false)):
-					if shown.size() >= 4:
-						shown[3] = s
-					else:
-						shown.append(s)
+					shown.append(s)
 					break
 
-		var cols := 2
-		var gap := 10.0
-		var cw := (size.x - gap) * 0.5
-		var ch := 56.0
+		var pill_r := Rect2(Vector2(6, 4), Vector2(size.x - 12.0, size.y - 8.0))
+		UiTheme.draw_story_rect(self, pill_r, Color(0.96, 0.94, 0.99), Color(0.86, 0.82, 0.94), 26, 4.0, {"border_w": 2, "shadow": 4})
+		var cnt := maxi(shown.size(), 1)
+		var gap := 12.0
+		var cw := minf(126.0, (pill_r.size.x - 24.0 - gap * float(cnt - 1)) / float(cnt))
+		var total_w := cw * float(cnt) + gap * float(cnt - 1)
+		var x0 := pill_r.get_center().x - total_w * 0.5
+		var cy := pill_r.position.y + (pill_r.size.y - 4.0) * 0.5
+		var fb := UiTheme.font_bold()
 		for i in shown.size():
 			var s: Dictionary = shown[i]
-			var row := i / cols
-			var col := i % cols
-			var r := Rect2(Vector2(float(col) * (cw + gap), float(row) * (ch + 10.0)), Vector2(cw, ch))
-			var is_p := bool(s.get("is_player", false))
-			var bg := Color(1.0, 0.92, 0.62) if is_p else Color(0.95, 0.93, 0.98)
-			var bd := RaceUiArt.GOLD_MID if is_p else Color(0.84, 0.80, 0.92)
-			UiTheme.draw_story_rect(self, r, bg, bd, 18, 4.0, {"shadow": 4, "border_w": 2})
 			var rk := int(s.get("rank", i + 1))
-			RaceUiArt.draw_cat_dot(self, Vector2(r.position.x + 28.0, r.position.y + 26.0), 11.0, s.get("dot", UiTheme.CORAL), is_p)
-			draw_string(fb, Vector2(r.position.x + 48.0, r.position.y + 33.0), "%s  %s" % [RaceDefs.ordinal(rk), str(s.get("name", "Cat"))],
-				HORIZONTAL_ALIGNMENT_LEFT, cw - 122.0, 17, UiTheme.INK)
-			var val_txt := str(s.get("detail", ""))
-			draw_string(fb, Vector2(r.end.x - 86.0, r.position.y + 33.0), val_txt,
-				HORIZONTAL_ALIGNMENT_RIGHT, 74.0, 16, Color(0.38, 0.26, 0.54))
+			var is_p := bool(s.get("is_player", false))
+			var r := Rect2(Vector2(x0 + float(i) * (cw + gap), cy - 22.0), Vector2(cw, 44.0))
+			var bg := Color(1.0, 0.94, 0.68) if is_p else Color.WHITE
+			var bd := RaceUiArt.GOLD_MID if rk == 1 else (RaceUiArt.SILVER_MID if rk == 2 else (RaceUiArt.BRONZE_MID if rk == 3 else UiTheme.LAVENDER))
+			UiTheme.draw_story_rect(self, r, bg, bd, 20, 3.0, {"border_w": 2, "shadow": 3})
+			if rk <= 3:
+				RaceUiArt.draw_medal(self, Vector2(r.position.x + 24.0, cy - 1.0), 13.0, rk, 0.0)
+			else:
+				draw_string(fb, Vector2(r.position.x + 8.0, cy + 7.0), RaceDefs.ordinal(rk), HORIZONTAL_ALIGNMENT_CENTER, 38.0, 17, UiTheme.INK)
+			RaceUiArt.draw_cat_dot(self, Vector2(r.end.x - 28.0, cy), 14.0, s.get("dot", UiTheme.CORAL), is_p)
 
 
 class _RewardChipsCtrl extends Control:
@@ -632,31 +603,13 @@ class _RewardChipsCtrl extends Control:
 	var xp := 0
 
 	func _draw() -> void:
-		var fb := UiTheme.font_bold()
-		var items := [["+%d Fish Coins" % coins, Color(1.0, 0.86, 0.42)], ["+%d XP" % xp, Color(0.62, 0.86, 1.0)]]
-		var total := 0.0
-		var widths: Array[float] = []
-		for it in items:
-			var w := fb.get_string_size(str(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 68.0
-			widths.append(w)
-			total += w
-		total += 16.0
-		var x := (size.x - total) * 0.5
-		for i in items.size():
-			var r := Rect2(Vector2(x, 2), Vector2(widths[i], size.y - 4))
-			UiTheme.draw_story_rect(self, r, items[i][1] as Color, Color.WHITE, 20, 4.0, {"shadow": 5, "border_w": 2})
-			var ic := r.position + Vector2(24.0, (r.size.y - 4.0) * 0.5)
-			if i == 0:
-				var body := PackedVector2Array()
-				for k in 14:
-					var a := TAU * float(k) / 14.0
-					body.append(ic + Vector2(cos(a) * 11.0, sin(a) * 7.5))
-				draw_colored_polygon(body, Color(0.98, 0.60, 0.14))
-			else:
-				RaceUiArt.draw_star5(self, ic, 11.5, Color(1.0, 0.98, 0.86))
-			draw_string(fb, Vector2(r.position.x + 44.0, r.position.y + (r.size.y - 4.0) * 0.5 + 7.0), str(items[i][0]),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiTheme.INK)
-			x += widths[i] + 16.0
+		var cw := 136.0
+		var gap := 18.0
+		var x0 := (size.x - (cw * 2.0 + gap)) * 0.5
+		KidUi.draw_counter_pill(self, Rect2(Vector2(x0, 2.0), Vector2(cw, size.y - 4.0)), "fish", "+%d" % coins,
+			RaceUiArt.GOLD_MID, Color.WHITE, 23, Color(1.0, 0.96, 0.72))
+		KidUi.draw_counter_pill(self, Rect2(Vector2(x0 + cw + gap, 2.0), Vector2(cw, size.y - 4.0)), "star", "+%d" % xp,
+			UiTheme.AQUA, Color.WHITE, 23, Color(1.0, 0.98, 0.80))
 
 
 class _PadBadgeCtrl extends Control:

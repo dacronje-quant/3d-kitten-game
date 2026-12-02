@@ -225,17 +225,13 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 	if not get_viewport().size_changed.is_connected(_fit_root):
 		get_viewport().size_changed.connect(_fit_root)
 
-	var bg_dim := ColorRect.new()
-	bg_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg_dim.color = Color(0.10, 0.08, 0.22, 0.50)
-	bg_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_ctrl.add_child(bg_dim)
+	root_ctrl.add_child(KidUi.backdrop(UiTheme.CORAL, 0.72))
 
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_panel.custom_minimum_size = Vector2(880, 500)
+	_panel.custom_minimum_size = Vector2(860, 470)
 	# Cream storybook page: chunky coral lip, felt stitching and faint polka dots.
 	var sb := UiTheme.story_box(Color(1.0, 0.97, 0.93), UiTheme.CORAL, 34, 10.0, {
 		"border_w": 4, "shadow": 22, "stitch": Color(0.96, 0.48, 0.54, 0.45), "stitch_inset": 11.0,
@@ -243,48 +239,34 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 	_panel.add_theme_stylebox_override("panel", sb)
 	root_ctrl.add_child(_panel)
 
-	var fr := UiTheme.font_regular()
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 16)
 	_panel.add_child(vbox)
 
-	# Header: star count, title ribbon, Done.
+	# Header: star count, short title ribbon, round coral X!
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 14)
 	vbox.add_child(hdr)
 
 	var star_pill := _StarPill.new()
 	star_pill.stars = _stars_earned()
-	star_pill.custom_minimum_size = Vector2(150, 58)
+	star_pill.custom_minimum_size = Vector2(144, 56)
 	star_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hdr.add_child(star_pill)
 
 	var ribbon := _Ribbon.new()
-	ribbon.text = "Miss Whiskers' Cat School"
+	ribbon.text = "Cat School"
 	ribbon.color = UiTheme.CORAL
-	ribbon.custom_minimum_size = Vector2(420, 66)
+	ribbon.custom_minimum_size = Vector2(420, 64)
 	ribbon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(ribbon)
 
-	var close_btn := Button.new()
-	close_btn.text = "Done"
-	close_btn.custom_minimum_size = Vector2(124, 58)
-	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiTheme.style_button(close_btn, UiTheme.CORAL, {"radius": 22, "depth": 6.0, "font_size": 22})
-	close_btn.pressed.connect(func() -> void:
+	var close_btn := KidUi.make_close_x(func() -> void:
 		Sfx.play("click")
-		p.end_activity())
+		p.end_activity(), 56.0)
 	hdr.add_child(close_btn)
 
-	var sub_hdr := Label.new()
-	sub_hdr.text = "Pick a class and warp up to the Sky Schoolyard!"
-	sub_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub_hdr.add_theme_font_override("font", fr)
-	sub_hdr.add_theme_font_size_override("font_size", 20)
-	sub_hdr.add_theme_color_override("font_color", Color(0.42, 0.32, 0.50))
-	vbox.add_child(sub_hdr)
-
-	# 3 big illustrated class cards side-by-side.
+	# 3 big illustrated class cards side-by-side (picture-first, zero subtitles!).
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 20)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -337,13 +319,13 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 		ic.kind = cid
 		ic.accent = accent
 		ic.mastered = mastered
-		ic.custom_minimum_size = Vector2(150, 132)
+		ic.custom_minimum_size = Vector2(168, 152)
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(ic)
 
 		var tl := Label.new()
-		tl.text = str(c.title)
+		tl.text = str(c.title).replace("Copy Teacher!", "Copy Cat!")
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tl.add_theme_font_override("font", UiTheme.font_bold())
 		tl.add_theme_font_size_override("font_size", 27)
@@ -353,19 +335,10 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(tl)
 
-		var dl := Label.new()
-		dl.text = str(c.sub)
-		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		dl.add_theme_font_override("font", fr)
-		dl.add_theme_font_size_override("font_size", 16)
-		dl.add_theme_color_override("font_color", Color(0.36, 0.28, 0.44))
-		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_child(dl)
-
 		var go := _PlayPill.new()
-		go.text = "PLAY AGAIN" if mastered else "PLAY!"
+		go.text = "AGAIN" if mastered else "GO!"
 		go.color = UiTheme.GOLD if mastered else accent
-		go.custom_minimum_size = Vector2(176, 50)
+		go.custom_minimum_size = Vector2(156, 52)
 		go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		go.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(go)

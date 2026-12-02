@@ -33,19 +33,19 @@ const DASH_COLORS := [
 
 const INTRO := {
 	"stop_go": {
-		"title": "How to play Stop / Go",
+		"title": "Stop / Go!",
 		"accent": Color(0.24, 0.78, 0.56),
-		"steps": ["Green light:\nrun!", "Red light:\nfreeze!", "Reach the\nfinish line!"],
+		"steps": ["", "", ""],
 	},
 	"copy_teacher": {
-		"title": "How to play Copy Teacher",
+		"title": "Copy Cat!",
 		"accent": Color(0.65, 0.50, 0.98),
-		"steps": ["Watch Miss\nWhiskers' move", "Tap the same\nmove button", "Copy 5 moves\nfor 5 stars!"],
+		"steps": ["", "", ""],
 	},
 	"color_dash": {
-		"title": "How to play Color Dash",
+		"title": "Color Dash!",
 		"accent": Color(0.24, 0.76, 0.96),
-		"steps": ["Look at the\ncolor she calls", "Run onto a tile\nof that color", "Get there before\ntime runs out!"],
+		"steps": ["", "", ""],
 	},
 }
 
@@ -113,14 +113,10 @@ func _on_input_mode_changed(_is_gamepad: bool) -> void:
 
 
 func _build_leave_button() -> void:
-	_leave_btn = Button.new()
-	_leave_btn.text = "Back to School"
-	_leave_btn.custom_minimum_size = Vector2(190, 50)
-	_leave_btn.focus_mode = Control.FOCUS_NONE
-	UiTheme.style_button(_leave_btn, UiTheme.CORAL, {"radius": 22, "depth": 5.0, "font_size": 18})
-	_leave_btn.pressed.connect(func() -> void:
+	_leave_btn = KidUi.make_close_x(func() -> void:
 		Sfx.play("click")
-		leave_requested.emit())
+		leave_requested.emit(), 52.0)
+	_leave_btn.focus_mode = Control.FOCUS_NONE
 	add_child(_leave_btn)
 
 
@@ -128,7 +124,7 @@ func _fit() -> void:
 	position = Vector2.ZERO
 	size = get_viewport().get_visible_rect().size
 	if _leave_btn:
-		_leave_btn.position = Vector2((size.x - 190.0) * 0.5, 120.0)
+		_leave_btn.position = Vector2(size.x - 74.0, 22.0)
 	_update_copy_layout()
 	_sync_touch_blocks()
 	queue_redraw()
@@ -311,26 +307,15 @@ func show_victory(title: String, earned_stars: int, total_stars: int, coins_won:
 	chips.custom_minimum_size = Vector2(0, 52)
 	vb.add_child(chips)
 
-	if badge_text != "":
-		var bdg := Label.new()
-		bdg.text = badge_text
-		bdg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bdg.add_theme_font_override("font", fb)
-		bdg.add_theme_font_size_override("font_size", 21)
-		bdg.add_theme_color_override("font_color", UiTheme.CORAL.darkened(0.15))
-		bdg.add_theme_color_override("font_outline_color", Color.WHITE)
-		bdg.add_theme_constant_override("outline_size", 6)
-		vb.add_child(bdg)
-
 	var row1 := HBoxContainer.new()
 	row1.alignment = BoxContainer.ALIGNMENT_CENTER
-	row1.add_theme_constant_override("separation", 16)
+	row1.add_theme_constant_override("separation", 18)
 	vb.add_child(row1)
-	var again := _pill_button("Play Again", UiTheme.MINT, 220, 62, "A", func() -> void:
+	var again := _icon_pill_button("again", "AGAIN", UiTheme.MINT, 210, 62, "A", func() -> void:
 		Sfx.play("click")
 		play_again_requested.emit())
 	row1.add_child(again)
-	row1.add_child(_pill_button("Back to School", UiTheme.CORAL, 220, 62, "B", func() -> void:
+	row1.add_child(_icon_pill_button("home", "HOME", UiTheme.CORAL, 210, 62, "B", func() -> void:
 		Sfx.play("click")
 		leave_requested.emit()))
 
@@ -338,12 +323,12 @@ func show_victory(title: String, earned_stars: int, total_stars: int, coins_won:
 	row2.alignment = BoxContainer.ALIGNMENT_CENTER
 	row2.add_theme_constant_override("separation", 14)
 	vb.add_child(row2)
-	var labels := {"stop_go": "Stop / Go", "copy_teacher": "Copy Teacher", "color_dash": "Color Dash"}
+	var labels := {"stop_go": "Stop / Go", "copy_teacher": "Copy Cat", "color_dash": "Color Dash"}
 	for other_id in ["stop_go", "copy_teacher", "color_dash"]:
 		if other_id == game_id:
 			continue
 		var oid: String = other_id
-		row2.add_child(_pill_button("Try " + labels[oid], UiTheme.AQUA, 210, 52, "", func() -> void:
+		row2.add_child(_icon_pill_button("play", labels[oid], UiTheme.AQUA, 200, 52, "", func() -> void:
 			Sfx.play("click")
 			switch_game_requested.emit(oid)))
 
@@ -370,12 +355,8 @@ func hide_victory() -> void:
 	_sync_touch_blocks()
 
 
-func _pill_button(txt: String, col: Color, w: float, h: float, pad_glyph: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = txt
-	b.custom_minimum_size = Vector2(w, h)
-	UiTheme.style_button(b, col, {"radius": 24, "depth": 6.0, "font_size": 20})
-	b.pressed.connect(cb)
+func _icon_pill_button(icon_kind: String, txt: String, col: Color, w: float, h: float, pad_glyph: String, cb: Callable) -> Button:
+	var b := KidUi.make_icon_pill(icon_kind, txt, col, cb, Vector2(w, h), 22 if h >= 60.0 else 19, false)
 	if pad_glyph != "":
 		var badge := _PadBadge.new()
 		badge.glyph = pad_glyph
@@ -596,16 +577,14 @@ func _draw_copy_banner(r: Rect2, fb: Font) -> void:
 		_draw_eye(bc, 1.0)
 	var line1 := status_text
 	_shadow_text(fb, Vector2(r.position.x + 94.0, r.position.y + 38.0), line1, r.size.x - 110.0, 25)
-	# Stars + "Move 2 of 5".
+	# Stars centered cleanly (no wordy "Move X of Y").
 	var tx := r.position.x + 94.0
 	var tw := r.size.x - 110.0
-	var sx0 := tx + tw * 0.5 - 98.0
+	var sx0 := tx + tw * 0.5 - (max_stars - 1) * 16.0
 	for i in max_stars:
-		var sc := Vector2(sx0 + i * 30.0, r.position.y + 62.0)
-		_draw_star5(sc + Vector2(0, 1.5), 12.5, Color(0, 0, 0, 0.25))
-		_draw_star5(sc, 12.0, UiTheme.GOLD if i < stars else Color(1, 1, 1, 0.22))
-	draw_string(fb, Vector2(sx0 + max_stars * 30.0 - 4.0, r.position.y + 69.0), "Move %d of %d" % [mini(round_idx + 1, round_max), round_max],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.92, 0.72, 0.9))
+		var sc := Vector2(sx0 + i * 32.0, r.position.y + 62.0)
+		_draw_star5(sc + Vector2(0, 1.5), 13.0, Color(0, 0, 0, 0.25))
+		_draw_star5(sc, 12.5, UiTheme.GOLD if i < stars else Color(1, 1, 1, 0.22))
 	if timer_frac > 0.0:
 		var full := r.size.x - 64.0
 		var tb := Rect2(Vector2(r.position.x + 32.0, r.end.y - 16.0), Vector2(full, 6.0))
@@ -631,15 +610,16 @@ func _draw_copy_buttons(fb: Font) -> void:
 	UiTheme.draw_story_rect(self, _copy_bar_rect, Color(0.16, 0.11, 0.28, 0.78), Color(1, 1, 1, 0.55), 40, 6.0, {"border_w": 2, "shadow": 14, "sheen": 0.10})
 	var watching := copy_phase == "show"
 	var mi := _move_index(target_move)
-	# Little caption tab above the bar: what to do right now.
-	var cap := "Watch Miss Whiskers..." if watching else ("Your turn! Tap the move!" if copy_buttons_active and not hint_on else "")
+	# Little icon+1-word caption tab above the bar: WATCH or GO!
+	var cap := "WATCH" if watching else ("GO!" if copy_buttons_active and not hint_on else "")
 	if cap != "":
-		var cw := fb.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 44.0
+		var cw := 136.0 if watching else 110.0
 		var cap_r := Rect2(Vector2(_copy_bar_rect.get_center().x - cw * 0.5, _copy_bar_rect.position.y - 40.0), Vector2(cw, 44.0))
 		var cap_col := UiTheme.LAVENDER if watching else UiTheme.MINT
 		UiTheme.draw_story_rect(self, cap_r, cap_col, Color.WHITE, 20, 4.0, {"shadow": 6, "border_w": 2})
-		draw_string_outline(fb, Vector2(cap_r.position.x, cap_r.position.y + 27.0), cap, HORIZONTAL_ALIGNMENT_CENTER, cw, 19, 6, Color(cap_col.darkened(0.5), 0.85))
-		draw_string(fb, Vector2(cap_r.position.x, cap_r.position.y + 27.0), cap, HORIZONTAL_ALIGNMENT_CENTER, cw, 19, Color.WHITE)
+		KidUi.draw_icon(self, "eye" if watching else "paw", Vector2(cap_r.position.x + 24.0, cap_r.position.y + 20.0), 11.0, Color.WHITE)
+		draw_string_outline(fb, Vector2(cap_r.position.x + 38.0, cap_r.position.y + 27.0), cap, HORIZONTAL_ALIGNMENT_LEFT, cw - 44.0, 19, 6, Color(cap_col.darkened(0.5), 0.85))
+		draw_string(fb, Vector2(cap_r.position.x + 38.0, cap_r.position.y + 27.0), cap, HORIZONTAL_ALIGNMENT_LEFT, cw - 44.0, 19, Color.WHITE)
 	for i in COPY_MOVES.size():
 		var m: Dictionary = COPY_MOVES[i]
 		var c := _copy_centers[i]
@@ -703,13 +683,11 @@ func _draw_color_dash_banner(r: Rect2, fb: Font) -> void:
 	_shadow_text(fb, Vector2(r.position.x + 94.0, r.position.y + 38.0), status_text, r.size.x - 110.0, 25)
 	var tx := r.position.x + 94.0
 	var tw := r.size.x - 110.0
-	var sx0 := tx + tw * 0.5 - 98.0
+	var sx0 := tx + tw * 0.5 - (max_stars - 1) * 16.0
 	for i in max_stars:
-		var sc := Vector2(sx0 + i * 30.0, r.position.y + 62.0)
-		_draw_star5(sc + Vector2(0, 1.5), 12.5, Color(0, 0, 0, 0.25))
-		_draw_star5(sc, 12.0, UiTheme.GOLD if i < stars else Color(1, 1, 1, 0.22))
-	draw_string(fb, Vector2(sx0 + max_stars * 30.0 - 4.0, r.position.y + 69.0), "Round %d of %d" % [mini(round_idx + 1, round_max), round_max],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.92, 0.72, 0.9))
+		var sc := Vector2(sx0 + i * 32.0, r.position.y + 62.0)
+		_draw_star5(sc + Vector2(0, 1.5), 13.0, Color(0, 0, 0, 0.25))
+		_draw_star5(sc, 12.5, UiTheme.GOLD if i < stars else Color(1, 1, 1, 0.22))
 	if timer_frac > 0.0:
 		var full := r.size.x - 64.0
 		var tb := Rect2(Vector2(r.position.x + 32.0, r.end.y - 16.0), Vector2(full, 6.0))
@@ -732,35 +710,31 @@ func _draw_intro(fb: Font) -> void:
 	var rib := Rect2(Vector2(c.x - 250.0, r.position.y - 26.0), Vector2(500.0, 58.0))
 	UiTheme.draw_ribbon(self, rib, str(info.title), accent, 24)
 
-	# Three picture steps with arrows between.
-	var steps: Array = info.steps
+	# Three pure-picture comic steps with arrows between (zero text walls!).
 	var tile_w := (r.size.x - 120.0) / 3.0
-	var tile_h := 196.0
-	var ty := r.position.y + 52.0
+	var tile_h := 188.0
+	var ty := r.position.y + 54.0
 	for i in 3:
 		var tr := Rect2(Vector2(r.position.x + 30.0 + i * (tile_w + 30.0), ty), Vector2(tile_w, tile_h))
 		var tint := accent.lerp(Color.WHITE, 0.82)
 		UiTheme.draw_story_rect(self, tr, Color(tint.r, tint.g, tint.b, a), Color(accent.r, accent.g, accent.b, a), 24, 6.0, {"shadow": 6, "border_w": 3})
 		# Step number sticker.
-		var nc := tr.position + Vector2(22, 22)
-		draw_circle(nc, 16.0, accent.darkened(0.15))
-		draw_arc(nc, 16.0, 0.0, TAU, 20, Color.WHITE, 2.0, true)
-		draw_string(fb, nc + Vector2(-16, 7), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 32, 19, Color.WHITE)
-		_draw_intro_picture(_intro_id, i, tr.position + Vector2(tr.size.x * 0.5, 82.0))
-		var lines: PackedStringArray = str(steps[i]).split("\n")
-		for k in lines.size():
-			draw_string(fb, Vector2(tr.position.x + 6.0, tr.position.y + 150.0 + k * 24.0), lines[k], HORIZONTAL_ALIGNMENT_CENTER, tr.size.x - 12.0, 20, accent.darkened(0.5))
+		var nc := tr.position + Vector2(24, 24)
+		draw_circle(nc, 17.0, accent.darkened(0.15))
+		draw_arc(nc, 17.0, 0.0, TAU, 20, Color.WHITE, 2.2, true)
+		draw_string(fb, nc + Vector2(-17, 7), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 34, 20, Color.WHITE)
+		_draw_intro_picture(_intro_id, i, tr.position + Vector2(tr.size.x * 0.5, tile_h * 0.54))
 		if i < 2:
-			var ac := Vector2(tr.end.x + 15.0, ty + 82.0)
+			var ac := Vector2(tr.end.x + 15.0, ty + tile_h * 0.5)
 			draw_colored_polygon(PackedVector2Array([ac + Vector2(-8, -12), ac + Vector2(9, 0), ac + Vector2(-8, 12)]), accent.darkened(0.1))
 
-	# "Let's go!" pill with a countdown ring (or the pad's A badge).
-	var go_r := Rect2(Vector2(c.x - 110.0, r.end.y - 82.0), Vector2(220.0, 58.0))
+	# Giant "▶ GO!" pill with countdown ring (or pad A badge).
+	var go_r := Rect2(Vector2(c.x - 102.0, r.end.y - 82.0), Vector2(204.0, 58.0))
 	var bounce := sin(_pulse_t * 5.0) * 2.0
 	go_r.position.y += bounce
-	UiTheme.draw_story_rect(self, go_r, UiTheme.MINT, Color.WHITE, 26, 6.0, {"shadow": 8})
-	draw_string_outline(fb, Vector2(go_r.position.x, go_r.position.y + 35.0), "Let's go!", HORIZONTAL_ALIGNMENT_CENTER, go_r.size.x, 24, 6, Color(UiTheme.MINT.darkened(0.5), 0.85))
-	draw_string(fb, Vector2(go_r.position.x, go_r.position.y + 35.0), "Let's go!", HORIZONTAL_ALIGNMENT_CENTER, go_r.size.x, 24, Color.WHITE)
+	UiTheme.draw_story_rect(self, go_r, UiTheme.MINT, Color.WHITE, 28, 6.0, {"shadow": 8})
+	KidUi.draw_icon(self, "play", Vector2(go_r.position.x + 64.0, go_r.position.y + 26.0), 13.0, Color.WHITE)
+	KidUi.draw_puffy(self, Vector2(go_r.position.x + 86.0, go_r.position.y + 36.0), "GO!", HORIZONTAL_ALIGNMENT_LEFT, 90.0, 28, Color.WHITE, UiTheme.MINT.darkened(0.55), {"depth": 2.0, "outline": 4, "shadow": 0.16})
 	var ring_c := Vector2(go_r.end.x + 34.0, go_r.get_center().y - 3.0)
 	if Game.gamepad_mode:
 		UiTheme.draw_pad_badge(self, ring_c, "A", 18.0)
@@ -956,46 +930,19 @@ class _StarRow extends Control:
 		draw_colored_polygon(pts, col)
 
 
-## "+14 Fish Coins" and "+44 XP" sticker chips.
+## Pure icon + number reward chips (🐟 +14, ⭐ +44).
 class _RewardChips extends Control:
 	var coins := 0
 	var xp := 0
 
 	func _draw() -> void:
-		var fb := UiTheme.font_bold()
-		var items := [["+%d Fish Coins" % coins, Color(1.0, 0.86, 0.42)], ["+%d XP" % xp, Color(0.62, 0.86, 1.0)]]
-		var widths: Array[float] = []
-		var total := 0.0
-		for it in items:
-			var w := fb.get_string_size(str(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 74.0
-			widths.append(w)
-			total += w
-		total += 18.0
-		var x := (size.x - total) * 0.5
-		for i in items.size():
-			var r := Rect2(Vector2(x, 2), Vector2(widths[i], size.y - 6))
-			var col: Color = items[i][1]
-			UiTheme.draw_story_rect(self, r, col, Color.WHITE, 22, 5.0, {"shadow": 6, "border_w": 3})
-			var ic := r.position + Vector2(28, (r.size.y - 5.0) * 0.5)
-			if i == 0:
-				_fish(ic)
-			else:
-				var pts := PackedVector2Array()
-				for k in 10:
-					var a := TAU * k / 10.0 - PI * 0.5
-					pts.append(ic + Vector2(cos(a), sin(a)) * (13.0 if k % 2 == 0 else 5.8))
-				draw_colored_polygon(pts, Color(1.0, 0.98, 0.86))
-			draw_string(fb, Vector2(r.position.x + 50, r.position.y + (r.size.y - 5.0) * 0.5 + 8.0), str(items[i][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, UiTheme.INK)
-			x += widths[i] + 18.0
-
-	func _fish(c: Vector2) -> void:
-		var body := PackedVector2Array()
-		for k in 16:
-			var a := TAU * k / 16.0
-			body.append(c + Vector2(cos(a) * 13.0, sin(a) * 8.5))
-		draw_colored_polygon(body, Color(0.98, 0.62, 0.14))
-		draw_colored_polygon(PackedVector2Array([c + Vector2(-10, 0), c + Vector2(-20, -8), c + Vector2(-20, 8)]), Color(0.92, 0.46, 0.10))
-		draw_circle(c + Vector2(6, -2), 2.0, Color(0.2, 0.12, 0.08))
+		var cw := 138.0
+		var gap := 18.0
+		var x0 := (size.x - (cw * 2.0 + gap)) * 0.5
+		KidUi.draw_counter_pill(self, Rect2(Vector2(x0, 2.0), Vector2(cw, size.y - 6.0)), "fish", "+%d" % coins,
+			RaceUiArt.GOLD_MID, Color.WHITE, 23, Color(1.0, 0.96, 0.72))
+		KidUi.draw_counter_pill(self, Rect2(Vector2(x0 + cw + gap, 2.0), Vector2(cw, size.y - 6.0)), "star", "+%d" % xp,
+			UiTheme.AQUA, Color.WHITE, 23, Color(1.0, 0.98, 0.80))
 
 
 class _PadBadge extends Control:

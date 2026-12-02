@@ -238,9 +238,12 @@ func _draw() -> void:
 		UiTheme.draw_gloss_circle(self, pc, r, bg, rim, false, 0.55 if (i == _hover and ok) else 0.0)
 		_draw_emote_icon(id, pc, (0.85 if ok else 0.72) * sc, Color.WHITE if ok else Color(1, 1, 1, 0.55))
 		if not ok:
-			var pill := Rect2(pc + Vector2(-28, 20), Vector2(56, 22))
-			UiTheme.draw_glass_rect(self, pill, Color(0.16, 0.12, 0.24, 0.85), Color(1, 0.88, 0.48, 0.75), 10, 0, 1)
-			draw_string(fb, pill.position + Vector2(0, 16), unlock_hint(id), HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 14, Color(1, 0.94, 0.68))
+			var pill := Rect2(pc + Vector2(-28, 18), Vector2(56, 24))
+			UiTheme.draw_story_rect(self, pill, Color(0.18, 0.13, 0.30, 0.90), RaceUiArt.GOLD_MID, 12, 2.0, {"border_w": 2, "shadow": 2})
+			KidUi.draw_icon(self, "lock", Vector2(pill.position.x + 14.0, pill.position.y + 11.0), 7.5, RaceUiArt.GOLD_LIGHT)
+			var lv_num := unlock_hint(id).replace("Lv ", "")
+			KidUi.draw_icon(self, "star", Vector2(pill.position.x + 30.0, pill.position.y + 11.0), 6.5, RaceUiArt.GOLD_LIGHT)
+			draw_string(fb, pill.position + Vector2(36.0, 17.0), lv_num, HORIZONTAL_ALIGNMENT_LEFT, 18.0, 14, Color.WHITE)
 
 	# Pointer indicator toward hovered petal in gamepad mode.
 	if Game.gamepad_mode and _hover >= 0 and ring_k > 0.4:
@@ -250,18 +253,13 @@ func _draw() -> void:
 		var side := Vector2(-dir.y, dir.x) * 10.0
 		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(1.0, 0.94, 0.62, 0.95 * fade))
 
-	# Center frosted label pill showing hovered emote (or hint).
-	var lbl := "Aim Stick · A Pick · B Close" if Game.gamepad_mode else "Tap an Emote!"
+	# Show short crisp emote name ONLY when hovering a petal (no instructional prose!).
 	if _hover >= 0:
-		lbl = EMOTES[_hover][1]
-		if not is_unlocked(EMOTES[_hover][0]):
-			lbl += " · " + unlock_hint(EMOTES[_hover][0])
-		elif Game.gamepad_mode:
-			lbl += "  ·  A"
-	var pill_w := 316.0 if Game.gamepad_mode else 256.0
-	var pill_r := Rect2(c + Vector2(-pill_w * 0.5, CLOSE_R + 20), Vector2(pill_w, 40))
-	UiTheme.draw_glass_rect(self, pill_r, Color(0.14, 0.10, 0.24, 0.78 * fade), Color(1, 1, 1, 0.65 * fade), 20, 8, 2)
-	draw_string(fb, pill_r.position + Vector2(0, 27), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x, 20, Color(1, 1, 1, fade))
+		var lbl: String = EMOTES[_hover][1]
+		var pill_w := maxf(160.0, fb.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 48.0)
+		var pill_r := Rect2(c + Vector2(-pill_w * 0.5, CLOSE_R + 20), Vector2(pill_w, 40))
+		UiTheme.draw_glass_rect(self, pill_r, Color(0.14, 0.10, 0.24, 0.78 * fade), Color(1, 1, 1, 0.65 * fade), 20, 8, 2)
+		draw_string(fb, pill_r.position + Vector2(0, 27), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x, 20, Color(1, 1, 1, fade))
 
 
 func _draw_emote_icon(id: String, c: Vector2, s: float, col: Color) -> void:

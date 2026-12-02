@@ -35,31 +35,20 @@ var _pad_prompt_badge := ""
 var _pad_prompt_text := ""
 var _safe := Vector4.ZERO
 const HELP_LINES := [
-	["W A S D / arrows", "walk (away from camera = forward)"],
-	["Space", "jump (hold to glide / boost at sea)"],
-	["Right drag / Q E", "orbit camera  ·  R to recenter"],
-	["F", "interact / pounce dash / lantern"],
-	["M", "meow to friends"],
-	["G", "emote wheel"],
-	["Tab / B", "wardrobe anywhere"],
-	["I", "archipelago map"],
-	["T", "day → sunset → night"],
-	["O", "settings"],
-	["H", "show / hide help"],
+	["WASD / Arrows", "Walk"],
+	["Space", "Jump / Glide"],
+	["F", "Play / Action"],
+	["M / G", "Meow / Emotes"],
+	["Tab / I", "Outfits / Map"],
+	["O / H", "Settings / Help"],
 ]
 const GAMEPAD_HELP_LINES := [
-	["Left Stick", "walk / swim / steer sea friend"],
-	["Right Stick", "orbit camera  ·  R3 recenter"],
-	["LT / RT", "zoom camera out / in"],
-	["A", "jump (hold to glide / boost at sea)"],
-	["B / RB", "pounce dash  ·  B closes menus / hops off"],
-	["X", "interact / lantern"],
-	["Y", "meow to friends"],
-	["LB", "hold or tap for emote wheel"],
-	["D-Pad ↑ / Start", "archipelago map"],
-	["D-Pad ↓", "wardrobe anywhere"],
-	["Select / Back", "settings"],
-	["D-Pad ← / →", "day · sunset · night  ·  show / hide help"],
+	["Left / Right Stick", "Walk / Camera"],
+	["A / B", "Jump / Dash & Close"],
+	["X / Y", "Play / Meow"],
+	["LB", "Emotes"],
+	["D-Pad ↑ / ↓", "Map / Outfits"],
+	["Select", "Settings"],
 ]
 
 
@@ -81,9 +70,6 @@ func _ready() -> void:
 	_update_yarn()
 	var pr := Game.xp_progress()
 	_xp_shown = float(pr.x) / maxf(1.0, float(pr.y))
-	if not OS.has_feature("mobile"):
-		_help_on = true
-		_help_t = 35.0
 	queue_redraw()
 
 
@@ -357,7 +343,14 @@ func _draw_island_banner() -> void:
 	draw_circle(dot_c, 10.0, Color(_banner_color.r, _banner_color.g, _banner_color.b, a))
 	draw_arc(dot_c, 10.0, 0.0, TAU, 20, Color(1, 1, 1, 0.85 * a), 2.0, true)
 	draw_string(UiTheme.font_bold(), rect.position + Vector2(46, 31), _banner_title, HORIZONTAL_ALIGNMENT_CENTER, bw - 62, 24, Color(1, 1, 1, a))
-	draw_string(UiTheme.font_regular(), rect.position + Vector2(46, 53), _banner_sub, HORIZONTAL_ALIGNMENT_CENTER, bw - 62, 15, Color(1.0, 0.95, 0.78, 0.92 * a))
+	# 5 glowing visual yarn pips instead of text subtitle!
+	var y_have := Game.island_yarn(Game.current_island)
+	var px0 := rect.position.x + 46.0 + (bw - 62.0) * 0.5 - 48.0
+	for k in yarn_goal:
+		var pc := Vector2(px0 + float(k) * 24.0, rect.position.y + 49.0)
+		var lit := k < y_have
+		draw_circle(pc, 7.0, Color(1.0, 0.84, 0.26, a) if lit else Color(1, 1, 1, 0.18 * a))
+		draw_arc(pc, 7.0, 0.0, TAU, 14, Color(1, 1, 1, (0.9 if lit else 0.4) * a), 1.8, true)
 
 
 func _draw_toast_card() -> void:
@@ -368,27 +361,27 @@ func _draw_toast_card() -> void:
 	var c := Vector2(size.x * 0.5, size.y * 0.25)
 
 	var accent := UiTheme.GOLD
-	var tag := "REWARD!"
+	var tag := "YAY!"
 	var subtitle := _toast_text
 	if _toast_icon == "yarn":
 		accent = UiTheme.GOLD
-		tag = "GOLDEN YARN!"
-		subtitle = "Golden Yarn Ball!"
+		tag = "YARN!"
+		subtitle = ""
 	elif _toast_icon == "level":
 		accent = UiTheme.GOLD
-		tag = "LEVEL UP!"
+		tag = "LEVEL!"
 	elif _toast_icon == "badge":
 		accent = UiTheme.CORAL
-		tag = "BADGE UNLOCKED!"
+		tag = "BADGE!"
 	elif _toast_icon == "ride":
 		accent = UiTheme.AQUA
-		tag = "SEA FRIEND!"
+		tag = "FRIEND!"
 	elif _toast_icon.begins_with("ability_"):
 		accent = UiTheme.MINT
-		tag = "NEW ABILITY!"
+		tag = "POWER!"
 	elif _toast_icon == "gift" and not _toast_item.is_empty():
 		accent = OutfitCatalog.RARITY_COLORS[_toast_item.rarity]
-		tag = "NEW OUTFIT!"
+		tag = "NEW!"
 		subtitle = str(_toast_item.name)
 
 	var cw := clampf(440.0, 380.0, size.x * 0.55)

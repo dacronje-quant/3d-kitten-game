@@ -484,21 +484,13 @@ func _build_creator() -> void:
 	var hint := PanelContainer.new()
 	hint.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hsb := UiTheme.make_stylebox(UiTheme.GLASS_DARK, Color(1, 1, 1, 0.4), 22, 2, 6)
-	hsb.content_margin_left = 14
-	hsb.content_margin_right = 16
-	hsb.content_margin_top = 6
-	hsb.content_margin_bottom = 6
+	var hsb := UiTheme.make_stylebox(UiTheme.GLASS_DARK, Color(1, 1, 1, 0.55), 24, 2, 6)
+	hsb.content_margin_left = 10
+	hsb.content_margin_right = 10
+	hsb.content_margin_top = 8
+	hsb.content_margin_bottom = 8
 	hint.add_theme_stylebox_override("panel", hsb)
-	var hint_row := HBoxContainer.new()
-	hint_row.add_theme_constant_override("separation", 8)
-	hint.add_child(hint_row)
-	hint_row.add_child(_icon("spin", Color.WHITE, Vector2(28, 28)))
-	var hint_lbl := Label.new()
-	hint_lbl.text = "Drag to spin"
-	hint_lbl.add_theme_font_size_override("font_size", 18)
-	hint_lbl.add_theme_color_override("font_color", Color.WHITE)
-	hint_row.add_child(hint_lbl)
+	hint.add_child(_icon("spin", Color.WHITE, Vector2(30, 30)))
 	play_box.add_child(hint)
 	_spin_hint = hint
 
@@ -1061,16 +1053,25 @@ func _add_swatch_grid(colors: Array[Color], current: Color, eyes: bool, on_pick:
 		grid.add_child(b)
 
 
-## Label above a chunky slider with a paw-print knob.
+## Visual low <-> high pictogram slider row with a paw-print knob.
 func _add_slider_row(label: String, prop: String, lo: float, hi: float, step: float) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	_tab_content.add_child(box)
 	var lbl := Label.new()
 	lbl.text = label
-	lbl.add_theme_font_size_override("font_size", 18)
+	lbl.add_theme_font_size_override("font_size", 15)
 	lbl.add_theme_color_override("font_color", SOFT_INK)
 	box.add_child(lbl)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var pic_lo := _ShapePicto.new()
+	pic_lo.prop = prop
+	pic_lo.high = false
+	pic_lo.custom_minimum_size = Vector2(34, 34)
+	pic_lo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(pic_lo)
 	var sl := HSlider.new()
 	sl.min_value = lo
 	sl.max_value = hi
@@ -1081,7 +1082,13 @@ func _add_slider_row(label: String, prop: String, lo: float, hi: float, step: fl
 	sl.add_theme_icon_override("grabber", _grabber_tex)
 	sl.add_theme_icon_override("grabber_highlight", _grabber_tex)
 	sl.value_changed.connect(func(v: float) -> void: set_prop(prop, v))
-	box.add_child(sl)
+	row.add_child(sl)
+	var pic_hi := _ShapePicto.new()
+	pic_hi.prop = prop
+	pic_hi.high = true
+	pic_hi.custom_minimum_size = Vector2(34, 34)
+	pic_hi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(pic_hi)
 
 
 ## A big rounded picture card (breeds, patterns, gifts). Toggle look when `on`.
@@ -1724,3 +1731,14 @@ static func _rounded_square(ci: CanvasItem, c: Vector2, h: float, col: Color) ->
 			var a := PI * 0.5 * q + PI * 0.5 * float(i) / 5.0
 			pts.append(cc + Vector2(cos(a), sin(a)) * rr)
 	ci.draw_colored_polygon(pts, col)
+
+
+
+class _ShapePicto extends Control:
+	var prop := "size"
+	var high := false
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.44
+		KidUi.draw_shape_picto(self, prop, c, r, high, Color(0.46, 0.36, 0.62))

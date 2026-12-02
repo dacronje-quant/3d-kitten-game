@@ -315,23 +315,25 @@ func _draw() -> void:
 		"border_w": 4, "shadow": 22, "stitch": Color(0.42, 0.78, 0.98, 0.45), "stitch_inset": 10.0})
 
 	var fb := UiTheme.font_bold()
-	var fr := UiTheme.font_regular()
-	# Header title + summary pills.
-	draw_string(fb, cr.position + Vector2(28, 52), "Whisker Isles Map", HORIZONTAL_ALIGNMENT_LEFT, 320, 32, UiTheme.INK)
+	# Header: short title + 3 chunky icon+number counter pills + round coral X!
+	draw_string(fb, cr.position + Vector2(28, 52), "Whisker Isles", HORIZONTAL_ALIGNMENT_LEFT, 260, 32, UiTheme.INK)
 	var rescue_cnt := 0
 	for bid in RescueKitten.BADGE_ORDER:
 		if Game.badges.has(bid):
 			rescue_cnt += 1
-	var stats := "Yarn %d/45  ·  Rescues %d/%d  ·  Medals %d/9" % [Game.yarn, rescue_cnt, RescueKitten.BADGE_ORDER.size(), RaceDefs.total_medals()]
-	var stat_rect := Rect2(Vector2(cr.end.x - 520, cr.position.y + 20), Vector2(428, 42))
-	UiTheme.draw_story_rect(self, stat_rect, Color(0.90, 0.95, 1.0), Color(0.68, 0.82, 0.96), 20, 5.0, {"border_w": 2, "shadow": 5})
-	draw_string(fb, stat_rect.position + Vector2(0, 29), stats, HORIZONTAL_ALIGNMENT_CENTER, stat_rect.size.x, 18, Color(0.20, 0.34, 0.56))
+	var py := cr.position.y + 18.0
+	var pw_s := 124.0
+	var px0 := cr.end.x - 86.0 - (pw_s * 3.0 + 20.0)
+	KidUi.draw_counter_pill(self, Rect2(Vector2(px0, py), Vector2(pw_s, 46.0)), "yarn", "%d/45" % Game.yarn,
+		Color(1.0, 0.93, 0.70), RaceUiArt.GOLD_MID, 19, RaceUiArt.GOLD_MID)
+	KidUi.draw_counter_pill(self, Rect2(Vector2(px0 + pw_s + 10.0, py), Vector2(pw_s, 46.0)), "heart", "%d/%d" % [rescue_cnt, RescueKitten.BADGE_ORDER.size()],
+		Color(1.0, 0.90, 0.93), UiTheme.CORAL, 19, UiTheme.CORAL)
+	KidUi.draw_counter_pill(self, Rect2(Vector2(px0 + (pw_s + 10.0) * 2.0, py), Vector2(pw_s, 46.0)), "trophy", "%d/9" % RaceDefs.total_medals(),
+		Color(0.93, 0.90, 1.0), UiTheme.LAVENDER, 19, RaceUiArt.GOLD_MID)
 
 	# Close button.
 	var cc := _close_center()
-	UiTheme.draw_gloss_circle(self, cc, 28.0, UiTheme.CORAL, Color.WHITE)
-	draw_line(cc + Vector2(-11, -11), cc + Vector2(11, 11), Color.WHITE, 4.5, true)
-	draw_line(cc + Vector2(11, -11), cc + Vector2(-11, 11), Color.WHITE, 4.5, true)
+	KidUi.draw_close_x_circle(self, cc, 28.0)
 	if Game.gamepad_mode:
 		var bc := cc + Vector2(20, 20)
 		draw_circle(bc, 12.0, Color(0.94, 0.30, 0.34))
@@ -434,30 +436,49 @@ func _draw() -> void:
 		var side := Vector2(-dir2.y, dir2.x) * 5.0
 		draw_colored_polygon(PackedVector2Array([tip, pp + dir2 * (pr - 1.0) + side, pp + dir2 * (pr - 1.0) - side]), Color.WHITE)
 
-	# Bottom info bar for selected island.
+	# Bottom visual stamp dock for selected island (Zero prose sentences!).
 	var info_r := Rect2(Vector2(cr.position.x + 24, oc.end.y + 14), Vector2(cr.size.x - 48, 60))
-	UiTheme.draw_story_rect(self, info_r, Color(1.0, 1.0, 1.0, 0.96), Color(0.84, 0.78, 0.92), 18, 5.0, {"border_w": 2, "shadow": 5, "margin": 0.0})
+	UiTheme.draw_story_rect(self, info_r, Color(1.0, 1.0, 1.0, 0.96), Color(0.84, 0.78, 0.92), 20, 5.0, {"border_w": 2, "shadow": 5, "margin": 0.0})
+	var icy := info_r.position.y + (info_r.size.y - 5.0) * 0.5
 	var s_title: String = TITLES.get(_selected, "Home Meadow")
-	var s_yarn := Game.island_yarn(_selected)
-	var s_rew: String = REWARDS.get(_selected, "")
-	var rescued_txt := ""
-	if RescueKitten.CATALOG.has(_selected):
-		var rk_info: Dictionary = RescueKitten.CATALOG[_selected]
-		rescued_txt = "  ·  %s rescued!" % rk_info.name if Game.rescued.has(rk_info.id) else "  ·  Find %s!" % rk_info.name
-	draw_string(fb, info_r.position + Vector2(20, 26), "%s  (%d/5 Yarn)" % [s_title, s_yarn], HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 290, 20, UiTheme.INK)
-	draw_string(fr, info_r.position + Vector2(20, 48), s_rew + rescued_txt, HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 290, 16, Color(0.40, 0.32, 0.50))
-	# Paw Prix Medal Sticker Pill on right of selected-island info bar!
+	var s_col: Color = BIOME_COLORS.get(_selected, UiTheme.MINT)
+	UiTheme.draw_gloss_circle(self, Vector2(info_r.position.x + 32.0, icy), 18.0, s_col, Color.WHITE, false, 0.0, 2.0)
+	KidUi.draw_icon(self, _selected, Vector2(info_r.position.x + 32.0, icy), 11.0, Color.WHITE)
+	draw_string(fb, Vector2(info_r.position.x + 60.0, icy + 8.0), s_title, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 22, UiTheme.INK)
+
+	# Visual Yarn Pill + Rescue Stamp + Paw Prix Medal Pill!
+	var rx := info_r.end.x - 14.0
 	if RaceDefs.has_course(_selected):
 		var rc := RaceDefs.get_course(_selected)
 		var sm := RaceDefs.medal_for(_selected)
-		var pw := 248.0
-		var pr := Rect2(Vector2(info_r.end.x - pw - 14.0, info_r.position.y + 7.0), Vector2(pw, 44.0))
-		var pbg := Color(1.0, 0.94, 0.74) if sm > 0 else Color(0.94, 0.92, 0.98)
+		var pw := 214.0
+		rx -= pw
+		var pr := Rect2(Vector2(rx, info_r.position.y + 7.0), Vector2(pw, 44.0))
+		var pbg := Color(1.0, 0.94, 0.74) if sm > 0 else Color(0.95, 0.93, 0.99)
 		var pbd := RaceUiArt.GOLD_MID if sm == 1 else (RaceUiArt.SILVER_MID if sm == 2 else (RaceUiArt.BRONZE_MID if sm == 3 else (rc.accent as Color)))
-		UiTheme.draw_story_rect(self, pr, pbg, pbd, 18, 4.0, {"border_w": 2, "shadow": 4})
-		RaceUiArt.draw_medal(self, pr.position + Vector2(24.0, 19.0), 13.0, sm, _pulse_t)
-		var mtxt := "Gold" if sm == 1 else ("Silver" if sm == 2 else ("Bronze" if sm == 3 else "Paw Prix"))
-		draw_string(fb, pr.position + Vector2(46.0, 20.0), str(rc.event_title), HORIZONTAL_ALIGNMENT_LEFT, pw - 54.0, 14, UiTheme.INK)
-		draw_string(fr, pr.position + Vector2(46.0, 36.0), mtxt + " · " + RaceDefs.format_record(_selected, RaceDefs.best_record(_selected)), HORIZONTAL_ALIGNMENT_LEFT, pw - 54.0, 12, Color(0.42, 0.30, 0.54))
+		UiTheme.draw_story_rect(self, pr, pbg, pbd, 20, 4.0, {"border_w": 2, "shadow": 4})
+		RaceUiArt.draw_medal(self, pr.position + Vector2(24.0, 20.0), 13.0, sm, _pulse_t)
+		draw_string(fb, pr.position + Vector2(44.0, 27.0), str(rc.event_title), HORIZONTAL_ALIGNMENT_LEFT, pw - 52.0, 15, UiTheme.INK)
+		rx -= 12.0
+
+	if RescueKitten.CATALOG.has(_selected):
+		var rk_info: Dictionary = RescueKitten.CATALOG[_selected]
+		var rescued := Game.rescued.has(rk_info.id)
+		var rkw := 76.0
+		rx -= rkw
+		var rkr := Rect2(Vector2(rx, info_r.position.y + 7.0), Vector2(rkw, 44.0))
+		UiTheme.draw_story_rect(self, rkr, UiTheme.MINT.lerp(Color.WHITE, 0.72) if rescued else Color(1.0, 0.90, 0.93),
+			UiTheme.MINT if rescued else UiTheme.CORAL, 20, 4.0, {"border_w": 2, "shadow": 4})
+		KidUi.draw_icon(self, "heart", Vector2(rkr.position.x + 24.0, rkr.position.y + 20.0), 11.0, UiTheme.MINT if rescued else UiTheme.CORAL)
+		if rescued:
+			KidUi.draw_icon(self, "check", Vector2(rkr.position.x + 52.0, rkr.position.y + 20.0), 10.0, UiTheme.MINT.darkened(0.25))
+		else:
+			draw_string(fb, Vector2(rkr.position.x + 40.0, rkr.position.y + 27.0), "?", HORIZONTAL_ALIGNMENT_CENTER, 24.0, 20, UiTheme.CORAL.darkened(0.2))
+		rx -= 12.0
+
+	var yw := 108.0
+	rx -= yw
+	KidUi.draw_counter_pill(self, Rect2(Vector2(rx, info_r.position.y + 7.0), Vector2(yw, 44.0)), "yarn", "%d/5" % Game.island_yarn(_selected),
+		Color(1.0, 0.94, 0.72), RaceUiArt.GOLD_MID, 18, RaceUiArt.GOLD_MID)
 
 	draw_set_transform_matrix(Transform2D.IDENTITY)

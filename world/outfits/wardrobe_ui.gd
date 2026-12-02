@@ -260,10 +260,7 @@ func _draw() -> void:
 		draw_slot_icon(self, i, c, 0.68, [Color(0.54, 0.28, 0.48) if not active else Color.WHITE, Color(1, 1, 1)], "coat" if i == OutfitCatalog.Slot.COAT else "")
 
 	# Close X button.
-	var cc := _close_center()
-	UiTheme.draw_gloss_circle(self, cc, 30.0, UiTheme.CORAL, Color.WHITE)
-	draw_line(cc + Vector2(-12, -12), cc + Vector2(12, 12), Color.WHITE, 5.0, true)
-	draw_line(cc + Vector2(12, -12), cc + Vector2(-12, 12), Color.WHITE, 5.0, true)
+	KidUi.draw_close_x_circle(self, _close_center(), 30.0)
 
 	# Subtle recessed grid backdrop.
 	var gr := _grid_rect()
@@ -290,9 +287,11 @@ func _draw() -> void:
 		draw_string(fr, Vector2(r.position.x + 150, r.end.y - 24), worn_name, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 355, 19, UiTheme.INK)
 
 	var er := _edit_cat_rect()
-	UiTheme.draw_story_rect(self, er, UiTheme.CORAL, Color.WHITE, 21, 5.0, {"border_w": 2, "shadow": 6})
-	draw_string_outline(fb, Vector2(er.position.x, er.position.y + 26), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 20, 6, Color(UiTheme.CORAL.darkened(0.45), 0.85))
-	draw_string(fb, Vector2(er.position.x, er.position.y + 26), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 20, Color.WHITE)
+	UiTheme.draw_story_rect(self, er, UiTheme.CORAL, Color.WHITE, 22, 5.0, {"border_w": 2, "shadow": 6})
+	var ecy := er.position.y + (er.size.y - 5.0) * 0.5
+	KidUi.draw_icon(self, "cat", Vector2(er.position.x + 30.0, ecy), 13.0, Color.WHITE)
+	KidUi.draw_icon(self, "pencil", Vector2(er.position.x + 54.0, ecy + 2.0), 10.0, Color(1.0, 0.94, 0.72))
+	KidUi.draw_puffy(self, Vector2(er.position.x + 68.0, ecy + 8.0), "Cat", HORIZONTAL_ALIGNMENT_LEFT, er.size.x - 76.0, 20, Color.WHITE, UiTheme.CORAL.darkened(0.50), {"depth": 2.0, "outline": 4, "shadow": 0.16})
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
