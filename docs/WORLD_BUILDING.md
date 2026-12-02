@@ -43,10 +43,12 @@ School class picker the D-pad / stick moves between the cards and A starts one.
     and laser hazards running a quarter slower.
   - **Smooth 120 FPS:** off by default, so the game stays locked at 60 for
     long battery sessions (as the design plan says); turn it on when plugged in.
-  - Music and sound volume, gentle vibration, camera speed (slow, normal,
-    fast) and **Left-Handed Touch**, which swaps the thumbstick with the jump
-    and meow buttons.
-  - **Go to Home Meadow** warps her back to the hub from anywhere.
+  - Music and sound volume, gentle vibration (Buzz), camera speed (turtle, cat,
+    lightning) and **left-handed** (Flip), which swaps the thumbstick with the
+    jump and meow buttons.
+  - **Home** warps her back to the hub from anywhere.
+  - Easy, music, sounds and Home are the four big tiles she sees; the rest is for
+    the grown-up, in the drawer behind the little gear.
 - **Her face:** her eyes turn happy (^ ^) on chests, goals, pets, emotes and
   celebrations, surprised on big trampoline tricks and cannon shots, and
   sleepy while she loafs.
@@ -122,6 +124,20 @@ direction stays in the colours; shaders add the texture:
 - The sea has two scrolling ripple layers, so the sun glitter and sky reflection move.
 - Particles use `FxMat` soft sprites (round dots, four-point twinkles), never squares.
 - Menus spring open and close with `UiTheme.dismiss` (fade and shrink, input off at once).
+- **Menus say it with pictures.** She's five: a button is an icon and at most one short
+  word (GO!, AGAIN, HOME), a counter is a 3D thing and a number, and what's still locked
+  shows a padlock and what opens it (an island's landmark, a star and a level, a heart).
+  `world/ui/kid_ui.gd` has those pieces; use them instead of writing a sentence.
+- **Nothing is flat.** `UiTheme.draw_puffy` / `puff_control` draw jelly lettering in the
+  game's own font, Whisker Round; `UiPuff` turns any flat icon drawing into a puffy lit one
+  (`KidUi.draw_icon` does it for you); `UiStage.make("trophy")` puts a live 3D model in a
+  menu and `UiStage.shot("fish")` gives a photo of one (props, outfits, sea friends, cat
+  portraits, and a toy slice of every race course and Cat School class).
+- **Whisker Round** is drawn as strokes in `world/fx/whisker_glyphs.gd`. `tools/make_font.gd`
+  bakes them into `world/ui/fonts/`, and `Text3D` blows the same strokes up into the
+  balloon letters on arches, signs and over Miss Whiskers' head.
+- `UiTheme.draw_story_rect` and friends keep what they have worked out, so a HUD can
+  redraw every frame; still, let a page that stands still draw once.
 - Fish schools swim entirely on the GPU (`fish_swim.gdshader`); only the kitten's
   position is sent each frame so they can dart away from her.
 - The grade is filmic with no bloom wash: glow comes only from genuinely bright
@@ -363,7 +379,8 @@ world/
   ocean/    ocean.gd, ocean.gdshader, water_normal.png, sea_life.gd, fish_swim.gdshader
   fx/       fx_mat.gd, soft_dot.png, sparkle.png (soft particle sprites)
   ui/       ui_theme.gd (Storybook Glass look, dismiss animation, story_box / style_button /
-            draw_story_rect / draw_ribbon / draw_pad_badge helpers), story_box.gd (the chunky
+            draw_story_rect / draw_puffy / draw_pad_badge helpers), kid_ui.gd (icon-first buttons,
+            counters and padlocks), ui_puff.gd and ui_stage.gd (3D icons and models in menus, story_box.gd (the chunky
             menu skin: lip, sheen, felt stitching, press-in, gamepad focus ring), world_map_ui.gd
 tools/bake_world.tscn                  regenerate + save climbs, print the hop report
 tools/make_islands.py                  writes every island scene from one spec table
@@ -427,6 +444,30 @@ godot --headless --path . --fixed-fps 60 -- --fresh --wave1test
 # Copy Teacher - including standing on the mats without sinking - Color Dash & return)
 godot --headless --path . --fixed-fps 60 -- --fresh --schooltest
 
+# Every menu used with real finger taps where things are drawn (catches a button whose picture moved
+# but whose touch area didn't, and taps that count twice)
+godot --headless --path . --fixed-fps 60 -- --fresh --menutaptest
+
+# Paw Prix: the menus, rewards, cup and hooks
+godot --headless --path . --fixed-fps 60 -- --fresh --racetest
+
+# Paw Prix: a bot plays the courses with the real physics and every checkpoint is checked for ground.
+# --racebot-kid plays clumsily, --racebot=beach_bay just one course, --racebot-runs=4 repeats it
+godot --headless --path . --fixed-fps 60 -- --fresh --racebot=all
+godot --headless --path . --fixed-fps 60 -- --fresh --racebot=all --racebot-kid
+
+# Screenshots of races and their menus: --race=ID, --racecard=ID, --racegate [--racegate-tab=1],
+# --racepodium=ID [--place-after=5], --racecup=3; and of the school: --teacher,
+# --school=stop_go [--schoolplay | --schoolwin]
+godot --path . -- --fresh --racecard=beach_bay --skip-creator --shot=card.png --frames=300
+
+# All the 3D menu models at once (--school for the classes), and the font
+godot --path . res://tools/stage_sheet.tscn -- --shot=sheet.png
+godot --path . res://tools/font_sheet.tscn -- --shot=font.png
+
+# Bake the Whisker Round fonts (after changing world/fx/whisker_glyphs.gd)
+godot --headless --path . --script res://tools/make_font.gd
+
 # Sea life, island weather, ocean/world shaders, dolphin wake, idle touch controls,
 # the archipelago map, ride picker and the day/night button
 godot --headless --path . --fixed-fps 60 -- --fresh --polish234test
@@ -468,7 +509,7 @@ godot --headless --path . --fixed-fps 60 -- --fresh --sprintatest
 # hazard rings, settings (Easy Mode, left-handed), audio buses and ambience, hit-stop, faces, camera lead
 godot --headless --path . --fixed-fps 60 -- --fresh --sprintbtest
 
-# Screenshot the settings card
+# Screenshot the settings card (--settings=more with the grown-ups' drawer open)
 godot --path . -- --fresh --settings --shot=settings.png --frames=150
 
 # Bake one island's climbs

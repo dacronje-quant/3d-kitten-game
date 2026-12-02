@@ -247,7 +247,7 @@ func _load_round(cid: String) -> void:
 				_player_score += pts
 				hud.score = _player_score
 				var col := RaceUiArt.GOLD_MID if pts >= 5 else (UiTheme.AQUA if pts >= 2 else UiTheme.CORAL)
-				hud.show_flash("+%d %s RING!" % [pts, tier_name.to_upper()], col, 1.05)
+				hud.show_flash("+%d!" % pts, col, 1.05)
 				if _player_score >= int(course.get("target_points", 15)):
 					_player_done_t = _race_time
 					_finish_event())

@@ -205,33 +205,14 @@ static func draw_crown(canvas: CanvasItem, c: Vector2, s: float, lit := true) ->
 			canvas.draw_circle(c + (pt as Vector2) * s, 3.2 * s, GOLD_LIGHT)
 
 
-## Format pill sticker (Obstacle Run / Survival / Points Race).
-static func draw_format_pill(canvas: CanvasItem, rect: Rect2, fmt: int) -> void:
-	var col := UiTheme.MINT
-	var label := "OBSTACLE RUN"
-	if fmt == RaceDefs.Format.SURVIVAL:
-		col = UiTheme.LAVENDER
-		label = "SURVIVAL"
-	elif fmt == RaceDefs.Format.POINTS:
-		col = UiTheme.AQUA
-		label = "POINTS RACE"
-	UiTheme.draw_story_rect(canvas, rect, col, Color.WHITE, int(rect.size.y * 0.48), 4.0, {"shadow": 5, "border_w": 2})
-	var ic := Vector2(rect.position.x + 22.0, rect.position.y + (rect.size.y - 4.0) * 0.5)
-	if fmt == RaceDefs.Format.RUN:
-		_draw_mini_flag(canvas, ic, 0.85)
-	elif fmt == RaceDefs.Format.SURVIVAL:
-		draw_star5(canvas, ic, 9.0, Color.WHITE)
-	else:
-		canvas.draw_arc(ic, 8.5, 0.0, TAU, 18, Color.WHITE, 2.8, true)
-		canvas.draw_circle(ic, 3.5, GOLD_LIGHT)
-	var fb := UiTheme.font_bold()
-	var fs := clampi(int(rect.size.y * 0.42), 12, 16)
-	draw_sticker_text(canvas, fb, Vector2(rect.position.x + 34.0, rect.position.y + (rect.size.y - 4.0) * 0.5 + float(fs) * 0.36),
-		label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 42.0, fs, Color.WHITE, col.darkened(0.45), 4)
-
-
 ## Cute stylized cat-head marker (used on progress bars & leaderboard rows).
 static func draw_cat_dot(canvas: CanvasItem, c: Vector2, r: float, fur: Color, is_player := false) -> void:
+	var art := func(ci: CanvasItem, at: Vector2, s: float) -> void: _cat_dot_flat(ci, at + Vector2(0, s * 0.08), s, fur, is_player)
+	if not UiPuff.draw(canvas, "catdot_%s_%s" % [fur.to_html(false), is_player], c, r * 2.6, 2.6, art):
+		_cat_dot_flat(canvas, c, r, fur, is_player)
+
+
+static func _cat_dot_flat(canvas: CanvasItem, c: Vector2, r: float, fur: Color, is_player: bool) -> void:
 	var rim := GOLD_LIGHT if is_player else Color.WHITE
 	for sx: float in [-1.0, 1.0]:
 		canvas.draw_colored_polygon(PackedVector2Array([
@@ -244,7 +225,7 @@ static func draw_cat_dot(canvas: CanvasItem, c: Vector2, r: float, fur: Color, i
 			c + Vector2(sx * r * 0.65, -r * 1.05),
 			c + Vector2(sx * r * 0.25, -r * 0.68),
 		]), fur)
-	canvas.draw_circle(c, r + 1.8, rim)
+	canvas.draw_circle(c, r + maxf(1.8, r * 0.10), rim)
 	canvas.draw_circle(c, r, fur)
 	var ink := Color(0.20, 0.14, 0.30)
 	canvas.draw_circle(c + Vector2(-r * 0.34, -r * 0.10), maxf(1.5, r * 0.15), ink)
@@ -275,13 +256,6 @@ static func draw_outfit_medallion(canvas: CanvasItem, c: Vector2, r: float, item
 		canvas.draw_circle(bc, 13.0, UiTheme.MINT)
 		canvas.draw_arc(bc, 13.0, 0.0, TAU, 18, Color.WHITE, 2.2, true)
 		canvas.draw_polyline(PackedVector2Array([bc + Vector2(-5.5, 0.0), bc + Vector2(-1.5, 4.5), bc + Vector2(6.0, -4.5)]), Color.WHITE, 3.0, true)
-
-
-## Tiny crisp icon for 2-word Race Card tip pills.
-static func draw_tip_icon(canvas: CanvasItem, kind: String, c: Vector2, r: float, accent: Color) -> void:
-	canvas.draw_circle(c, r, accent)
-	canvas.draw_arc(c, r, 0.0, TAU, 18, Color.WHITE, 1.8, true)
-	_tip(canvas, kind, c, r, Color.WHITE, 1.0)
 
 
 ## The same picture, chunky and with a drop shadow, for a big round badge.

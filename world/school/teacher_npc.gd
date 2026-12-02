@@ -10,21 +10,18 @@ const CLASSES := [
 	{
 		"id": "stop_go",
 		"title": "Stop / Go!",
-		"sub": "Run on green,\nfreeze on red!",
 		"accent": UiTheme.MINT,
 		"star_flag": "school_star_stop_go",
 	},
 	{
 		"id": "copy_teacher",
-		"title": "Copy Teacher!",
-		"sub": "Do the same moves\nas Miss Whiskers!",
+		"title": "Copy Cat!",
 		"accent": UiTheme.LAVENDER,
 		"star_flag": "school_star_copy_teacher",
 	},
 	{
 		"id": "color_dash",
 		"title": "Color Dash!",
-		"sub": "Run to the color\nshe calls!",
 		"accent": UiTheme.AQUA,
 		"star_flag": "school_star_color_dash",
 	},
@@ -311,7 +308,6 @@ func _build_picker_ui(p: KittenPlayer) -> void:
 		var ic := _ClassIcon.new()
 		ic.kind = cid
 		ic.title = str(c.title)
-		ic.sub = str(c.sub)
 		ic.accent = accent
 		ic.mastered = mastered
 		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -363,8 +359,7 @@ class _Title extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		UiTheme.draw_puffy(self, Vector2(0, 34), "Miss Whiskers'", HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, UiTheme.GOLD, Color(0.56, 0.28, 0.06), {"sticker": true})
-		UiTheme.draw_puffy(self, Vector2(0, 96), "Cat School", HORIZONTAL_ALIGNMENT_CENTER, size.x, 66, UiTheme.CORAL, UiTheme.CORAL.darkened(0.58), {"sticker": true})
+		UiTheme.draw_puffy(self, Vector2(0, 82), "Cat School", HORIZONTAL_ALIGNMENT_CENTER, size.x, 78, UiTheme.CORAL, UiTheme.CORAL.darkened(0.58), {"sticker": true})
 
 
 ## "2 / 3" with a gold star.
@@ -421,7 +416,6 @@ class _PadHints extends Control:
 class _ClassIcon extends Control:
 	var kind := "stop_go"
 	var title := ""
-	var sub := ""
 	var accent := UiTheme.MINT
 	var mastered := false
 	var _t := 0.0
@@ -432,7 +426,8 @@ class _ClassIcon extends Control:
 		_stage = UiStage.make("class:" + kind)
 		add_child(_stage)
 		_go = _PlayPill.new()
-		_go.text = "Play again" if mastered else "PLAY!"
+		_go.text = "AGAIN" if mastered else "GO!"
+		_go.picture = "again" if mastered else "play"
 		_go.color = UiTheme.GOLD if mastered else accent.lerp(Color(0.16, 0.74, 0.44), 0.35 if kind == "stop_go" else 0.0)
 		_go.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_go)
@@ -441,7 +436,7 @@ class _ClassIcon extends Control:
 		_fit()
 
 	func _window() -> Rect2:
-		return Rect2(Vector2(18, 18), Vector2(size.x - 36.0, size.y - 238.0))
+		return Rect2(Vector2(18, 18), Vector2(size.x - 36.0, size.y - 196.0))
 
 	func _fit() -> void:
 		var w := _window()
@@ -462,11 +457,8 @@ class _ClassIcon extends Control:
 		RaceUiArt.draw_sky(self, w, accent.lerp(Color(0.36, 0.62, 1.0), 0.35), accent.lerp(Color.WHITE, 0.62), _t, 28)
 		if not UiStage.enabled():
 			_flat(w.get_center())
-		var fs := UiTheme.fit_size(title, 42, size.x - 40.0)
-		UiTheme.draw_puffy(self, Vector2(0, w.end.y + 50.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, accent.lerp(Color.WHITE, 0.10), accent.darkened(0.62), {"sticker": true})
-		var lines := sub.split("\n")
-		for i in lines.size():
-			draw_string(UiTheme.font_bold(), Vector2(0, w.end.y + 84.0 + i * 25.0), lines[i], HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, Color(0.34, 0.24, 0.46))
+		var fs := UiTheme.fit_size(title, 48, size.x - 40.0)
+		UiTheme.draw_puffy(self, Vector2(0, w.end.y + 56.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, accent.lerp(Color.WHITE, 0.10), accent.darkened(0.62), {"sticker": true})
 		if mastered:
 			var pic := UiStage.shot("star")
 			var c := Vector2(size.x - 34.0, 34.0)
@@ -530,19 +522,17 @@ class _ClassIcon extends Control:
 					draw_circle(pc + Vector2(cos(a), sin(a)) * 11.0, 4.0, Color.WHITE)
 
 
-## The PLAY! button look at the bottom of each card (the whole card is the button).
+## The GO! button look at the bottom of each card (the whole card is the button).
 class _PlayPill extends Control:
-	var text := "PLAY!"
+	var text := "GO!"
+	var picture := "play"
 	var color := UiTheme.MINT
 
 	func _draw() -> void:
 		UiTheme.draw_story_rect(self, Rect2(Vector2.ZERO, size), color, Color.WHITE, 30, 9.0, {"shadow": 8, "border_w": 4})
-		var fs := 34 if text.length() < 7 else 28
+		var fs := 42 if text.length() < 5 else 34
 		var tw := UiTheme.font_bold().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var cy := (size.y - 9.0) * 0.5
-		var x0 := (size.x - tw - 34.0) * 0.5
-		var art := func(ci: CanvasItem, at: Vector2, s: float) -> void:
-			ci.draw_colored_polygon(PackedVector2Array([at + Vector2(-9, -12) * s, at + Vector2(13, 0) * s, at + Vector2(-9, 12) * s]), Color.WHITE)
-		if not UiPuff.draw(self, "play_tri", Vector2(x0 + 11.0, cy), 30.0, 26.0, art):
-			art.call(self, Vector2(x0 + 11.0, cy), 1.0)
-		UiTheme.draw_puffy(self, Vector2(x0 + 34.0, cy + fs * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE, color.darkened(0.55), {"shadow": 0.15})
+		var x0 := (size.x - tw - 50.0) * 0.5
+		KidUi.draw_icon(self, picture, Vector2(x0 + 18.0, cy), 19.0, Color.WHITE)
+		UiTheme.draw_puffy(self, Vector2(x0 + 50.0, cy + fs * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE, color.darkened(0.55), {"shadow": 0.15})

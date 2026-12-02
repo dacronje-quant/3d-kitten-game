@@ -271,11 +271,6 @@ static func story_box(fill: Color, border := Color.WHITE, radius := 22, depth :=
 	return sb.build()
 
 
-## Text colour that reads on `fill` (ink on pale fills, white on rich ones).
-static func text_on(fill: Color) -> Color:
-	return INK if fill.get_luminance() > 0.66 else Color.WHITE
-
-
 ## Skins a Button as a squishy storybook button: lip, sheen, hover glow,
 ## press-in, a gold gamepad focus ring and sticker-style text.
 ## `opts`: radius, depth, border, font_size, margin, shadow, stitch (bool).
@@ -364,32 +359,6 @@ static func draw_pad_badge(canvas: CanvasItem, c: Vector2, glyph: String, r := 1
 		return
 	var fs := int(r * (1.15 if glyph.length() == 1 else 0.78))
 	draw_puffy(canvas, c + Vector2(-r, fs * 0.36), glyph, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color.WHITE, col.darkened(0.5), {"shadow": 0.0, "depth": 1.0, "outline": maxi(2, int(r * 0.16))})
-
-
-## Draws a title ribbon banner (folded tails, glossy body, outlined text).
-static func draw_ribbon(canvas: CanvasItem, rect: Rect2, text: String, col: Color, font_size := 28) -> void:
-	var tail := minf(34.0, rect.size.y * 0.8)
-	var drop := 10.0
-	var dark := col.darkened(0.32)
-	for side: float in [-1.0, 1.0]:
-		var x0 := rect.position.x if side < 0.0 else rect.end.x
-		var y0 := rect.position.y + drop
-		var y1 := rect.end.y + drop
-		var out := x0 + side * tail
-		canvas.draw_colored_polygon(PackedVector2Array([
-			Vector2(x0 - side * 6.0, y0), Vector2(out, y0), Vector2(out - side * tail * 0.42, (y0 + y1) * 0.5),
-			Vector2(out, y1), Vector2(x0 - side * 6.0, y1)]), dark)
-		# Little fold shadow where the tail tucks behind.
-		canvas.draw_colored_polygon(PackedVector2Array([
-			Vector2(x0, rect.end.y - 2.0), Vector2(x0 - side * 6.0, rect.end.y - 2.0), Vector2(x0, rect.end.y + drop)]), dark.darkened(0.35))
-		# The tail catches a little light along its top edge.
-		canvas.draw_line(Vector2(x0 - side * 4.0, y0 + 1.5), Vector2(out, y0 + 1.5), Color(1, 1, 1, 0.28), 2.5, true)
-	draw_story_rect(canvas, rect, col, Color.WHITE, int(minf(16.0, rect.size.y * 0.4)), 4.0, {"shadow": 8, "stitch": Color(1, 1, 1, 0.45), "stitch_inset": 7.0})
-	var ty := rect.position.y + rect.size.y * 0.5 + font_size * 0.34
-	var tw := font_bold().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	if tw > rect.size.x - 28.0:
-		font_size = maxi(12, int(font_size * (rect.size.x - 28.0) / tw))
-	draw_puffy(canvas, Vector2(rect.position.x, ty), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, Color.WHITE, col.darkened(0.55))
 
 
 static var _dome: ImageTexture

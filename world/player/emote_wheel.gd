@@ -245,7 +245,7 @@ func _draw() -> void:
 		if not UiPuff.draw(self, "emote_" + id, pc + Vector2(0, -2.0 * sc), 74.0 * isz, 62.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: _draw_emote_icon(ci, id, at, s, Color.WHITE), 1.0 if ok else 0.6):
 			_draw_emote_icon(self, id, pc, isz, Color.WHITE if ok else Color(1, 1, 1, 0.55))
 		if not ok:
-			UiTheme.draw_puffy(self, pc + Vector2(-50, 38), unlock_hint(id), HORIZONTAL_ALIGNMENT_CENTER, 100, 22, UiTheme.GOLD, Color(0.36, 0.18, 0.06))
+			KidUi.draw_lock_hint(self, pc + Vector2(0, 36), 12.0, "star", unlock_hint(id).trim_prefix("Lv "))
 
 	# Pointer indicator toward hovered petal in gamepad mode.
 	if Game.gamepad_mode and _hover >= 0 and ring_k > 0.4:
@@ -255,14 +255,8 @@ func _draw() -> void:
 		var side := Vector2(-dir.y, dir.x) * 10.0
 		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(1.0, 0.94, 0.62, 0.95 * fade))
 
-	# Center frosted label pill showing hovered emote (or hint).
-	var lbl := "Aim Stick · A Pick · B Close" if Game.gamepad_mode else "Tap an Emote!"
-	if _hover >= 0:
-		lbl = EMOTES[_hover][1]
-		if not is_unlocked(EMOTES[_hover][0]):
-			lbl += " · " + unlock_hint(EMOTES[_hover][0])
-		elif Game.gamepad_mode:
-			lbl += "  ·  A"
+	# Just the name of the one she's pointing at.
+	var lbl: String = EMOTES[_hover][1] if _hover >= 0 else ""
 	UiTheme.draw_puffy(self, c + Vector2(-400, -WHEEL_R - PETAL_R - 34.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 800, 38, Color(1.0, 0.94, 0.70, fade), Color(0.36, 0.18, 0.56), {"sticker": true})
 
 

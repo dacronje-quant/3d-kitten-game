@@ -487,15 +487,7 @@ func _build_creator() -> void:
 	hsb.content_margin_top = 6
 	hsb.content_margin_bottom = 11
 	hint.add_theme_stylebox_override("panel", hsb)
-	var hint_row := HBoxContainer.new()
-	hint_row.add_theme_constant_override("separation", 8)
-	hint.add_child(hint_row)
-	hint_row.add_child(_icon("spin", Color.WHITE, Vector2(28, 28)))
-	var hint_lbl := Label.new()
-	hint_lbl.text = "Drag to spin"
-	hint_lbl.add_theme_font_size_override("font_size", 18)
-	hint_lbl.add_theme_color_override("font_color", Color.WHITE)
-	hint_row.add_child(hint_lbl)
+	hint.add_child(_icon("spin", Color.WHITE, Vector2(44, 44)))
 	play_box.add_child(hint)
 	_spin_hint = hint
 
@@ -1059,7 +1051,7 @@ func _add_swatch_grid(colors: Array[Color], current: Color, eyes: bool, on_pick:
 		grid.add_child(b)
 
 
-## Label above a chunky slider with a paw-print knob.
+## A chunky slider with a paw-print knob between two pictures: a little, a lot.
 func _add_slider_row(label: String, prop: String, lo: float, hi: float, step: float) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
@@ -1079,7 +1071,20 @@ func _add_slider_row(label: String, prop: String, lo: float, hi: float, step: fl
 	sl.add_theme_icon_override("grabber", _grabber_tex)
 	sl.add_theme_icon_override("grabber_highlight", _grabber_tex)
 	sl.value_changed.connect(func(v: float) -> void: set_prop(prop, v))
-	box.add_child(sl)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	for high: bool in [false, true]:
+		var pic := _ShapePicto.new()
+		pic.prop = prop
+		pic.high = high
+		pic.custom_minimum_size = Vector2(50, 50)
+		pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pic.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_child(pic)
+		if not high:
+			sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(sl)
 
 
 ## A big rounded picture card (breeds, patterns, gifts). Toggle look when `on`.
@@ -1760,3 +1765,12 @@ static func _rounded_square(ci: CanvasItem, c: Vector2, h: float, col: Color) ->
 			var a := PI * 0.5 * q + PI * 0.5 * float(i) / 5.0
 			pts.append(cc + Vector2(cos(a), sin(a)) * rr)
 	ci.draw_colored_polygon(pts, col)
+
+
+## One end of a shape slider, as a picture.
+class _ShapePicto extends Control:
+	var prop := "size"
+	var high := false
+
+	func _draw() -> void:
+		KidUi.draw_shape_picto(self, prop, size * 0.5, minf(size.x, size.y) * 0.5, high, Color(0.66, 0.52, 0.98))

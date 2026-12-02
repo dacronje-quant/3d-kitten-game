@@ -284,21 +284,16 @@ func _draw() -> void:
 		var ty := gr.position.y + 8.0 + (_scroll / max_s) * (gr.size.y - thumb_h - 16.0)
 		UiTheme.draw_glass_rect(self, Rect2(Vector2(gr.end.x - 10.0, ty), Vector2(7.0, thumb_h)), Color(0.98, 0.52, 0.70, 0.9), Color(1, 1, 1, 0.9), 4, 0, 1)
 
-	# Footer: owned count + currently equipped item name + Edit Cat pill.
-	var fb := UiTheme.font_bold()
-	var worn_id := str(Game.equipped.get(OutfitCatalog.SLOT_NAMES[slot], ""))
-	var worn_name := ""
-	if worn_id != "":
-		var it := OutfitCatalog.get_item(worn_id)
-		worn_name = str(it.get("name", ""))
+	# Footer: how many she has, and the way to change her cat.
 	var count_txt := "%d / %d" % [Game.owned.size(), OutfitCatalog.count()]
 	UiTheme.draw_puffy(self, Vector2(r.position.x + 28, r.end.y - 34), count_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color(1.0, 0.58, 0.74), Color(0.54, 0.12, 0.36), {"sticker": true, "shadow": 0.08})
-	if worn_name != "":
-		draw_string(fb, Vector2(r.position.x + 186, r.end.y - 35), worn_name, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 396, 18, UiTheme.INK)
 
 	var er := _edit_cat_rect()
 	UiTheme.draw_story_rect(self, er, UiTheme.CORAL, Color.WHITE, 24, 7.0, {"border_w": 4, "shadow": 8})
-	UiTheme.draw_puffy(self, Vector2(er.position.x, er.position.y + er.size.y * 0.5 + 4.0), "Edit Cat", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 23, Color.WHITE, UiTheme.CORAL.darkened(0.55))
+	# "Change my cat": a cat and a pencil.
+	var ec := er.get_center() - Vector2(0, 4)
+	KidUi.draw_icon(self, "cat", ec + Vector2(-26, 0), 21.0, Color.WHITE)
+	KidUi.draw_icon(self, "pencil", ec + Vector2(28, 1), 18.0, Color(1.0, 0.86, 0.40))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

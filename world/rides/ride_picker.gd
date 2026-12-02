@@ -5,26 +5,28 @@ extends Interactable
 ## panel with illustrated Sea Friend icons, glowing Gemstone Skin swatches, and
 ## instant in-place selection updates (no UI rebuild flicker).
 
+## [id, name, what opens it, how many]: an island's landmark, hearts (rescues) or
+## stars (level).
 const RIDES := [
-	["dolphin", "Dolphin", "Starter"],
-	["turtle", "Sea Turtle", "Beach Bay"],
-	["orca", "Orca", "Snowy Peaks"],
-	["seahorse", "Seahorse", "Mushroom"],
-	["narwhal", "Narwhal", "3 Rescues"],
-	["duck", "Rubber Duck", "Level 4"],
+	["dolphin", "Dolphin", "", ""],
+	["turtle", "Turtle", "beach_bay", ""],
+	["orca", "Orca", "snowy_peaks", ""],
+	["seahorse", "Seahorse", "mushroom_forest", ""],
+	["narwhal", "Narwhal", "heart", "3"],
+	["duck", "Duck", "star", "4"],
 ]
 
 const SKINS := [
-	["classic", "Classic", Color(0.42, 0.68, 0.94), "Starter"],
-	["candy", "Candy", Color(1.0, 0.54, 0.78), "Candy Clouds"],
-	["sapphire", "Sapphire", Color(0.18, 0.48, 0.96), "Level 5"],
-	["emerald", "Emerald", Color(0.18, 0.78, 0.50), "Level 8"],
-	["ruby", "Ruby", Color(0.92, 0.22, 0.38), "Level 12"],
-	["amethyst", "Amethyst", Color(0.64, 0.34, 0.94), "Level 12"],
-	["rainbow", "Rainbow", Color(1.0, 0.62, 0.52), "Level 12"],
-	["galaxy", "Galaxy", Color(0.24, 0.18, 0.52), "Level 16"],
-	["golden", "Golden", Color(0.98, 0.80, 0.26), "Level 16"],
-	["starlight", "Starlight", Color(0.38, 0.44, 0.88), "Level 16"],
+	["classic", "Classic", Color(0.42, 0.68, 0.94), "", ""],
+	["candy", "Candy", Color(1.0, 0.54, 0.78), "candy_clouds", ""],
+	["sapphire", "Sapphire", Color(0.18, 0.48, 0.96), "star", "5"],
+	["emerald", "Emerald", Color(0.18, 0.78, 0.50), "star", "8"],
+	["ruby", "Ruby", Color(0.92, 0.22, 0.38), "star", "12"],
+	["amethyst", "Amethyst", Color(0.64, 0.34, 0.94), "star", "12"],
+	["rainbow", "Rainbow", Color(1.0, 0.62, 0.52), "star", "12"],
+	["galaxy", "Galaxy", Color(0.24, 0.18, 0.52), "star", "16"],
+	["golden", "Golden", Color(0.98, 0.80, 0.26), "star", "16"],
+	["starlight", "Starlight", Color(0.38, 0.44, 0.88), "star", "16"],
 ]
 
 var _layer: CanvasLayer
@@ -145,8 +147,7 @@ func _build_ui(p: KittenPlayer) -> void:
 	var page := Control.new()
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.draw.connect(func() -> void:
-		UiTheme.draw_puffy(page, Vector2(44, 74), "Sea Friends", HORIZONTAL_ALIGNMENT_LEFT, -1, 58, aqua, Color(0.06, 0.24, 0.56), {"sticker": true})
-		UiTheme.draw_puffy(page, Vector2(586, 440), "Colours", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(0.64, 0.50, 0.98), Color(0.24, 0.14, 0.50), {"sticker": true}))
+		UiTheme.draw_puffy(page, Vector2(44, 74), "Sea Friends", HORIZONTAL_ALIGNMENT_LEFT, -1, 58, aqua, Color(0.06, 0.24, 0.56), {"sticker": true}))
 	_panel.add_child(page)
 
 	# Left: the chosen friend, live, splashing in a porthole.
@@ -162,7 +163,7 @@ func _build_ui(p: KittenPlayer) -> void:
 		p.end_activity())
 	page.add_child(close_btn)
 
-	var cell := Vector2(218, 146)
+	var cell := Vector2(218, 160)
 	for i in RIDES.size():
 		var entry: Array = RIDES[i]
 		var id: String = entry[0]
@@ -175,8 +176,8 @@ func _build_ui(p: KittenPlayer) -> void:
 		b.disabled = not ok
 		var art := _RideCard.new()
 		art.kind = id
-		art.title = entry[1]
-		art.hint = entry[2]
+		art.lock_icon = entry[2]
+		art.lock_num = entry[3]
 		art.unlocked = ok
 		art.set_anchors_preset(Control.PRESET_FULL_RECT)
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -188,21 +189,21 @@ func _build_ui(p: KittenPlayer) -> void:
 		page.add_child(b)
 		_ride_buttons[id] = b
 
-	var gem := Vector2(126, 130)
+	var gem := Vector2(126, 132)
 	for i in SKINS.size():
 		var entry: Array = SKINS[i]
 		var sid: String = entry[0]
 		var ok: bool = Game.unlocked_ride_skins.has(sid)
 		var b := Button.new()
-		b.position = Vector2(584 + float(i % 5) * (gem.x + 12.0), 462 + float(i / 5) * (gem.y + 10.0))
+		b.position = Vector2(584 + float(i % 5) * (gem.x + 12.0), 462 + float(i / 5) * (gem.y + 14.0))
 		b.custom_minimum_size = gem
 		b.size = gem
 		b.disabled = not ok
 		var sw := _GemSwatch.new()
 		sw.gem_color = entry[2] if ok else Color(0.72, 0.74, 0.82)
 		sw.unlocked = ok
-		sw.title = entry[1]
-		sw.hint = entry[3]
+		sw.lock_icon = entry[3]
+		sw.lock_num = entry[4]
 		sw.set_anchors_preset(Control.PRESET_FULL_RECT)
 		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(sw)
@@ -315,20 +316,15 @@ class _Porthole extends Control:
 		for e in RidePicker.RIDES:
 			if e[0] == _kind:
 				title = e[1]
-		var sk := ""
-		for e in RidePicker.SKINS:
-			if e[0] == _skin:
-				sk = e[1]
 		UiTheme.draw_story_rect(self, plate, Color(0.30, 0.74, 0.98), Color.WHITE, 32, 9.0, {"border_w": 5, "shadow": 12})
-		UiTheme.draw_puffy(self, Vector2(plate.position.x, plate.position.y + 47.0), title, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 36, Color.WHITE, Color(0.06, 0.28, 0.58))
-		UiTheme.draw_puffy(self, Vector2(plate.position.x, plate.position.y + 73.0), sk, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 19, Color(1.0, 0.95, 0.70), Color(0.06, 0.28, 0.58), {"shadow": 0.0})
+		UiTheme.draw_puffy(self, Vector2(plate.position.x, plate.position.y + 58.0), title, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 46, Color.WHITE, Color(0.06, 0.28, 0.58))
 
 
 class _RideCard extends Control:
 	var kind := "dolphin"
-	var title := ""
-	var hint := ""
 	var unlocked := true
+	var lock_icon := ""
+	var lock_num := ""
 	var _seen := -1
 
 	func _process(_d: float) -> void:
@@ -338,28 +334,25 @@ class _RideCard extends Control:
 
 	func _draw() -> void:
 		var t := UiStage.shot("ride:%s:classic" % kind)
-		var side := 116.0
-		var at := Vector2(size.x * 0.5 - side * 0.5, -10.0)
+		var side := 150.0 if unlocked else 124.0
+		var at := Vector2(size.x * 0.5 - side * 0.5, -4.0 if unlocked else -10.0)
 		if t:
 			draw_texture_rect(t, Rect2(at + Vector2(0, 7), Vector2(side, side)), false, Color(0.06, 0.10, 0.30, 0.22))
 			draw_texture_rect(t, Rect2(at, Vector2(side, side)), false, Color.WHITE if unlocked else Color(0.42, 0.46, 0.60, 0.80))
-		if unlocked:
-			UiTheme.draw_puffy(self, Vector2(0, size.y - 20.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 21, Color.WHITE, Color(0.08, 0.30, 0.60))
-		else:
-			UiTheme.draw_puffy(self, Vector2(0, size.y - 32.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 19, Color.WHITE, Color(0.42, 0.46, 0.62), {"shadow": 0.0})
-			draw_string(UiTheme.font_bold(), Vector2(0, size.y - 13.0), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(0.40, 0.42, 0.56))
+		if not unlocked:
+			KidUi.draw_lock_hint(self, Vector2(size.x * 0.5, size.y - 36.0), 15.0, lock_icon, lock_num)
 
 
 ## A cut gem in this colour: lit facets round a bright table.
 class _GemSwatch extends Control:
 	var gem_color := Color.CORNFLOWER_BLUE
 	var unlocked := true
-	var title := ""
-	var hint := ""
+	var lock_icon := ""
+	var lock_num := ""
 
 	func _draw() -> void:
-		var c := Vector2(size.x * 0.5, 46.0)
-		var r := 31.0
+		var c := Vector2(size.x * 0.5, 60.0 if unlocked else 44.0)
+		var r := 43.0 if unlocked else 30.0
 		for k in 8:
 			var a0 := TAU * float(k) / 8.0 + PI / 8.0
 			var a1 := TAU * float(k + 1) / 8.0 + PI / 8.0
@@ -383,8 +376,6 @@ class _GemSwatch extends Control:
 			ring.append(c + Vector2(cos(a), sin(a)) * r)
 		draw_polyline(ring, Color(1, 1, 1, 0.9), 2.5, true)
 		if unlocked:
-			RaceUiArt.draw_sparkle4(self, c + Vector2(-13, -14), 10.0, Color.WHITE)
-			UiTheme.draw_puffy(self, Vector2(0, size.y - 24.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, Color.WHITE, gem_color.darkened(0.58), {"shadow": 0.0})
+			RaceUiArt.draw_sparkle4(self, c + Vector2(-18, -20), 13.0, Color.WHITE)
 		else:
-			draw_string(UiTheme.font_bold(), Vector2(0, size.y - 32.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, Color(0.42, 0.44, 0.58))
-			draw_string(UiTheme.font_bold(), Vector2(0, size.y - 14.0), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, Color(0.48, 0.50, 0.62))
+			KidUi.draw_lock_hint(self, Vector2(size.x * 0.5, size.y - 31.0), 12.0, lock_icon, lock_num)

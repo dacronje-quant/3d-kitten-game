@@ -31,23 +31,12 @@ const TITLES := {
 	"sky_castle": "Sky Castle",
 }
 
-const REWARDS := {
-	"home_meadow": "Home Hub · Cottage, Park & Cat School",
-	"beach_bay": "Reward: Sea Turtle Ride",
-	"mushroom_forest": "Reward: Seahorse Ride",
-	"candy_clouds": "Reward: Pounce Dash",
-	"snowy_peaks": "Reward: Leaf Glide & Orca",
-	"wizards_tower": "Reward: Wizard Outfit Obby",
-	"fairy_ballet": "Reward: Fairy Flutter",
-	"jungle_forest": "Reward: Jungle Temple & Zip Line",
-	"sky_castle": "Finale: Golden Crown (20 Yarn)",
-}
-
 var _open_t := 0.0
 var _pulse_t := 0.0
 var _nav_cd := 0.0
 var _open_age := 0.0
 var _selected := ""
+var _look := 0
 var _islands: Array[Dictionary] = []   # [{id, pos: Vector2, radius: float}]
 var _table: MapTable
 var _pins: Control
@@ -159,7 +148,11 @@ func _process(delta: float) -> void:
 		c.pivot_offset = size * 0.5 - c.position
 		c.scale = Vector2.ONE * lerpf(0.80, 1.0, k)
 	_pins.queue_redraw()
-	queue_redraw()
+	# (The page stands still: it's only drawn again when something on it changes.)
+	var look := hash([_open_t, _selected, UiStage.version, UiPuff.version, Game.gamepad_mode, size])
+	if look != _look:
+		_look = look
+		queue_redraw()
 
 
 func _cycle_selection(step: int) -> void:
@@ -308,19 +301,10 @@ func _draw() -> void:
 	var x := cr.end.x - 104.0 - cw * 3.0 - 24.0
 	var counters := [["yarn", "%d/45" % Game.yarn, Color(1.0, 0.86, 0.50), Color(0.58, 0.30, 0.04)],
 		["heart", "%d/%d" % [rescue_cnt, RescueKitten.BADGE_ORDER.size()], Color(1.0, 0.72, 0.80), Color(0.58, 0.12, 0.30)],
-		["medal1", "%d/9" % RaceDefs.total_medals(), Color(0.78, 0.86, 1.0), Color(0.14, 0.26, 0.60)]]
+		["trophy", "%d/9" % RaceDefs.total_medals(), Color(0.78, 0.86, 1.0), Color(0.14, 0.26, 0.60)]]
 	for i in 3:
 		var it: Array = counters[i]
-		var r := Rect2(Vector2(x + float(i) * (cw + 12.0), cr.position.y + 24.0), Vector2(cw, 58.0))
-		UiTheme.draw_story_rect(self, r, it[2], Color.WHITE, 28, 7.0, {"border_w": 4, "shadow": 8})
-		var ic := r.position + Vector2(38, 25)
-		if str(it[0]) == "heart":
-			_heart(self, ic, 19.0)
-		else:
-			var t := UiStage.shot(str(it[0]))
-			if t:
-				draw_texture_rect(t, Rect2(ic - Vector2(27, 27), Vector2(54, 54)), false)
-		UiTheme.draw_puffy(self, r.position + Vector2(70, 36), str(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 29, Color.WHITE, it[3])
+		KidUi.draw_counter_pill(self, Rect2(Vector2(x + float(i) * (cw + 12.0), cr.position.y + 24.0), Vector2(cw, 58.0)), it[0], it[1], it[2], it[3])
 
 	UiTheme.draw_close(self, _close_center(), 32.0)
 	if Game.gamepad_mode:
@@ -331,16 +315,6 @@ func _draw() -> void:
 	UiTheme.draw_story_rect(self, oc, Color(0.10, 0.44, 0.84), Color(1.0, 1.0, 1.0), 40, 6.0, {"border_w": 7, "shadow": 14, "sheen": 0.0})
 	_draw_info(cr, oc)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-
-
-static func _heart(ci: CanvasItem, c: Vector2, r: float) -> void:
-	for k in 2:
-		var off := Vector2(0, r * 0.18) if k == 0 else Vector2.ZERO
-		var col := Color(0.62, 0.10, 0.28) if k == 0 else Color(0.98, 0.36, 0.52)
-		ci.draw_circle(c + off + Vector2(-r * 0.46, -r * 0.28), r * 0.55, col, true, -1.0, true)
-		ci.draw_circle(c + off + Vector2(r * 0.46, -r * 0.28), r * 0.55, col, true, -1.0, true)
-		ci.draw_colored_polygon(PackedVector2Array([c + off + Vector2(-r * 0.98, -r * 0.08), c + off + Vector2(0, -r * 0.5), c + off + Vector2(r * 0.98, -r * 0.08), c + off + Vector2(0, r * 0.98)]), col)
-	ci.draw_circle(c + Vector2(-r * 0.50, -r * 0.40), r * 0.18, Color(1, 1, 1, 0.85), true, -1.0, true)
 
 
 ## Everything pinned onto the sea, in the table's own coordinates.
@@ -356,7 +330,7 @@ func _draw_pins() -> void:
 		var n := int(hub.distance_to(to) / 20.0)
 		for k in range(4, n - 2):
 			var u := (float(k) + fposmod(_pulse_t * 0.7, 1.0)) / float(n)
-			_pins.draw_circle(hub.lerp(to, u), 3.6 if visited else 2.4, Color(1.0, 0.95, 0.70, 0.95) if visited else Color(1, 1, 1, 0.38), true, -1.0, true)
+			UiTheme.draw_disc(_pins, hub.lerp(to, u), 3.8 if visited else 2.6, Color(1.0, 0.95, 0.70, 0.95) if visited else Color(1, 1, 1, 0.38))
 	# Nearest last, so their signs overlap the ones behind.
 	var order := _islands.duplicate()
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.pos.y) < float(b.pos.y))
@@ -377,47 +351,56 @@ func _draw_pins() -> void:
 		var got := Game.island_yarn(id)
 		for k in (5 if visited else 0):
 			var bp := Vector2(sp.x + (float(k) - 2.0) * 17.0, y + 19.0)
-			_pins.draw_circle(bp + Vector2(0, 1.5), 7.0, Color(0.04, 0.10, 0.30, 0.55), true, -1.0, true)
+			UiTheme.draw_disc(_pins, bp + Vector2(0, 1.5), 7.0, Color(0.04, 0.10, 0.30, 0.55))
 			if k < got:
 				UiTheme.draw_gloss_circle(_pins, bp, 6.5, UiTheme.GOLD, Color.WHITE, false, 0.0, 1.0)
 			else:
-				_pins.draw_circle(bp, 4.6, Color(1, 1, 1, 0.42), true, -1.0, true)
+				UiTheme.draw_disc(_pins, bp, 4.6, Color(1, 1, 1, 0.42))
 		# A kitten still to rescue, a race medal won.
 		if RescueKitten.CATALOG.has(id) and not Game.rescued.has(RescueKitten.CATALOG[id].id):
-			_heart(_pins, Vector2(sp.x + tw * 0.5 + 19.0, y - 8.0 + sin(_pulse_t * 4.0 + sp.x) * 2.0), 12.0)
+			KidUi.draw_icon(_pins, "heart", Vector2(sp.x + tw * 0.5 + 20.0, y - 8.0 + sin(_pulse_t * 4.0 + sp.x) * 2.0), 14.0, UiTheme.CORAL)
 		var medal := RaceDefs.medal_for(id)
 		if medal > 0:
 			RaceUiArt.draw_medal(_pins, Vector2(sp.x - tw * 0.5 - 24.0, y - 6.0), 18.0, medal, _pulse_t)
 
 
+## The chosen island: its landmark and name, her yarn there, whether its kitten is
+## rescued, and its race with her medal.
 func _draw_info(cr: Rect2, oc: Rect2) -> void:
-	var fb := UiTheme.font_bold()
 	var col: Color = BIOME_COLORS.get(_selected, UiTheme.MINT)
 	var r := Rect2(Vector2(cr.position.x + 30, oc.end.y + 16), Vector2(cr.size.x - 60, 96))
 	UiTheme.draw_story_rect(self, r, col.lerp(Color.WHITE, 0.72), Color.WHITE, 32, 8.0, {"border_w": 5, "shadow": 10, "lip": col.darkened(0.12)})
-	UiTheme.draw_puffy(self, r.position + Vector2(30, 46), TITLES.get(_selected, "Home Meadow"), HORIZONTAL_ALIGNMENT_LEFT, -1, 34, col.lerp(Color.WHITE, 0.15), col.darkened(0.66), {"sticker": true, "shadow": 0.1})
-	var note: String = REWARDS.get(_selected, "")
+	var cy := r.position.y + 44.0
+	UiTheme.draw_gloss_circle(self, Vector2(r.position.x + 56.0, cy), 33.0, col, Color.WHITE)
+	KidUi.draw_icon(self, _selected, Vector2(r.position.x + 56.0, cy), 21.0, col.lerp(Color.WHITE, 0.82))
+
+	# From the right: race, kitten, yarn. The name gets what's left.
+	var x := r.end.x - 18.0
+	if RaceDefs.has_course(_selected):
+		var rc := RaceDefs.get_course(_selected)
+		var acc: Color = rc.accent
+		var pr := Rect2(Vector2(x - 372.0, r.position.y + 12.0), Vector2(372.0, 66.0))
+		UiTheme.draw_story_rect(self, pr, acc, Color.WHITE, 28, 6.0, {"border_w": 4, "shadow": 8})
+		var t := UiStage.shot("course:" + _selected)
+		if t:
+			draw_texture_rect(t, Rect2(pr.position + Vector2(6, -24), Vector2(96, 96)), false)
+		var title := str(rc.event_title)
+		UiTheme.draw_puffy(self, pr.position + Vector2(108, 39), title, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTheme.fit_size(title, 25, 200.0), Color.WHITE, acc.darkened(0.58), {"shadow": 0.1})
+		RaceUiArt.draw_medal(self, pr.position + Vector2(336, 31), 25.0, RaceDefs.medal_for(_selected), 0.0)
+		x = pr.position.x - 14.0
 	if RescueKitten.CATALOG.has(_selected):
-		var rk: Dictionary = RescueKitten.CATALOG[_selected]
-		note += "   ·   %s rescued!" % rk.name if Game.rescued.has(rk.id) else "   ·   Find %s!" % rk.name
-	draw_string(fb, r.position + Vector2(30, 74), note, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 470.0, 18, col.darkened(0.70))
-	if not RaceDefs.has_course(_selected):
-		return
-	# The island's race: its little 3D model, name and best result.
-	var rc := RaceDefs.get_course(_selected)
-	var acc: Color = rc.accent
-	var sm := RaceDefs.medal_for(_selected)
-	var pr := Rect2(Vector2(r.end.x - 420.0, r.position.y + 12.0), Vector2(402.0, 66.0))
-	UiTheme.draw_story_rect(self, pr, acc, Color.WHITE, 28, 6.0, {"border_w": 4, "shadow": 8})
-	var t := UiStage.shot("course:" + _selected)
-	if t:
-		draw_texture_rect(t, Rect2(pr.position + Vector2(8, -22), Vector2(92, 92)), false)
-	var name := str(rc.event_title)
-	var fs := 22
-	var tw := fb.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	if tw > 226.0:
-		fs = int(fs * 226.0 / tw)
-	UiTheme.draw_puffy(self, pr.position + Vector2(108, 30), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE, acc.darkened(0.58), {"shadow": 0.1})
-	var best := RaceDefs.best_record(_selected)
-	draw_string(fb, pr.position + Vector2(108, 51), "Best " + RaceDefs.format_record(_selected, best) if best > 0.0 else "Race at the arch!", HORIZONTAL_ALIGNMENT_LEFT, 230.0, 16, acc.darkened(0.62))
-	RaceUiArt.draw_medal(self, pr.position + Vector2(364, 31), 24.0, sm, _pulse_t)
+		var saved := Game.rescued.has(RescueKitten.CATALOG[_selected].id)
+		var kr := Rect2(Vector2(x - 118.0, r.position.y + 14.0), Vector2(118.0, 62.0))
+		UiTheme.draw_story_rect(self, kr, UiTheme.MINT.lerp(Color.WHITE, 0.35) if saved else Color(1.0, 0.72, 0.80), Color.WHITE, 28, 7.0, {"border_w": 4, "shadow": 8})
+		KidUi.draw_icon(self, "cat", kr.position + Vector2(38, 27), 21.0, Color.WHITE if saved else Color(1.0, 0.92, 0.94))
+		if saved:
+			KidUi.draw_icon(self, "check", kr.position + Vector2(84, 27), 15.0, Color.WHITE)
+		else:
+			KidUi.draw_icon(self, "heart", kr.position + Vector2(84, 27), 15.0, UiTheme.CORAL)
+		x = kr.position.x - 14.0
+	var yr := Rect2(Vector2(x - 144.0, r.position.y + 14.0), Vector2(144.0, 62.0))
+	KidUi.draw_counter_pill(self, yr, "yarn", "%d/5" % Game.island_yarn(_selected), Color(1.0, 0.86, 0.50), Color(0.58, 0.30, 0.04), 30)
+	var room := yr.position.x - r.position.x - 118.0
+	var name := str(TITLES.get(_selected, "Home Meadow"))
+	var fs := UiTheme.fit_size(name, 40, room)
+	UiTheme.draw_puffy(self, Vector2(r.position.x + 104.0, cy + fs * 0.36), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lerp(Color.WHITE, 0.15), col.darkened(0.66), {"sticker": true, "shadow": 0.1})

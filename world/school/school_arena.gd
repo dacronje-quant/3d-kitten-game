@@ -41,7 +41,7 @@ const GAME_META := {
 		"reward_item": "backpack_cherry",
 	},
 	"copy_teacher": {
-		"title": "Copy Teacher!",
+		"title": "Copy Cat!",
 		"star_flag": "school_star_copy_teacher",
 		"badge_title": "Star Student",
 		"reward_item": "round_glasses_golden",
@@ -677,7 +677,7 @@ func _set_stop_go_phase(p: String, dur: float) -> void:
 			_teacher_target_yaw = 0.0
 			_cue("Ready...!")
 			hud.light_state = "yellow"
-			hud.status_text = "Get Ready!"
+			hud.status_text = "Ready?"
 			hud.banner_accent = UiTheme.GOLD
 			Sfx.note(0)
 		"green":
@@ -685,18 +685,18 @@ func _set_stop_go_phase(p: String, dur: float) -> void:
 			_teacher_kitten.anim = Kitten.Anim.IDLE
 			_cue("GO!", UiTheme.MINT)
 			hud.light_state = "green"
-			hud.status_text = "GREEN LIGHT · GO!"
+			hud.status_text = "GO!"
 			hud.banner_accent = UiTheme.MINT
 			Sfx.note(4)
 			if _red_bonus_given:
 				_red_bonus_given = false
 				Game.add_coins(1)
-				hud.show_flash("Super Statue! +1 Coin", UiTheme.MINT, 1.1)
+				hud.show_flash("Super statue!", UiTheme.MINT, 1.1)
 		"yellow":
 			_teacher_target_yaw = PI * 0.55
 			_cue("Slow...")
 			hud.light_state = "yellow"
-			hud.status_text = "GET READY TO FREEZE..."
+			hud.status_text = "Slow..."
 			hud.banner_accent = UiTheme.GOLD
 			Sfx.play("click", null, 1.35)
 		"red":
@@ -705,7 +705,7 @@ func _set_stop_go_phase(p: String, dur: float) -> void:
 			_teacher_kitten.meow()
 			_cue("STOP!", UiTheme.CORAL)
 			hud.light_state = "red"
-			hud.status_text = "RED LIGHT · FREEZE!"
+			hud.status_text = "STOP!"
 			hud.banner_accent = UiTheme.CORAL
 			Sfx.play("whistle", null, 1.0, -3.0)
 			_red_grace = 0.32
@@ -737,7 +737,7 @@ func _tick_stop_go(delta: float) -> void:
 	elif local_z <= -3.5 and _stop_go_cp_z > -3.5:
 		_stop_go_cp_z = -3.5
 		Sfx.play("pop", player.global_position, 1.35)
-		hud.show_flash("Almost There!", UiTheme.GOLD, 0.9)
+		hud.show_flash("Nearly there!", UiTheme.GOLD, 0.9)
 
 	# Check finish line!
 	if local_z <= FINISH_Z and phase != "countdown":
@@ -813,7 +813,7 @@ func _on_stop_go_caught() -> void:
 	player.clear_emote()
 	player.place_at(global_position + Vector3(local_p.x, 0.15, back_z), PI)
 	_red_anchor = player.global_position
-	hud.show_flash("Oops! Freeze on Red!", UiTheme.CORAL, 1.2)
+	hud.show_flash("Oops!", UiTheme.CORAL, 1.2)
 
 
 func _move_stop_go_classmates(delta: float, running: bool) -> void:
@@ -903,7 +903,7 @@ func _setup_copy_teacher() -> void:
 	hud.stars = 0
 	hud.round_max = 5
 	if _intro_left > 0.0:
-		_wait_for_intro("Get ready for class!")
+		_wait_for_intro("Ready?")
 	else:
 		_start_copy_round()
 
@@ -930,7 +930,7 @@ func _start_copy_round() -> void:
 	hud.copy_phase = "show"
 	hud.hint_on = false
 	hud.round_idx = _round
-	hud.status_text = "Miss Whiskers does: %s!" % str(m.label)
+	hud.status_text = "%s!" % str(m.label)
 	hud.banner_accent = UiTheme.LAVENDER
 	hud.timer_frac = 0.0
 	for cm in _classmates:
@@ -947,7 +947,7 @@ func _tick_copy_teacher(delta: float) -> void:
 				_copy_turn_t = 0.0
 				hud.copy_buttons_active = true
 				hud.copy_phase = "turn"
-				hud.status_text = "Your turn! Do %s too!" % _copy_label(copy_target_id)
+				hud.status_text = "%s!" % _copy_label(copy_target_id)
 				hud.banner_accent = UiTheme.MINT
 				Sfx.play("pop", null, 1.3, -6.0)
 		"turn":
@@ -957,7 +957,7 @@ func _tick_copy_teacher(delta: float) -> void:
 			if _phase_t <= 0.0:
 				hud.copy_buttons_active = false
 				hud.copy_phase = "pause"
-				hud.show_flash("Nice try! Next move!", UiTheme.GOLD, 1.0)
+				hud.show_flash("Nice try!", UiTheme.GOLD, 1.0)
 				_round += 1
 				phase = "pause"
 				_phase_t = 1.0
@@ -997,9 +997,9 @@ func _evaluate_copy_move(move_id: String) -> void:
 		hud.copy_buttons_active = false
 		hud.copy_phase = "pause"
 		hud.burst_button(move_id)
-		hud.status_text = "Purr-fect match!"
+		hud.status_text = "Purr-fect!"
 		hud.banner_accent = UiTheme.GOLD
-		hud.show_flash("Awesome! ★", UiTheme.GOLD, 1.0)
+		hud.show_flash("Awesome!", UiTheme.GOLD, 1.0)
 		Sfx.play("chime", null, 1.15, -3.0)
 		var anim := KittenPlayer._anim_for_emote(move_id)
 		for cm in _classmates:
@@ -1017,7 +1017,7 @@ func _evaluate_copy_move(move_id: String) -> void:
 		hud.shake_button(move_id)
 		# Show which one she did straight away.
 		hud.hint_on = true
-		hud.show_flash("Oops! Try %s!" % _copy_label(copy_target_id), UiTheme.CORAL, 1.0)
+		hud.show_flash("Oops! %s!" % _copy_label(copy_target_id), UiTheme.CORAL, 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -1074,7 +1074,7 @@ func _setup_color_dash() -> void:
 	hud.stars = 0
 	hud.round_max = 5
 	if _intro_left > 0.0:
-		_wait_for_intro("Get ready to dash!")
+		_wait_for_intro("Ready?")
 	else:
 		_start_dash_round()
 
@@ -1127,7 +1127,7 @@ func _start_dash_round() -> void:
 		_board_pic.mesh = SchoolDiorama.emblem_mesh(c)
 	hud.target_color_idx = c
 	hud.round_idx = _round
-	hud.status_text = "Run to " + str(info.label)
+	hud.status_text = str(info.label)
 	hud.banner_accent = col
 	hud.timer_frac = 1.0
 	Sfx.note(c * 2)
@@ -1213,12 +1213,12 @@ func _resolve_dash_round() -> void:
 	if on_right:
 		_stars += 1
 		hud.stars = _stars
-		hud.show_flash("Great Catch! ★", UiTheme.MINT, 1.1)
+		hud.show_flash("Great catch!", UiTheme.MINT, 1.1)
 		Sfx.play("coin", player.global_position, 1.15)
 		if player:
 			player.celebrate()
 	else:
-		hud.show_flash("Boing! Try the next color!", UiTheme.CORAL, 1.1)
+		hud.show_flash("Boing!", UiTheme.CORAL, 1.1)
 		Sfx.play("boing", player.global_position, 1.05)
 		if player and player.is_on_floor():
 			player.velocity.y = 5.5
@@ -1239,7 +1239,7 @@ func _complete_class(earned_stars: int, max_s: int, coins_won: int, xp_won: int,
 	Game.add_xp(xp_won)
 	if unlock_star and not Game.has_flag(str(meta.star_flag)):
 		Game.set_flag(str(meta.star_flag), true)
-		badge_text = "★ School Star Earned: %s!" % str(meta.badge_title)
+		badge_text = str(meta.badge_title) + "!"
 		Game.toast.emit("badge", "School Star · " + str(meta.badge_title))
 		var reward_id := str(meta.reward_item)
 		if reward_id != "" and not Game.owned.has(reward_id):
@@ -1256,7 +1256,7 @@ func _complete_class(earned_stars: int, max_s: int, coins_won: int, xp_won: int,
 	if player:
 		player.celebrate()
 	if hud:
-		hud.show_victory(str(meta.title).trim_suffix("!") + " complete!", earned_stars, max_s, coins_won, xp_won, badge_text)
+		hud.show_victory("Hooray!", earned_stars, max_s, coins_won, xp_won, badge_text)
 
 
 func _process(delta: float) -> void:

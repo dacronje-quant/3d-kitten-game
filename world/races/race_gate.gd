@@ -364,14 +364,9 @@ func _close_btn(page: Control, p: KittenPlayer, at: Vector2) -> void:
 	page.add_child(b)
 
 
-func _big_go(page: Control, r: Rect2, text: String, col: Color, fs: int) -> Button:
-	var b := Button.new()
-	b.text = text
+func _big_go(page: Control, r: Rect2, picture: String, text: String, col: Color, fs: int) -> Button:
+	var b := KidUi.make_icon_pill(picture, text, col, func() -> void: pass, r.size, fs, true)
 	b.position = r.position
-	b.custom_minimum_size = r.size
-	b.size = r.size
-	UiTheme.style_button(b, col, {"radius": int(r.size.y * 0.42), "depth": 11.0, "font_size": fs, "stitch": true, "stitch_inset": 8.0, "shadow": 14})
-	UiTheme.add_glint(b, r.size.y * 0.42, 11.0, 2.8)
 	page.add_child(b)
 	# It breathes, so little ones see where to tap.
 	b.pivot_offset = r.size * 0.5
@@ -411,7 +406,7 @@ func _build_single_card(p: KittenPlayer) -> void:
 	info.course_id = course_id
 	page.add_child(info)
 
-	_go_btn = _big_go(page, Rect2(330, 572, 460, 96), "GO!", UiTheme.MINT, 52)
+	_go_btn = _big_go(page, Rect2(330, 572, 460, 96), "play", "GO!", UiTheme.MINT, 54)
 	_go_btn.pressed.connect(func() -> void:
 		Sfx.play("click", null, 1.25)
 		launch_event(p, course_id, false))
@@ -441,12 +436,17 @@ func _build_hub_pavilion(p: KittenPlayer) -> void:
 	_close_btn(page, p, Vector2(sz.x - 50, 48))
 
 	_tab_btns.clear()
-	var tab_specs := ["Island Events", "Whisker Cup"]
 	for i in 2:
 		var tb := Button.new()
-		tb.text = tab_specs[i]
-		tb.position = Vector2(742 + i * 222, 30)
-		tb.custom_minimum_size = Vector2(212, 60)
+		tb.position = Vector2(802 + i * 192, 26)
+		tb.custom_minimum_size = Vector2(180, 68)
+		var tc := _TabPicture.new()
+		tc.name = "Picture"
+		tc.kind = ["flag", "trophy"][i]
+		tc.num = ["9", "3"][i]
+		tc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tb.add_child(tc)
 		tb.size = tb.custom_minimum_size
 		var ti := i
 		tb.pressed.connect(func() -> void:
@@ -474,7 +474,11 @@ func _rebuild_hub_tab(p: KittenPlayer) -> void:
 	var tab_cols := [UiTheme.MINT, UiTheme.LAVENDER]
 	for i in _tab_btns.size():
 		var on := i == _active_tab
-		UiTheme.style_button(_tab_btns[i], tab_cols[i] if on else Color(0.90, 0.87, 0.95), {"radius": 28, "depth": 8.0 if on else 4.0, "font_size": 24})
+		UiTheme.style_button(_tab_btns[i], tab_cols[i] if on else Color(0.90, 0.87, 0.95), {"radius": 30, "depth": 9.0 if on else 4.0, "font_size": 24})
+		var tc := _tab_btns[i].get_node("Picture") as _TabPicture
+		tc.on = on
+		tc.col = tab_cols[i]
+		tc.queue_redraw()
 	if _active_tab == 0:
 		_build_hub_events_grid(p)
 	else:
@@ -495,7 +499,7 @@ func _build_hub_events_grid(p: KittenPlayer) -> void:
 	_preview_bar.course_id = _selected_id
 	_tab_content.add_child(_preview_bar)
 
-	_go_btn = _big_go(_tab_content, Rect2(104, 562, 420, 98), "GO!", UiTheme.MINT, 54)
+	_go_btn = _big_go(_tab_content, Rect2(104, 562, 420, 98), "play", "GO!", UiTheme.MINT, 54)
 	_go_btn.pressed.connect(func() -> void:
 		Sfx.play("click", null, 1.25)
 		launch_event(p, _selected_id, false))
@@ -547,10 +551,10 @@ func _build_hub_events_grid(p: KittenPlayer) -> void:
 
 
 func _style_event_tile(b: Button, accent: Color, unlocked: bool, sel: bool) -> void:
-	var fill := accent.lerp(Color.WHITE, 0.62) if unlocked else Color(0.82, 0.81, 0.90)
-	var rim := RaceUiArt.GOLD_MID if sel else (Color.WHITE if unlocked else Color(0.92, 0.91, 0.97))
-	var depth := 9.0 if unlocked else 5.0
-	var opts := {"border_w": 5 if sel else 4, "shadow": 12 if unlocked else 6, "margin": 6.0, "lip": accent.darkened(0.12) if unlocked else Color(0.62, 0.60, 0.74)}
+	var fill := accent.lerp(Color.WHITE, 0.62) if unlocked else accent.lerp(Color(0.93, 0.91, 0.98), 0.66)
+	var rim := RaceUiArt.GOLD_MID if sel else (Color.WHITE if unlocked else Color(0.97, 0.96, 1.0))
+	var depth := 9.0 if unlocked else 6.0
+	var opts := {"border_w": 6 if sel else 4, "shadow": 12 if unlocked else 8, "margin": 6.0, "lip": accent.darkened(0.12) if unlocked else accent.lerp(Color(0.74, 0.71, 0.84), 0.60)}
 	if sel:
 		opts["glow"] = Color(1.0, 0.84, 0.28, 0.55)
 	b.add_theme_stylebox_override("normal", UiTheme.story_box(fill, rim, 28, depth, opts))
@@ -588,15 +592,21 @@ func _build_hub_cup_view(p: KittenPlayer) -> void:
 	show.size = Vector2(660, 544)
 	_tab_content.add_child(show)
 	var prize := UiStage.make("outfit:" + RaceDefs.CUP_REWARD_ITEM)
-	prize.position = Vector2(624 + 22, 4 + 300)
-	prize.size = Vector2(220, 220)
+	prize.position = Vector2(624 + 190, 4 + 268)
+	prize.size = Vector2(280, 270)
 	_tab_content.add_child(prize)
 
-	var txt := "START THE CUP!" if unlocked else "Visit 2 islands first  (%d / 2)" % mini(RaceDefs.visited_outer_count(), 2)
-	_go_btn = _big_go(_tab_content, Rect2(350, 564, 620, 96), txt, RaceUiArt.GOLD_MID if unlocked else UiTheme.LAVENDER, 42 if unlocked else 30)
+	_go_btn = _big_go(_tab_content, Rect2(400, 564, 520, 96), "trophy", "GO!", RaceUiArt.GOLD_MID, 54)
 	_go_btn.disabled = not unlocked
 	if not unlocked:
+		# Two stamps to collect first: one for each island she visits.
 		(_go_btn.get_node("Glint") as CanvasItem).visible = false
+		(_go_btn.get_node("Pill") as CanvasItem).visible = false
+		var stamps := Control.new()
+		stamps.set_anchors_preset(Control.PRESET_FULL_RECT)
+		stamps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stamps.draw.connect(func() -> void: KidUi.draw_stamp_slots(stamps, Rect2(Vector2.ZERO, stamps.size), RaceDefs.visited_outer_count(), 2))
+		_go_btn.add_child(stamps)
 	_go_btn.pressed.connect(func() -> void:
 		Sfx.play("click", null, 1.25)
 		launch_event(p, "home_meadow", true))
@@ -654,7 +664,7 @@ class _PageHead extends Control:
 			tw = room
 		UiTheme.draw_puffy(self, Vector2(x, 52 + fs * 0.34), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color.lerp(Color.WHITE, 0.12), color.darkened(0.58), {"sticker": true})
 		if fmt >= 0:
-			RaceUiArt.draw_format_pill(self, Rect2(Vector2(x + tw + 26.0, 26.0), Vector2(204, 50)), fmt)
+			KidUi.draw_format_badge(self, Vector2(x + tw + 62.0, 50.0), 32.0, fmt)
 		if medals >= 0:
 			var r := Rect2(Vector2(x + tw + 30.0, 24.0), Vector2(176, 58))
 			UiTheme.draw_story_rect(self, r, Color(1.0, 0.92, 0.64), Color.WHITE, 28, 6.0, {"shadow": 8, "border_w": 4})
@@ -704,6 +714,8 @@ class _CourseWindow extends Control:
 			RaceUiArt.draw_course_art(self, Rect2(Vector2.ZERO, size), course_id, _t)
 
 
+## Beside the window: her medal, the prize turning in its spotlight, and three
+## pictures of what's in the course.
 class _CourseInfoPanel extends Control:
 	var course_id := "home_meadow"
 	var _t := 0.0
@@ -712,8 +724,8 @@ class _CourseInfoPanel extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var c := RaceDefs.get_course(course_id)
 		var st := UiStage.make("outfit:" + str(c.reward_item))
-		st.position = Vector2(8, 128)
-		st.size = Vector2(158, 158)
+		st.position = Vector2(size.x * 0.5 + 22.0, 34)
+		st.size = Vector2(176, 206)
 		add_child(st)
 
 	func _process(delta: float) -> void:
@@ -723,96 +735,102 @@ class _CourseInfoPanel extends Control:
 	func _draw() -> void:
 		var c := RaceDefs.get_course(course_id)
 		var accent: Color = c.accent
-		var fb := UiTheme.font_bold()
-		var fr := UiTheme.font_regular()
+		var w := (size.x - 18.0) * 0.5
+		var h := 272.0
+		# Her best medal here.
+		var mr := Rect2(Vector2.ZERO, Vector2(w, h))
+		UiTheme.draw_story_rect(self, mr, accent.lerp(Color.WHITE, 0.76), Color.WHITE, 34, 10.0, {"border_w": 5, "shadow": 12})
 		var medal := RaceDefs.medal_for(course_id)
-		var best := RaceDefs.best_record(course_id)
-
-		# 1. Best Medal & Record Plaque.
-		var mr := Rect2(Vector2.ZERO, Vector2(size.x, 106.0))
-		UiTheme.draw_story_rect(self, mr, accent.lerp(Color.WHITE, 0.84), accent.lerp(Color.WHITE, 0.30), 26, 7.0, {"border_w": 4, "shadow": 8})
-		RaceUiArt.draw_medal(self, Vector2(58.0, 50.0), 40.0, medal, _t)
-		var m_lbl: String = ["No medal yet", "Gold!", "Silver!", "Bronze!"][clampi(medal, 0, 3)]
-		UiTheme.draw_puffy(self, Vector2(112.0, 48.0), m_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, accent.lerp(Color.WHITE, 0.10), accent.darkened(0.60), {"sticker": true, "shadow": 0.1})
-		var rec := "Best  " + RaceDefs.format_record(course_id, best) if best > 0.0 else "Finish in the top 3 to win one!"
-		draw_string(fb, Vector2(112.0, 80.0), rec, HORIZONTAL_ALIGNMENT_LEFT, size.x - 126.0, 18, Color(0.36, 0.28, 0.50))
-
-		# 2. The prize, turning in its own spotlight.
-		var rr := Rect2(Vector2(0, 122.0), Vector2(size.x, 170.0))
+		var mc := mr.get_center() - Vector2(0, 6)
+		if medal > 0:
+			_rays(mc, 96.0, Color.WHITE)
+		RaceUiArt.draw_medal(self, mc, 76.0, medal, _t)
+		# The prize, and whether she has it.
+		var pr := Rect2(Vector2(w + 18.0, 0), Vector2(w, h))
 		var rid := str(c.reward_item)
 		var owned := Game.owned.has(rid)
-		UiTheme.draw_story_rect(self, rr, Color(1.0, 0.93, 0.70), RaceUiArt.GOLD_MID, 28, 8.0, {"border_w": 4, "shadow": 10})
-		var pc := rr.position + Vector2(86, 80)
+		UiTheme.draw_story_rect(self, pr, Color(1.0, 0.92, 0.64), RaceUiArt.GOLD_MID, 34, 10.0, {"border_w": 5, "shadow": 12})
+		_rays(pr.get_center() - Vector2(0, 6), 100.0, Color(1.0, 0.80, 0.26))
+		if not UiStage.enabled():
+			RaceUiArt.draw_outfit_medallion(self, pr.get_center(), 60.0, rid, _t, owned)
+		var bc := Vector2(pr.end.x - 30.0, 30.0)
+		if owned:
+			UiTheme.draw_gloss_circle(self, bc, 24.0, UiTheme.MINT, Color.WHITE)
+			KidUi.draw_icon(self, "check", bc, 15.0, Color.WHITE)
+		else:
+			KidUi.draw_icon(self, "gift", bc + Vector2(-4, 2), 27.0, UiTheme.CORAL)
+		# 3 picture tips.
+		var tips: Array = c.get("tips", [])
+		var gap := 12.0
+		var tw := (size.x - gap * 2.0) / 3.0
+		for i in mini(tips.size(), 3):
+			var tr := Rect2(Vector2(float(i) * (tw + gap), h + 20.0), Vector2(tw, size.y - h - 22.0))
+			UiTheme.draw_story_rect(self, tr, accent.lerp(Color.WHITE, 0.72), Color.WHITE, 30, 9.0, {"border_w": 5, "shadow": 10, "lip": accent.darkened(0.08)})
+			var tc := tr.get_center() + Vector2(0, -4.0 + sin(_t * 2.4 + float(i)) * 2.5)
+			UiTheme.draw_gloss_circle(self, tc, 48.0, accent, Color.WHITE)
+			RaceUiArt.draw_tip_glyph(self, str(tips[i][0]), tc, 48.0)
+
+	func _rays(c: Vector2, r: float, col: Color) -> void:
 		for i in 12:
 			var a := TAU * float(i) / 12.0 + _t * 0.35
-			var a1 := a + 0.20
-			draw_colored_polygon(PackedVector2Array([pc, pc + Vector2(cos(a), sin(a)) * 68.0, pc + Vector2(cos(a1), sin(a1)) * 68.0]), Color(1.0, 0.80, 0.26, 0.30))
-		if not UiStage.enabled():
-			RaceUiArt.draw_outfit_medallion(self, pc, 48.0, rid, _t, owned)
-		var item := OutfitCatalog.get_item(rid)
-		UiTheme.draw_puffy(self, Vector2(174.0, rr.position.y + 46.0), "You have it!" if owned else "Top 3 wins", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UiTheme.MINT if owned else UiTheme.CORAL, (UiTheme.MINT if owned else UiTheme.CORAL).darkened(0.55), {"sticker": true, "shadow": 0.1})
-		draw_multiline_string(fb, Vector2(174.0, rr.position.y + 82.0), str(item.get("name", rid)), HORIZONTAL_ALIGNMENT_LEFT, size.x - 190.0, 23, 2, UiTheme.INK)
-		draw_string(fr, Vector2(174.0, rr.position.y + 144.0), "+ %s badge" % str(c.badge_title), HORIZONTAL_ALIGNMENT_LEFT, size.x - 186.0, 17, Color(0.48, 0.34, 0.30))
-
-		# 3. What's in it: 3 picture tips.
-		var tips: Array = c.get("tips", [])
-		if not tips.is_empty():
-			var gap := 10.0
-			var tw := (size.x - gap * float(tips.size() - 1)) / float(tips.size())
-			for i in tips.size():
-				var tr := Rect2(Vector2(float(i) * (tw + gap), 308.0), Vector2(tw, 132.0))
-				UiTheme.draw_story_rect(self, tr, accent.lerp(Color.WHITE, 0.78), Color.WHITE, 24, 7.0, {"border_w": 4, "shadow": 8, "lip": accent.darkened(0.08)})
-				UiTheme.draw_gloss_circle(self, Vector2(tr.get_center().x, tr.position.y + 46.0), 29.0, accent, Color.WHITE)
-				RaceUiArt.draw_tip_glyph(self, str(tips[i][0]), Vector2(tr.get_center().x, tr.position.y + 46.0), 29.0)
-				draw_multiline_string(fb, Vector2(tr.position.x + 6.0, tr.position.y + 96.0), str(tips[i][1]), HORIZONTAL_ALIGNMENT_CENTER, tw - 12.0, 16, 2, UiTheme.INK)
+			draw_polygon(PackedVector2Array([c, c + Vector2(cos(a), sin(a)) * r, c + Vector2(cos(a + 0.22), sin(a + 0.22)) * r]), PackedColorArray([Color(col, 0.60), Color(col, 0.0), Color(col, 0.0)]))
 
 
-## One event in the grid: a 3D postcard with its name and medal.
+## "9 races" / "3 in a cup" on the tabs.
+class _TabPicture extends Control:
+	var kind := "flag"
+	var num := "9"
+	var on := true
+	var col := UiTheme.MINT
+
+	func _process(_d: float) -> void:
+		if kind == "trophy" and _seen != UiStage.version:
+			_seen = UiStage.version
+			queue_redraw()
+	var _seen := -1
+
+	func _draw() -> void:
+		var cy := (size.y - (9.0 if on else 4.0)) * 0.5
+		KidUi.draw_icon(self, kind, Vector2(size.x * 0.5 - 30.0, cy), 25.0 if kind == "trophy" else 21.0, RaceUiArt.GOLD_MID if kind == "trophy" else (Color.WHITE if on else Color(0.62, 0.56, 0.76)))
+		UiTheme.draw_puffy(self, Vector2(size.x * 0.5 + 8.0, cy + 15.0), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 42, Color.WHITE, col.darkened(0.55) if on else Color(0.52, 0.46, 0.66), {"shadow": 0.1})
+
+
+## One event in the grid: a 3D postcard with its badge and medal.
 class _EventTileArt extends Control:
 	var course_id := "home_meadow"
 	var unlocked := true
 	var _seen := -1
-	var _t := 0.0
 
-	func _process(delta: float) -> void:
-		_t += delta
+	func _process(_d: float) -> void:
 		if UiStage.version != _seen:
 			_seen = UiStage.version
 			queue_redraw()
 
 	func _draw() -> void:
-		var c := RaceDefs.get_course(course_id)
-		var accent: Color = c.accent
-		var pic := Rect2(Vector2(11, 11), Vector2(size.x - 22.0, 132.0))
-		if unlocked:
-			RaceUiArt.draw_course_sky(self, pic, course_id, 0.0, 20)
-		else:
-			UiTheme.draw_story_rect(self, pic, Color(0.70, 0.68, 0.82), Color(1, 1, 1, 0.6), 20, 0.0, {"shadow": 0, "border_w": 3, "sheen": 0.12})
-		var t := UiStage.shot("course:" + course_id)
-		var pr := Rect2(Vector2(pic.get_center().x - 76.0, pic.position.y - 16.0), Vector2(152, 152))
-		if t:
-			draw_texture_rect(t, Rect2(pr.position + Vector2(0, 5), pr.size), false, Color(0.10, 0.06, 0.24, 0.20))
-			draw_texture_rect(t, pr, false, Color.WHITE if unlocked else Color(0.36, 0.34, 0.50, 0.75))
-		elif unlocked and not UiStage.enabled():
-			RaceUiArt.draw_course_art(self, pic, course_id, 0.0)
+		var pic := Rect2(Vector2(11, 11), Vector2(size.x - 22.0, size.y - 32.0))
 		if not unlocked:
-			UiTheme.draw_puffy(self, Vector2(pic.position.x, pic.get_center().y + 22.0), "?", HORIZONTAL_ALIGNMENT_CENTER, pic.size.x, 62, Color.WHITE, Color(0.40, 0.36, 0.58))
-		var name := str(c.event_title)
-		var fs := 18
-		var fb := UiTheme.font_bold()
-		var room := size.x - 20.0
-		var tw := fb.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		if tw > room:
-			fs = maxi(12, int(fs * room / tw))
-		if unlocked:
-			UiTheme.draw_puffy(self, Vector2(10, 168), name, HORIZONTAL_ALIGNMENT_CENTER, room, fs, Color.WHITE, accent.darkened(0.55), {"shadow": 0.15})
-			draw_string(fb, Vector2(10, 188), str(c.island_title), HORIZONTAL_ALIGNMENT_CENTER, room, 13, accent.darkened(0.60))
-			var medal := RaceDefs.medal_for(course_id)
-			if medal > 0:
-				RaceUiArt.draw_medal(self, Vector2(size.x - 24.0, 24.0), 26.0, medal, 0.0)
-		else:
-			draw_string(fb, Vector2(10, 166), name, HORIZONTAL_ALIGNMENT_CENTER, room, fs, Color(0.42, 0.40, 0.56))
-			draw_string(fb, Vector2(10, 187), "Visit %s" % str(c.island_title), HORIZONTAL_ALIGNMENT_CENTER, room, 13, Color(0.50, 0.46, 0.64))
+			# A peek at it through the mist, the island's landmark and a padlock.
+			var tint: Color = KidUi.BIOME_TINTS.get(course_id, UiTheme.LAVENDER)
+			var peek := UiStage.shot("course:" + course_id)
+			if peek:
+				draw_texture_rect(peek, Rect2(pic.get_center() - Vector2(92, 98), Vector2(184, 184)), false, Color(1, 1, 1, 0.42))
+			UiTheme.draw_gloss_circle(self, Vector2(36, 36), 27.0, tint, Color.WHITE)
+			KidUi.draw_icon(self, course_id, Vector2(36, 36), 17.0, tint.lerp(Color.WHITE, 0.80))
+			KidUi.draw_lock_pin(self, pic.end - Vector2(26, 26), 30.0)
+			return
+		RaceUiArt.draw_course_sky(self, pic, course_id, 0.0, 20)
+		var t := UiStage.shot("course:" + course_id)
+		var s := 196.0
+		var pr := Rect2(Vector2(pic.get_center().x - s * 0.5, pic.get_center().y - s * 0.5 - 8.0), Vector2(s, s))
+		if t:
+			draw_texture_rect(t, Rect2(pr.position + Vector2(0, 6), pr.size), false, Color(0.10, 0.06, 0.24, 0.20))
+			draw_texture_rect(t, pr, false)
+		elif not UiStage.enabled():
+			RaceUiArt.draw_course_art(self, pic, course_id, 0.0)
+		KidUi.draw_format_badge(self, Vector2(30, 30), 23.0, int(RaceDefs.get_course(course_id).format))
+		var medal := RaceDefs.medal_for(course_id)
+		if medal > 0:
+			RaceUiArt.draw_medal(self, Vector2(size.x - 32.0, 34.0), 32.0, medal, 0.0)
 
 
 class _SelectedCourseStrip extends Control:
@@ -830,25 +848,19 @@ class _SelectedCourseStrip extends Control:
 	func _draw() -> void:
 		var c := RaceDefs.get_course(course_id)
 		var accent: Color = c.accent
-		var fb := UiTheme.font_bold()
-		var r := Rect2(Vector2.ZERO, size)
-		UiTheme.draw_story_rect(self, r, accent.lerp(Color.WHITE, 0.84), accent.lerp(Color.WHITE, 0.25), 30, 8.0, {"border_w": 4, "shadow": 10})
+		UiTheme.draw_story_rect(self, Rect2(Vector2.ZERO, size), accent.lerp(Color.WHITE, 0.76), Color.WHITE, 36, 10.0, {"border_w": 5, "shadow": 12})
 		var rid := str(c.reward_item)
-		RaceUiArt.draw_outfit_medallion(self, Vector2(66.0, 59.0), 45.0, rid, _t, Game.owned.has(rid))
-		var name := str(c.event_title)
-		var fs := 30
-		var room := size.x - 224.0
-		var tw := fb.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		if tw > room:
-			fs = int(fs * room / tw)
-		UiTheme.draw_puffy(self, Vector2(128.0, 46.0), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, accent.lerp(Color.WHITE, 0.10), accent.darkened(0.60), {"sticker": true, "shadow": 0.1})
-		var item := OutfitCatalog.get_item(rid)
-		draw_string(fb, Vector2(128.0, 76.0), "Prize: %s" % str(item.get("name", rid)), HORIZONTAL_ALIGNMENT_LEFT, room + 10.0, 18, UiTheme.INK)
-		var best := RaceDefs.best_record(course_id)
-		draw_string(UiTheme.font_regular(), Vector2(128.0, 101.0), "%s  ·  %s" % [str(c.format_label), ("Best " + RaceDefs.format_record(course_id, best)) if best > 0.0 else "Not raced yet"], HORIZONTAL_ALIGNMENT_LEFT, room + 10.0, 17, Color(0.40, 0.30, 0.54))
-		RaceUiArt.draw_medal(self, Vector2(size.x - 52.0, 58.0), 36.0, RaceDefs.medal_for(course_id), _t)
+		var owned := Game.owned.has(rid)
+		RaceUiArt.draw_outfit_medallion(self, Vector2(72.0, 58.0), 48.0, rid, _t, owned)
+		if not owned:
+			KidUi.draw_icon(self, "gift", Vector2(114.0, 24.0), 19.0, UiTheme.CORAL)
+		var title := str(c.event_title)
+		var fs := UiTheme.fit_size(title, 44, size.x - 260.0)
+		UiTheme.draw_puffy(self, Vector2(142.0, 58.0 + fs * 0.36), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, accent.lerp(Color.WHITE, 0.10), accent.darkened(0.60), {"sticker": true, "shadow": 0.1})
+		RaceUiArt.draw_medal(self, Vector2(size.x - 60.0, 58.0), 44.0, RaceDefs.medal_for(course_id), _t)
 
 
+## Flag, then rings, then crown: three stepping stones up to the grand prize.
 class _WhiskerCupShowcase extends Control:
 	var _t := 0.0
 
@@ -860,34 +872,33 @@ class _WhiskerCupShowcase extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var fb := UiTheme.font_bold()
-		UiTheme.draw_puffy(self, Vector2(6, 42), "3 races, 1 champion!", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, UiTheme.LAVENDER, UiTheme.LAVENDER.darkened(0.58), {"sticker": true})
-		# The three rounds as stepping stones, each a bit higher.
-		var stages := [["1", "Race", "Obstacle run", UiTheme.MINT, "door"], ["2", "Surprise", "Survive or score", UiTheme.AQUA, "hex"], ["3", "Finale", "Grab the crown", RaceUiArt.GOLD_MID, "crown"]]
-		var sw := (size.x - 32.0) / 3.0
+		var stages := [["flag", UiTheme.MINT], ["target", UiTheme.AQUA], ["crown", RaceUiArt.GOLD_MID]]
+		var at: Array[Vector2] = []
 		for i in 3:
-			var col: Color = stages[i][3]
-			var r := Rect2(Vector2(float(i) * (sw + 16.0), 92.0 - float(i) * 12.0), Vector2(sw, 186.0))
-			UiTheme.draw_story_rect(self, r, col.lerp(Color.WHITE, 0.66), Color.WHITE, 30, 10.0, {"border_w": 5, "shadow": 12, "lip": col.darkened(0.10)})
-			var bob := sin(_t * 2.2 + float(i) * 0.9) * 3.0
-			var cc := Vector2(r.get_center().x, r.position.y + 54.0 + bob)
-			UiTheme.draw_gloss_circle(self, cc, 38.0, col, Color.WHITE)
-			UiTheme.draw_puffy(self, Vector2(cc.x - 40.0, cc.y + 17.0), str(stages[i][0]), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 46, Color.WHITE, col.darkened(0.55))
-			UiTheme.draw_puffy(self, Vector2(r.position.x, r.position.y + 132.0), str(stages[i][1]), HORIZONTAL_ALIGNMENT_CENTER, sw, 26, col.lerp(Color.WHITE, 0.10), col.darkened(0.60), {"shadow": 0.1, "sticker": true})
-			draw_string(fb, Vector2(r.position.x, r.position.y + 159.0), str(stages[i][2]), HORIZONTAL_ALIGNMENT_CENTER, sw, 15, col.darkened(0.62))
-		# Grand Prize.
-		var pr := Rect2(Vector2(0.0, 300.0), Vector2(size.x, size.y - 302.0))
-		var won := Game.has_flag("whisker_cup_won")
-		UiTheme.draw_story_rect(self, pr, Color(1.0, 0.92, 0.66), RaceUiArt.GOLD_MID, 32, 10.0, {"border_w": 5, "shadow": 14})
-		var pc := pr.position + Vector2(132, pr.size.y * 0.47)
-		for i in 14:
-			var a := TAU * float(i) / 14.0 + _t * 0.3
-			draw_colored_polygon(PackedVector2Array([pc, pc + Vector2(cos(a), sin(a)) * 104.0, pc + Vector2(cos(a + 0.18), sin(a + 0.18)) * 104.0]), Color(1.0, 0.78, 0.22, 0.30))
+			at.append(Vector2(110.0 + float(i) * 220.0, 150.0 - float(i) * 22.0))
+		for i in 2:
+			for d in 4:
+				var p := at[i].lerp(at[i + 1], (float(d) + 1.6) / 6.2)
+				UiTheme.draw_gloss_circle(self, p, 9.0, Color(0.80, 0.70, 1.0), Color.WHITE, false, 0.0, 2.0)
+		for i in 3:
+			var col: Color = stages[i][1]
+			var c := at[i] + Vector2(0, sin(_t * 2.2 + float(i) * 0.9) * 4.0)
+			UiTheme.draw_gloss_circle(self, c, 74.0, col, Color.WHITE, false, 0.35)
+			KidUi.draw_icon(self, stages[i][0], c, 44.0, Color.WHITE)
+			UiTheme.draw_gloss_circle(self, c + Vector2(-54, -52), 25.0, Color(1.0, 0.98, 0.94), col)
+			UiTheme.draw_puffy(self, c + Vector2(-84, -41), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 60.0, 32, col, col.darkened(0.55), {"shadow": 0.0})
+		# The grand prize.
+		var pr := Rect2(Vector2(0.0, 260.0), Vector2(size.x, size.y - 262.0))
+		UiTheme.draw_story_rect(self, pr, Color(1.0, 0.92, 0.66), RaceUiArt.GOLD_MID, 40, 12.0, {"border_w": 6, "shadow": 14})
+		var pc := pr.get_center() - Vector2(0, 6)
+		for i in 16:
+			var a := TAU * float(i) / 16.0 + _t * 0.3
+			draw_polygon(PackedVector2Array([pc, pc + Vector2(cos(a), sin(a)) * 132.0, pc + Vector2(cos(a + 0.20), sin(a + 0.20)) * 132.0]), PackedColorArray([Color(1.0, 0.76, 0.20, 0.65), Color(1.0, 0.82, 0.30, 0.0), Color(1.0, 0.82, 0.30, 0.0)]))
 		if not UiStage.enabled():
-			RaceUiArt.draw_outfit_medallion(self, pc, 64.0, RaceDefs.CUP_REWARD_ITEM, _t, won)
-		var tx := 268.0
-		var tag := UiTheme.MINT if won else UiTheme.CORAL
-		UiTheme.draw_puffy(self, Vector2(tx, pr.position.y + 62.0), "You won it!" if won else "Champion's prize", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, tag, tag.darkened(0.55), {"sticker": true, "shadow": 0.1})
-		UiTheme.draw_puffy(self, Vector2(tx, pr.position.y + 118.0), "Silver Toy Jetpack", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color.WHITE, Color(0.46, 0.28, 0.08))
-		draw_string(fb, Vector2(tx, pr.position.y + 158.0), "+ Whisker Cup Champion badge", HORIZONTAL_ALIGNMENT_LEFT, size.x - tx - 16.0, 18, Color(0.50, 0.34, 0.16))
-		draw_string(UiTheme.font_regular(), Vector2(tx, pr.position.y + 190.0), "1st = 8 points, 2nd = 7, 3rd = 6 ...", HORIZONTAL_ALIGNMENT_LEFT, size.x - tx - 16.0, 17, Color(0.52, 0.38, 0.24))
+			RaceUiArt.draw_outfit_medallion(self, pc, 80.0, RaceDefs.CUP_REWARD_ITEM, _t, false)
+		KidUi.draw_icon(self, "trophy", pc + Vector2(-226, 0), 84.0, RaceUiArt.GOLD_MID)
+		if Game.has_flag("whisker_cup_won"):
+			UiTheme.draw_gloss_circle(self, pc + Vector2(226, 0), 52.0, UiTheme.MINT, Color.WHITE)
+			KidUi.draw_icon(self, "check", pc + Vector2(226, 0), 32.0, Color.WHITE)
+		else:
+			KidUi.draw_icon(self, "gift", pc + Vector2(226, 0), 62.0 + sin(_t * 3.0) * 3.0, UiTheme.CORAL)

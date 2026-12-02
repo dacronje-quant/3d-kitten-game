@@ -58,7 +58,9 @@ func _button(root: Node, text: String) -> Button:
 	if root == null:
 		return null
 	for n in root.find_children("*", "Button", true, false):
-		if (n as Button).text == text and (n as Button).is_visible_in_tree():
+		var pill := n.get_node_or_null("Pill")
+		var word := str(pill.get("short_text")) if pill else (n as Button).text
+		if word == text and (n as Button).is_visible_in_tree():
 			return n
 	return null
 
@@ -70,18 +72,23 @@ func _settings() -> void:
 	_note("settings opens", ui != null)
 	if ui == null:
 		return
+	await _tap(ui.more_rect().get_center())
+	await _wait(0.4)
+	_note("settings drawer", ui._more)
 	var wrong := ""
-	for i in SettingsUI.ROWS.size() - 1:
-		var key := str(SettingsUI.ROWS[i].id)
+	for i in SettingsUI.ITEMS.size():
+		var key := str(SettingsUI.ITEMS[i].id)
+		if SettingsUI.ITEMS[i].kind == "action":
+			continue
 		var old: Variant = Game.get_setting(key, null)
-		var cr := ui._control_rect(ui._row_rect(i))
-		# The left end of sliders and the last choice of Slow / Normal / Fast.
-		var x := 0.1 if SettingsUI.ROWS[i].kind == "slider" else (0.9 if SettingsUI.ROWS[i].kind == "sens" else 0.5)
+		var cr := ui.control_rect(i)
+		# The left end of the volume beans, the last of the three speeds.
+		var x := 0.1 if SettingsUI.ITEMS[i].kind == "slider" else (0.9 if SettingsUI.ITEMS[i].kind == "sens" else 0.3)
 		await _tap(cr.position + cr.size * Vector2(x, 0.5))
 		if Game.get_setting(key, null) == old:
 			wrong += key + " "
 		Game.set_setting(key, old)
-	_note("settings rows", wrong == "", wrong)
+	_note("settings switches", wrong == "", wrong)
 	await _tap(ui._close_center())
 	await _wait(0.4)
 	_note("settings closes", player._settings_ui == null)
@@ -202,7 +209,7 @@ func _school() -> void:
 	var h := a.hud
 	var intro := h.intro_visible()
 	await _tap(Vector2(h._intro_rect().get_center().x, h._intro_rect().end.y - 70.0))
-	_note("Let's go! button", intro and not h.intro_visible())
+	_note("class GO! button", intro and not h.intro_visible())
 	var limit := 8.0
 	while a.phase != "turn" and limit > 0.0:
 		await _wait(0.1)
@@ -211,7 +218,7 @@ func _school() -> void:
 	_note("copy a move", a._stars == 1, "stars=%d" % a._stars)
 	a._complete_class(4, 5, 5, 5, false)
 	await _wait(1.0)
-	var again := _button(h._victory_root, "Play Again")
+	var again := _button(h._victory_root, "AGAIN")
 	var found := again != null
 	if found:
 		await _tap_button(again)

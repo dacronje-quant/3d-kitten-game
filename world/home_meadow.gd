@@ -249,6 +249,12 @@ func _apply_args() -> void:
 		if arena:
 			arena.skip_countdown()
 			await get_tree().create_timer(0.15).timeout
+			# (--place-after=N: that many rivals got there first)
+			for k in int(str(args.get("place-after", 0))):
+				arena._rivals[k].finished = true
+				arena._rivals[k].finish_time = 20.0 + k
+				arena._race_time = 40.0
+				arena._player_rank = k + 2
 			arena._finish_event()
 	if args.has("school"):
 		var sid := str(args.school) if args.school is String else "stop_go"
@@ -271,6 +277,8 @@ func _apply_args() -> void:
 	if args.has("settings"):
 		await get_tree().create_timer(0.4).timeout
 		player.toggle_settings()
+		if str(args.settings) == "more":
+			player._settings_ui._toggle_more()
 	if args.has("worldmap"):
 		await get_tree().create_timer(0.4).timeout
 		player.toggle_world_map()

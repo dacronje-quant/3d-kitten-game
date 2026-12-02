@@ -24,7 +24,6 @@ var yarn_goal := 5
 var _card_xf := Transform2D.IDENTITY
 
 var _banner_title := ""
-var _banner_sub := ""
 var _banner_color := UiTheme.MINT
 var _banner_t := 0.0
 const BANNER_DUR := 3.0
@@ -35,32 +34,22 @@ var _pad_prompt_badge := ""
 var _pad_prompt_text := ""
 var _safe := Vector4.ZERO
 var _pics := -1
+## (Shown with H or D-pad right, for whoever sits next to her.)
 const HELP_LINES := [
-	["W A S D / arrows", "walk (away from camera = forward)"],
-	["Space", "jump (hold to glide / boost at sea)"],
-	["Right drag / Q E", "orbit camera  ·  R to recenter"],
-	["F", "interact / pounce dash / lantern"],
-	["M", "meow to friends"],
-	["G", "emote wheel"],
-	["Tab / B", "wardrobe anywhere"],
-	["I", "archipelago map"],
-	["T", "day → sunset → night"],
-	["O", "settings"],
-	["H", "show / hide help"],
+	["WASD / Arrows", "Walk"],
+	["Space", "Jump / Glide"],
+	["F", "Play / Action"],
+	["M / G", "Meow / Emotes"],
+	["Tab / I", "Outfits / Map"],
+	["O / H", "Settings / Help"],
 ]
 const GAMEPAD_HELP_LINES := [
-	["Left Stick", "walk / swim / steer sea friend"],
-	["Right Stick", "orbit camera  ·  R3 recenter"],
-	["LT / RT", "zoom camera out / in"],
-	["A", "jump (hold to glide / boost at sea)"],
-	["B / RB", "pounce dash  ·  B closes menus / hops off"],
-	["X", "interact / lantern"],
-	["Y", "meow to friends"],
-	["LB", "hold or tap for emote wheel"],
-	["D-Pad ↑ / Start", "archipelago map"],
-	["D-Pad ↓", "wardrobe anywhere"],
-	["Select / Back", "settings"],
-	["D-Pad ← / →", "day · sunset · night  ·  show / hide help"],
+	["Left / Right Stick", "Walk / Camera"],
+	["A / B", "Jump / Dash & Close"],
+	["X / Y", "Play / Meow"],
+	["LB", "Emotes"],
+	["D-Pad ↑ / ↓", "Map / Outfits"],
+	["Select", "Settings"],
 ]
 
 
@@ -82,9 +71,6 @@ func _ready() -> void:
 	_update_yarn()
 	var pr := Game.xp_progress()
 	_xp_shown = float(pr.x) / maxf(1.0, float(pr.y))
-	if not OS.has_feature("mobile"):
-		_help_on = true
-		_help_t = 35.0
 	queue_redraw()
 
 
@@ -141,7 +127,6 @@ func _on_island_changed(id: String) -> void:
 	_update_yarn()
 	if id != "sea" and WorldMapUI.TITLES.has(id):
 		_banner_title = WorldMapUI.TITLES[id]
-		_banner_sub = "%d / %d Golden Yarn" % [Game.island_yarn(id), yarn_goal]
 		_banner_color = WorldMapUI.BIOME_COLORS.get(id, UiTheme.MINT)
 		_banner_t = BANNER_DUR
 	queue_redraw()
@@ -379,27 +364,27 @@ func _draw_toast_card() -> void:
 	var c := Vector2(size.x * 0.5, size.y * 0.25)
 
 	var accent := UiTheme.GOLD
-	var tag := "REWARD!"
+	var tag := "YAY!"
 	var subtitle := _toast_text
 	if _toast_icon == "yarn":
 		accent = UiTheme.GOLD
-		tag = "GOLDEN YARN!"
-		subtitle = "Golden Yarn Ball!"
+		tag = "YARN!"
+		subtitle = "%d / %d" % [Game.island_yarn(Game.current_island), yarn_goal]
 	elif _toast_icon == "level":
 		accent = UiTheme.GOLD
 		tag = "LEVEL UP!"
 	elif _toast_icon == "badge":
 		accent = UiTheme.CORAL
-		tag = "BADGE UNLOCKED!"
+		tag = "BADGE!"
 	elif _toast_icon == "ride":
 		accent = UiTheme.AQUA
-		tag = "SEA FRIEND!"
+		tag = "NEW FRIEND!"
 	elif _toast_icon.begins_with("ability_"):
 		accent = UiTheme.MINT
-		tag = "NEW ABILITY!"
+		tag = "NEW POWER!"
 	elif _toast_icon == "gift" and not _toast_item.is_empty():
 		accent = OutfitCatalog.RARITY_COLORS[_toast_item.rarity]
-		tag = "NEW OUTFIT!"
+		tag = "NEW!"
 		subtitle = str(_toast_item.name)
 
 	var fb := UiTheme.font_bold()
@@ -485,16 +470,16 @@ func _menu_open() -> bool:
 func _draw_help(a: float) -> void:
 	var fb := UiTheme.font_bold()
 	var fr := UiTheme.font_regular()
-	var fs := 17
-	var row := 26.0
+	var fs := 20
+	var row := 32.0
 	var lines: Array = GAMEPAD_HELP_LINES if Game.gamepad_mode else HELP_LINES
-	var r := Rect2(Vector2(20.0 + _safe.x, 250.0 + _safe.y), Vector2(540, 26 + row * lines.size()))
+	var r := Rect2(Vector2(20.0 + _safe.x, 250.0 + _safe.y), Vector2(460, 26 + row * lines.size()))
 	if a > 0.05:
 		UiTheme.draw_story_rect(self, r, Color(0.20, 0.12, 0.40, snappedf(0.82 * a, 0.05)), Color(0.80, 0.74, 1.0, snappedf(a, 0.05)), 26, 6.0, {"border_w": 4, "shadow": 10, "sheen": 0.08, "lip": Color(0.34, 0.24, 0.62, snappedf(a, 0.05))})
 	for i in lines.size():
 		var y := r.position.y + 30.0 + i * row
-		draw_string(fb, Vector2(r.position.x + 16, y), lines[i][0], HORIZONTAL_ALIGNMENT_LEFT, 195, fs, Color(1.0, 0.88, 0.52, a))
-		draw_string(fr, Vector2(r.position.x + 215, y), lines[i][1], HORIZONTAL_ALIGNMENT_LEFT, 315, fs, Color(1, 1, 1, 0.94 * a))
+		draw_string(fb, Vector2(r.position.x + 16, y), lines[i][0], HORIZONTAL_ALIGNMENT_LEFT, 210, fs, Color(1.0, 0.88, 0.52, a))
+		draw_string(fr, Vector2(r.position.x + 230, y), lines[i][1], HORIZONTAL_ALIGNMENT_LEFT, 220, fs, Color(1, 1, 1, 0.94 * a))
 
 
 func _draw_gamepad_prompt() -> void:

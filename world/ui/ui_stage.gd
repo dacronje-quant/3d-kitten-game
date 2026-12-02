@@ -9,7 +9,7 @@ extends Control
 ##                                               # UiStage.version goes up)
 ##
 ## Props: fish, yarn, star, trophy, crown, medal1-3, outfit:<item id>,
-## ride:<sea friend>:<skin>, cat:<breed> (a portrait, stills only),
+## ride:<sea friend>:<skin>, cat:<breed> (a portrait, stills only; my_cat() is hers),
 ## course:<course id> (also course:whisker_cup), class:<school class>[:<step>].
 ## Where nothing is rendered (headless tests) both simply stay empty and callers
 ## draw their 2D stand-in.
@@ -198,6 +198,16 @@ static func new_studio() -> SubViewport:
 	return vp
 
 
+static func _her_breed() -> KittenBreed:
+	var p := (Engine.get_main_loop() as SceneTree).get_first_node_in_group("player") as KittenPlayer
+	return p.breed if p and p.breed else load("res://kittens/breeds/ginger_tabby.tres") as KittenBreed
+
+
+## The portrait of her own cat as it looks now (a new one after she changes it).
+static func my_cat() -> String:
+	return "cat:me:%d" % hash(_her_breed().to_dict())
+
+
 static func build_prop(what: String, live := false) -> Node3D:
 	if what.begins_with("course:"):
 		var d := RaceDiorama.new()
@@ -215,7 +225,7 @@ static func build_prop(what: String, live := false) -> Node3D:
 	if what.begins_with("cat:"):
 		var root := Node3D.new()
 		var k := Kitten.new()
-		k.breed = load("res://kittens/breeds/%s.tres" % what.substr(4)) as KittenBreed
+		k.breed = _her_breed() if what.begins_with("cat:me:") else load("res://kittens/breeds/%s.tres" % what.substr(4)) as KittenBreed
 		k.alive = false
 		k.fur_quality = 1
 		k.anim = Kitten.Anim.SIT
@@ -395,13 +405,16 @@ static func _bounds(root: Node3D) -> AABB:
 static var version := 0
 static var _shots: Dictionary = {}
 static var _queue: Array[String] = []
+## The one in front of the camera now. (Taking it twice would free the first
+## picture while menus are still showing it.)
+static var _taking := ""
 static var _photo: _Photographer
 
 
 ## A still picture of a prop, or null while it is being taken (it's queued).
 static func shot(what: String) -> Texture2D:
 	var t: Texture2D = _shots.get(what)
-	if t == null and enabled() and not _shots.has(what):
+	if t == null and enabled() and not _shots.has(what) and _taking != what:
 		if not _queue.has(what):
 			_queue.append(what)
 		if not is_instance_valid(_photo):
@@ -456,6 +469,9 @@ void fragment() {
 		rect.material = sm
 		_flat.add_child(rect)
 
+	func _exit_tree() -> void:
+		UiStage._taking = ""
+
 	func _process(delta: float) -> void:
 		if _busy:
 			return
@@ -471,6 +487,7 @@ void fragment() {
 
 	func _take(what: String) -> void:
 		_busy = true
+		UiStage._taking = what
 		var piv := Node3D.new()
 		_vp.add_child(piv)
 		piv.add_child(UiStage.build_prop(what))
@@ -518,4 +535,5 @@ void fragment() {
 			# This device hands back blanks: callers keep their 2D drawing.
 			UiStage._shots[what] = null
 		UiStage.version += 1
+		UiStage._taking = ""
 		_busy = false

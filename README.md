@@ -6,6 +6,8 @@ An offline 3D kitten adventure built in **Godot 4** for the **Samsung Galaxy Tab
 - **Plane-Ride Ready**: 100% offline, zero ads, zero paywalls, zero game-over, crash-safe auto-save, locked **60 FPS** (optional **120 FPS** when plugged in).
 - **9 Connected Islands**: Home Meadow (hub), Beach Bay, Mushroom Forest, Candy Clouds, Snowy Peaks, the 5-floor Wizard's Tower obby, Fairy Ballet Isle, Jungle Forest, and the Sky Castle finale.
 - **Ocean Travel & Rides**: Hop onto a **Dolphin** automatically in deep water, launch from **Island Cannons**, and unlock the **Sea Turtle**, **Orca**, **Seahorse**, **Narwhal**, and **Giant Rubber Duck**.
+- **Paw Prix Races**: A Fall Guys-style race on every island (obstacle runs, a ring-hunting ski slope, Hex-A-Gone, a jump showdown) against 7 rival cats, plus the 3-round **Whisker Cup**, with medals and outfits to win.
+- **Made for a 5-Year-Old**: Menus are live 3D scenes and big picture buttons; hardly anything needs reading.
 - **Deep Kitten Maker & Dress-Up**: 12+ breeds, body & coat sliders, special skins, hats, wings, trails, pet companions, and an icon-only emote wheel.
 - **Roblox *Kitten Game* Extras**: Rescuable hidden kittens & pop-up badges, Morph-Anywhere HUD + Morph Pads, Gemstone Dolphins, XP Level perks (Toy Trumpet, Neon Antlers), Magic Milk / Tiny Berry consumables, offline AI Kitten friends, morph Cat Powers, Witch's Cauldron, and the secret Cozy Toyrooms portal.
 
