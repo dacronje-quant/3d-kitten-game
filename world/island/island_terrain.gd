@@ -23,10 +23,13 @@ var _coast := FastNoiseLite.new()
 var _mesh_instance: MeshInstance3D
 var _body: StaticBody3D
 var _pending := false
+## Set when a worker thread already built it (see Island.prepare).
+var prebuilt := false
 
 
 func _ready() -> void:
-	build()
+	if not prebuilt:
+		build()
 
 
 func _queue_build() -> void:
@@ -44,7 +47,7 @@ func _prof() -> IslandProfile:
 	return profile
 
 
-func _setup_noise() -> void:
+func set_up_noise() -> void:
 	var p := _prof()
 	_noise.seed = p.seed
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -97,7 +100,7 @@ func extent() -> float:
 
 
 func build() -> void:
-	_setup_noise()
+	set_up_noise()
 	var p := _prof()
 	var n := resolution
 	var e := extent()

@@ -36,7 +36,7 @@ const SIT_SPINE_SHARE := 0.9
 ## Extra upward bend of the chest when sitting (does not change shoulder height).
 const SIT_CHEST_LIFT := 0.35
 ## How many built kitten shapes rebuild() keeps for reuse.
-const BUILD_CACHE := 12
+const BUILD_CACHE := 16
 
 static var _built: Dictionary = {}
 
@@ -147,6 +147,26 @@ func get_breed() -> KittenBreed:
 	return breed
 
 
+## Building a kitten's mesh takes longer than a frame. `await Kitten.warm(breed)` has a
+## worker thread do it first, so that adding her to the game doesn't freeze it.
+static func warm(br: KittenBreed) -> void:
+	if br == null or _built.has(br.geometry_hash()):
+		return
+	var out: Array = [null]
+	var task := WorkerThreadPool.add_task(func() -> void: out[0] = KittenBuilder.new(br).build(), false, "kitten")
+	while not WorkerThreadPool.is_task_completed(task):
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	keep_build(br.geometry_hash(), out[0])
+
+
+static func keep_build(geometry_hash: int, res: KittenBuilder.Result) -> void:
+	_built.erase(geometry_hash)
+	if _built.size() >= BUILD_CACHE:
+		_built.erase(_built.keys()[0])   # the oldest
+	_built[geometry_hash] = res
+
+
 ## Rebuilds the skeleton, mesh and materials from the current breed.
 func rebuild() -> void:
 	var br := get_breed()
@@ -157,9 +177,7 @@ func rebuild() -> void:
 	var res: KittenBuilder.Result = _built.get(gh)
 	if res == null:
 		res = KittenBuilder.new(br).build()
-		if _built.size() >= BUILD_CACHE:
-			_built.clear()
-		_built[gh] = res
+		keep_build(gh, res)
 	if model == null:
 		model = Node3D.new()
 		model.name = "Model"

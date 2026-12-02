@@ -84,17 +84,19 @@ static func draw_puffy(canvas: CanvasItem, pos: Vector2, text: String, align: Ho
 	var depth := float(opts.get("depth", clampf(fs * 0.11, 1.0, 12.0)))
 	var ol := int(opts.get("outline", clampi(roundi(fs * 0.20), 3, 22)))
 	var side: Color = opts.get("side", edge.darkened(0.30))
-	edge.a = a
-	side.a = a
+	var steps := maxi(1, int(ceil(depth / 1.6)))
+	# Fading out, the dark layers go first. (There are many on top of each other: each as
+	# faint as the face, together they would still be solid, and the word would turn dark.)
+	edge.a = a * a
+	side.a = 1.0 if a >= 1.0 else 1.0 - pow(1.0 - a * a, 1.0 / float(steps))
 	var sh := float(opts.get("shadow", 0.30)) * a
 	if sh > 0.0:
 		canvas.draw_string_outline(fb, pos + Vector2(0, depth + fs * 0.07), text, align, w, fs, ol + 4, Color(0.08, 0.04, 0.16, sh * 0.5))
 		canvas.draw_string_outline(fb, pos + Vector2(0, depth + fs * 0.04), text, align, w, fs, ol, Color(0.08, 0.04, 0.16, sh))
 	if bool(opts.get("sticker", false)):
 		for k in 2:
-			canvas.draw_string_outline(fb, pos + Vector2(0, depth * (1 - k)), text, align, w, fs, ol + maxi(5, roundi(fs * 0.16)), Color(1, 1, 1, a))
+			canvas.draw_string_outline(fb, pos + Vector2(0, depth * (1 - k)), text, align, w, fs, ol + maxi(5, roundi(fs * 0.16)), Color(1, 1, 1, a * a))
 	# The thick side: the outline swept straight down.
-	var steps := maxi(1, int(ceil(depth / 1.6)))
 	for k in range(steps, 0, -1):
 		canvas.draw_string_outline(fb, pos + Vector2(0, depth * float(k) / steps), text, align, w, fs, ol, side)
 	canvas.draw_string_outline(fb, pos, text, align, w, fs, ol, edge)

@@ -178,7 +178,11 @@ func _physics_process(delta: float) -> void:
 				_set_solid(on)
 			var ph := _blink_phase(_time)
 			if _visual:
-				_visual.visible = ph < 3.2 or (ph < 3.8 and fmod(ph * 10.0, 2.0) < 1.0)
+				# It shrinks away in plain sight before it's gone (it used to strobe).
+				_visual.visible = ph < 3.8
+				var left := 1.0 - smoothstep(3.2, 3.8, ph)
+				var k := (0.35 + 0.65 * left) * smoothstep(-0.02, 0.16, ph)
+				_visual.scale = Vector3(k, 1.0, k)
 			if _ghost:
 				_ghost.visible = ph >= 3.2
 				if _ghost.visible:
@@ -685,7 +689,7 @@ func _stump(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -length, 0)), radius * 1.08, radius, length, 14,
 		bark, true, 2, bark, 0.05)
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -0.02, 0)), radius * 0.97, radius * 0.97, 0.04, 14, wood, true, 1, wood)
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, 0)), radius * 0.45, radius * 0.45, 0.02, 12, wood.darkened(0.12), true, 1, wood.darkened(0.12))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.012, 0)), radius * 0.45, radius * 0.45, 0.022, 12, wood.darkened(0.12), true, 1, wood.darkened(0.12))
 	shapes.append(_cyl_shape(radius, length, -length * 0.5))
 
 
@@ -845,7 +849,7 @@ func _checkpoint(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void
 	_beam(mk, back * wall - b.x * 0.8 + Vector3(0, -1.6, 0), -b.x * radius * 0.6 + Vector3(0, -0.3, 0), 0.13, dark)
 	if attach > radius:
 		# A little walkway back to the bark.
-		mk.box(Transform3D(b, back * (attach + radius) * 0.5 + Vector3(0, -0.15, 0)), Vector3(1.2, 0.3, attach - radius + 0.4), dark, wood)
+		mk.box(Transform3D(b, back * (attach + radius) * 0.5 + Vector3(0, -0.162, 0)), Vector3(1.2, 0.3, attach - radius + 0.4), dark, wood)
 	shapes.append(_cyl_shape(radius, 0.3, -0.15))
 
 
@@ -939,7 +943,7 @@ func _crate(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
 	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -length * 0.5, 0)), Vector3(w, length, w), wood)
 	for e in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
 		mk.box(Transform3D(Basis.IDENTITY, Vector3(e.x * radius, -length * 0.5, e.z * radius)), Vector3(0.14, length + 0.02, 0.14), dark)
-	for y in [-0.07, -length + 0.07]:
+	for y in [-0.06, -length + 0.07]:
 		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), Vector3(w + 0.04, 0.14, w + 0.04), dark, wood.lightened(0.06))
 	shapes.append(_box_shape(Vector3(w, length, w), Transform3D(Basis.IDENTITY, Vector3(0, -length * 0.5, 0))))
 

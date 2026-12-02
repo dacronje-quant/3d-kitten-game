@@ -51,6 +51,7 @@ var _primary_btn: Button
 var _podium_panel: Control
 var _podium_left := 0.0
 var _second_btn: Button
+var _medals: Dictionary = {}   # place -> UiStage, ready and waiting
 
 
 func _ready() -> void:
@@ -193,7 +194,8 @@ func show_podium(result: Dictionary) -> void:
 	if unlocked_item != "":
 		OutfitIcons.request(unlocked_item, true)
 
-	_podium_root = Control.new()
+	var root := Control.new()
+	_podium_root = root
 	_podium_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_podium_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_podium_root)
@@ -223,6 +225,19 @@ func show_podium(result: Dictionary) -> void:
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(page)
 
+	# The card isn't on stage yet: it is made a piece a frame, so that the winners don't
+	# start with a hiccup.
+	_enter_card(panel, k)
+	if place <= 3:
+		_throw_confetti()
+	_sync_touch_blocks()
+	queue_redraw()
+	# (The first wait may end in this same frame.)
+	for _k in 2:
+		await get_tree().process_frame
+	if root != _podium_root:
+		return
+
 	# 1. The place, in letters as big as the moment.
 	var title_txt := ""
 	var t_col := UiTheme.LAVENDER
@@ -242,7 +257,14 @@ func show_podium(result: Dictionary) -> void:
 	hero.unlocked_item = unlocked_item
 	hero.first_gold = bool(result.get("first_gold", false)) and not is_cup_mid and not is_cup_final
 	hero.record = str(result.get("record", "")) if bool(result.get("is_new_best", false)) and not is_cup_final else ""
+	if medal_tier > 0 and not is_cup_final and _medals.has(medal_tier):
+		hero.stage = _medals[medal_tier]
+		_medals.erase(medal_tier)
+		hero.stage.get_parent().remove_child(hero.stage)
 	page.add_child(hero)
+	await get_tree().process_frame
+	if root != _podium_root:
+		return
 
 	# 2. Who came where.
 	var board := _StandingsCtrl.new()
@@ -259,6 +281,9 @@ func show_podium(result: Dictionary) -> void:
 	chips.coins = coins_won
 	chips.xp = xp_won
 	page.add_child(chips)
+	await get_tree().process_frame
+	if root != _podium_root:
+		return
 
 	# 4. Chunky Action Buttons!
 	var bh := 84.0
@@ -281,8 +306,12 @@ func show_podium(result: Dictionary) -> void:
 	_second_btn.position = Vector2(want.x - 36 - _second_btn.custom_minimum_size.x, by)
 	page.add_child(_primary_btn)
 	page.add_child(_second_btn)
+	if Game.gamepad_mode and _primary_btn:
+		_primary_btn.grab_focus.call_deferred()
 
-	# Swings in from the side once the winners have had their moment.
+
+## Swings in from the side once the winners have had their moment.
+func _enter_card(panel: Control, k: float) -> void:
 	panel.modulate.a = 0.0
 	panel.scale = Vector2(0.8, 0.7) * k
 	panel.rotation = 0.10
@@ -294,12 +323,48 @@ func show_podium(result: Dictionary) -> void:
 	tw.tween_property(panel, "position", home, 0.50).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(wait)
 	tw.tween_property(panel, "scale", Vector2.ONE * k, 0.50).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(wait)
 	tw.tween_property(panel, "rotation", 0.0, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(wait)
-	if place <= 3:
-		_throw_confetti()
-	if Game.gamepad_mode and _primary_btn:
-		_primary_btn.grab_focus.call_deferred()
-	_sync_touch_blocks()
-	queue_redraw()
+
+
+## Draws what a race needs later on once, all but invisibly, while the course is still
+## being set up: the first time a word or a button is drawn takes longer than a frame.
+func rehearse(racers: Array[String]) -> void:
+	if not UiStage.enabled():
+		return
+	# (On a page of its own that is never shown.)
+	var page := SubViewport.new()
+	page.size = Vector2i(1800, 900)
+	page.transparent_bg = true
+	page.disable_3d = true
+	page.gui_disable_input = true
+	page.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(page)
+	var r := _Rehearsal.new()
+	r.racers = racers
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_child(r)
+	for m in [1, 2, 3]:
+		if _medals.has(m):
+			continue
+		var st := UiStage.make("medal%d" % m)
+		st.size = Vector2(236, 236)
+		r.add_child(st)
+		_medals[m] = st
+	for e: Array in [["again", "AGAIN", 300.0], ["home", "HOME", 252.0]]:
+		var b := _make_btn(e[0], e[1], UiTheme.MINT if e[0] == "again" else UiTheme.CORAL, e[2], 84.0, "", func() -> void: pass)
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(b)
+	await get_tree().create_timer(1.0).timeout
+	if not is_instance_valid(r) or not r.is_inside_tree():
+		return
+	# The medals stay, out of sight, until one of them is won.
+	for m in _medals:
+		var st := _medals[m] as UiStage
+		if st.get_parent() == r:
+			r.remove_child(st)
+			st.visible = false
+			add_child(st)
+	page.queue_free()
 
 
 ## Paper confetti tumbling down the whole screen.
@@ -570,6 +635,20 @@ class _Confetti extends Control:
 		draw_set_transform(Vector2.ZERO)
 
 
+## Everything there will be to read (see rehearse).
+class _Rehearsal extends Control:
+	var racers: Array[String] = []
+
+	func _draw() -> void:
+		var at := Vector2(40, 200)
+		for w: Array in [["1st! 2nd! 3rd! 4th! 5th! 6th! 7th! 8th!", 84, true], ["CHECKPOINT! SPEED UP! +5!", 54, true],
+				["GO!", 190, true], ["3 2 1", 250, true], ["0123456789 + s.", 44, false], ["0123456789 s.", 32, false], ["4 5 6 7 8", 31, false]]:
+			UiTheme.draw_puffy(self, at, w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, w[1], Color.WHITE, Color.BLACK, {"sticker": true} if w[2] else {})
+		UiStage.shot(UiStage.my_cat())
+		for n in racers:
+			UiStage.shot("cat:" + str(RaceDefs.get_rival(n).get("breed", "siamese")))
+
+
 ## Title, the spinning medal (or cup) in its rays, and what she just won.
 class _PodiumHero extends Control:
 	var title := ""
@@ -581,6 +660,8 @@ class _PodiumHero extends Control:
 	var unlocked_item := ""
 	var first_gold := false
 	var record := ""
+	## The medal, if it has been made already (see rehearse).
+	var stage: UiStage
 	var _t := 0.0
 	var _mc := Vector2.ZERO
 
@@ -588,7 +669,8 @@ class _PodiumHero extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_mc = Vector2(size.x * (0.26 if unlocked_item != "" else 0.5), 246.0)
 		var what := "trophy" if is_cup_final else ("medal%d" % medal_tier if medal_tier > 0 else "star")
-		var st := UiStage.make(what)
+		var st := stage if stage else UiStage.make(what)
+		st.visible = true
 		st.position = _mc - Vector2(118, 124)
 		st.size = Vector2(236, 236)
 		st.pivot_offset = st.size * 0.5

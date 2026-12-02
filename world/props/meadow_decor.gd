@@ -24,7 +24,13 @@ enum Kind { MEADOW, BEACH, MUSHROOM, CANDY, SNOW, WIZARD, SKY, FAIRY, JUNGLE }
 const LEAF: Array[Color] = [Color(0.36, 0.64, 0.3), Color(0.44, 0.72, 0.32), Color(0.3, 0.58, 0.32)]
 
 
+## Set when a worker thread already built it (see Island.prepare).
+var prebuilt := false
+
+
 func _ready() -> void:
+	if prebuilt:
+		return
 	if terrain and not terrain.is_node_ready():
 		await terrain.ready
 	build()
@@ -40,6 +46,7 @@ func build() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var mk := MeshKit.new()
+	mk.shy = true
 	var small := MeshKit.new()
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
@@ -84,6 +91,7 @@ func build() -> void:
 				var a := rng.randf() * TAU
 				mk.sphere(Transform3D(Basis.IDENTITY, p + Vector3(cos(a) * 0.55, 0.65 + rng.randf() * 0.2, sin(a) * 0.55)), 0.09, fc, 3, 5)
 
+	mk.shy = false
 	for i in rocks:
 		var p := _spot(rng, 1.5, placed, 2.0, true)
 		if p == Vector3.INF:

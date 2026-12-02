@@ -855,8 +855,12 @@ func _draw_cat_icon(c: Vector2, s: float, col: Color) -> void:
 
 
 func _dash_emblem(idx: int, c: Vector2, side: float) -> void:
-	if not UiPuff.draw(self, "dash_%d" % idx, c, side, 36.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: _emblem_art(ci, idx, at, s)):
-		_emblem_art(self, idx, c, side / 42.0)
+	draw_emblem(self, idx, c, side)
+
+
+static func draw_emblem(canvas: CanvasItem, idx: int, c: Vector2, side: float) -> void:
+	if not UiPuff.draw(canvas, "dash_%d" % idx, c, side, 36.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: _emblem_art(ci, idx, at, s)):
+		_emblem_art(canvas, idx, c, side / 42.0)
 
 
 func _draw_dash_emblem(idx: int, c: Vector2, s: float) -> void:

@@ -156,6 +156,7 @@ func _ready() -> void:
 	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.randomize()
+	_hold_islands(true)
 	var clouds := CloudSea.new()
 	clouds.position = Vector3(0, -26.0, 0)
 	add_child(clouds)
@@ -168,6 +169,7 @@ func _ready() -> void:
 		if player.camera and player.camera.camera:
 			_saved_far = player.camera.camera.far
 			player.camera.camera.far = 5200.0
+			player.camera.open_air = true
 		player.return_offer = 0.0
 		player.void_level = ARENA_ORIGIN.y - 6.0
 		player.close_emote_wheel()
@@ -182,13 +184,21 @@ func _ready() -> void:
 	Sfx.play("sparkle", null, 1.1, -4.0)
 
 
+func _hold_islands(on: bool) -> void:
+	var st := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer if is_inside_tree() else null
+	if st:
+		st.hold = on
+
+
 func _exit_tree() -> void:
 	if active == self:
 		active = null
+	_hold_islands(false)
 	if player and is_instance_valid(player):
 		player.void_level = _saved_void_level
 		if player.camera and is_instance_valid(player.camera) and player.camera.camera:
 			player.camera.camera.far = _saved_far
+			player.camera.open_air = false
 		if player.emoted.is_connected(_on_player_emoted):
 			player.emoted.disconnect(_on_player_emoted)
 		if player.controls:
@@ -635,22 +645,21 @@ func _setup_stop_go() -> void:
 	var mk := MeshKit.new()
 	mk.jitter = 0.0
 	# Painted flush with the grass (tops at most ~1.5 cm up), so paws stay on top.
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, 0.5)), Vector3(14.0, 0.012, 24.0), Color(0.96, 0.92, 0.82))
 	# Five pastel lanes and their dividers
 	var lanes := [[-5.75, 2.5, Color(1.0, 0.72, 0.76)], [-3.0, 3.0, Color(1.0, 0.88, 0.62)], [0.0, 3.0, Color(0.74, 0.94, 0.78)], [3.0, 3.0, Color(0.70, 0.90, 1.0)], [5.75, 2.5, Color(0.84, 0.78, 1.0)]]
 	for l in lanes:
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(l[0], 0.002, 0.5)), Vector3(l[1], 0.012, 24.0), l[2])
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(l[0], -0.002, 0.5)), Vector3(l[1], 0.016, 24.0), l[2])
 	for lx in [-4.5, -1.5, 1.5, 4.5]:
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(lx, 0.006, 0.5)), Vector3(0.12, 0.008, 22.0), Color(1, 1, 1))
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(lx, 0.005, 0.5)), Vector3(0.12, 0.014, 22.0), Color(1, 1, 1))
 	# Start line (sky blue)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, START_Z)), Vector3(14.0, 0.01, 0.7), Color(0.42, 0.76, 1.0))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.010, START_Z)), Vector3(14.0, 0.016, 0.7), Color(0.42, 0.76, 1.0))
 	# Two gentle checkpoint stripes (mint & gold)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, 4.0)), Vector3(14.0, 0.01, 0.55), Color(0.45, 0.88, 0.62))
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, -3.5)), Vector3(14.0, 0.01, 0.55), Color(1.0, 0.82, 0.34))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.010, 4.0)), Vector3(14.0, 0.016, 0.55), Color(0.45, 0.88, 0.62))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.010, -3.5)), Vector3(14.0, 0.016, 0.55), Color(1.0, 0.82, 0.34))
 	# Checkered finish line at FINISH_Z
 	for i in 14:
 		var col := Color(0.18, 0.16, 0.24) if i % 2 == 0 else Color(1, 1, 1)
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(-6.5 + i * 1.0, 0.009, FINISH_Z)), Vector3(1.0, 0.012, 0.9), col)
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(-6.5 + i * 1.0, 0.012, FINISH_Z)), Vector3(1.0, 0.016, 0.9), col)
 	mk.make_instance(_game_props, "StopGoTrack").material_override = Text3D.toy(0.06, 0.85)
 	# The big traffic light beside Teacher's podium.
 	var lamps := SchoolDiorama.traffic_light(_game_props, Vector3(4.1, 0.0, -12.2), 1.35)
@@ -878,8 +887,8 @@ func _setup_copy_teacher() -> void:
 		(cm.kitten as Kitten).anim = Kitten.Anim.SIT
 	# Teacher's stage: cream top, coral skirt, gold trim and stars around it.
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, STAGE_Z)), 1.75, 1.6, STAGE_H, 28, Color(0.94, 0.46, 0.50), true, 1, Color(0.96, 0.58, 0.60))
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H - 0.06, STAGE_Z)), 1.66, 1.66, 0.08, 28, Color(1.0, 0.82, 0.30))
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H, STAGE_Z)), 1.5, 1.5, 0.02, 28, Color(1.0, 0.96, 0.88))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H - 0.06, STAGE_Z)), 1.66, 1.66, 0.07, 28, Color(1.0, 0.82, 0.30))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H, STAGE_Z)), 1.5, 1.5, 0.024, 28, Color(1.0, 0.96, 0.88))
 	for k in 8:
 		var a := TAU * k / 8.0
 		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 1.72, STAGE_H * 0.5, STAGE_Z + sin(a) * 1.72)), 0.09, Color(1.0, 0.86, 0.32), 4, 8)

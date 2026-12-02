@@ -163,10 +163,16 @@ func _build() -> void:
 		_build_rope(mk)
 	else:
 		_build_chute(chute)
+	# (Each a mesh of its own, so that only what the camera touches gives way: see CamFade.)
+	var steps := MeshKit.new()
+	steps.jitter = 0.03
+	var posts := MeshKit.new()
+	posts.jitter = 0.03
 	if tower:
-		_build_tower(mk)
+		_build_tower(mk, steps)
 	if supports and not zipline:
-		_build_supports(mk)
+		posts.shy = true
+		_build_supports(posts)
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.PLATFORM
 	body.collision_mask = 0
@@ -179,7 +185,9 @@ func _build() -> void:
 	if tower:
 		_tower_collision(body)
 	add_child(body, false, Node.INTERNAL_MODE_BACK)
-	for m: ArrayMesh in [mk.commit(), chute_mesh]:
+	for m: ArrayMesh in [mk.commit(), steps.commit(), posts.commit(), chute_mesh]:
+		if m.get_surface_count() == 0:
+			continue
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.set_meta("_slide_built", true)
@@ -225,6 +233,7 @@ func _build_chute(mk: MeshKit) -> void:
 				var p := path[i] + up * r + off
 				var nrm := -off.normalized() if pass_i == 0 else off.normalized()
 				mk.add_vertex(p, nrm, stripe if pass_i == 0 else stripe.darkened(0.12))
+			mk.pivot(base + i * ring, path[i] + up * r * 0.4, r)
 		for i in n - 1:
 			for k in ring - 1:
 				var a := base + i * ring + k
@@ -244,7 +253,9 @@ func _build_chute(mk: MeshKit) -> void:
 			var d: int = outer_base + i * ring + edge
 			var f: Array = frames[i]
 			var nrm: Vector3 = f[2]
+			var rim := mk.verts.size()
 			mk.quad(mk.verts[a], mk.verts[b], mk.verts[c], mk.verts[d], chute_color.lightened(0.2), nrm)
+			mk.pivot_like(rim, [a, b, c, d])
 
 
 func _build_supports(mk: MeshKit) -> void:
@@ -259,7 +270,7 @@ func _build_supports(mk: MeshKit) -> void:
 		s += step
 
 
-func _build_tower(mk: MeshKit) -> void:
+func _build_tower(mk: MeshKit, steps: MeshKit) -> void:
 	var h := deck_height
 	var wood := Color(0.92, 0.74, 0.5)
 	var hw := 1.25
@@ -290,10 +301,11 @@ func _build_tower(mk: MeshKit) -> void:
 	var rise := h / n
 	var run := 0.62
 	for k in n:
-		var top_y := h - (k + 1) * rise
+		# (The last step stands a little proud of the grass, not level with it.)
+		var top_y := maxf(h - (k + 1) * rise, 0.05)
 		var x0 := -hw - k * run
 		var col := wood if k % 2 == 0 else wood.darkened(0.06)
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(x0 - run * 0.5, top_y - 0.09, 0)), Vector3(run + 0.02, 0.18, 1.3), wood.darkened(0.2), col)
+		steps.box(Transform3D(Basis.IDENTITY, Vector3(x0 - run * 0.5, top_y - 0.09, 0)), Vector3(run + 0.02, 0.18, 1.3), wood.darkened(0.2), col)
 	var foot := Vector3(-hw - n * run, 0.0, 0)
 	var head := Vector3(-hw, h, 0)
 	for sz: float in [-0.7, 0.7]:
@@ -302,8 +314,8 @@ func _build_tower(mk: MeshKit) -> void:
 		var dir := b - a
 		var x := dir.normalized()
 		var bx := Basis(x, Vector3.BACK.cross(x), Vector3.BACK)
-		mk.box(Transform3D(bx, (a + b) * 0.5), Vector3(dir.length(), 0.3, 0.1), tower_color)
-		mk.box(Transform3D(bx, (a + b) * 0.5 + Vector3.UP * 0.85), Vector3(dir.length(), 0.1, 0.1), tower_color.lightened(0.15))
+		steps.box(Transform3D(bx, (a + b) * 0.5), Vector3(dir.length(), 0.3, 0.1), tower_color)
+		steps.box(Transform3D(bx, (a + b) * 0.5 + Vector3.UP * 0.85), Vector3(dir.length(), 0.1, 0.1), tower_color.lightened(0.15))
 
 
 func _tower_collision(body: StaticBody3D) -> void:

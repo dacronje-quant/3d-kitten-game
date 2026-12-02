@@ -10,15 +10,22 @@ var colors := PackedColorArray()
 var indices := PackedInt32Array()
 ## Per-vertex colour noise (0 = flat colour). Gives surfaces a hand-painted wobble.
 var jitter := 0.06
+## Shapes added while this is on make room for the camera: each shrinks away as the
+## camera comes up to it instead of filling the whole view. For treetops, bushes and
+## other soft things nobody stands on or bumps into.
+var shy := false
+var _pivots := PackedFloat32Array()   # per vertex: the middle of its shape and its size
 
 const WORLD_SHADER := preload("res://world/props/stylized_world.gdshader")
 const WORLD_SHADER_2S := preload("res://world/props/stylized_world_2s.gdshader")
+const WORLD_SHADER_SHY := preload("res://world/props/stylized_world_shy.gdshader")
 const FOLIAGE_SHADER := preload("res://world/props/foliage_sway.gdshader")
 ## Baked by tools/make_textures.gd: painterly blotches, pebbly cells and grain.
 const DETAIL_TEX := preload("res://world/props/detail_noise.png")
 
 static var _material: ShaderMaterial
 static var _material_cull_off: ShaderMaterial
+static var _material_shy: ShaderMaterial
 static var _foliage_mat: ShaderMaterial
 
 
@@ -27,6 +34,20 @@ static func material(double_sided := false) -> Material:
 		_material = _world_mat(WORLD_SHADER)
 		_material_cull_off = _world_mat(WORLD_SHADER_2S)
 	return _material_cull_off if double_sided else _material
+
+
+## For the shapes that make room for the camera (see `shy`).
+static func shy_material() -> ShaderMaterial:
+	if _material_shy == null:
+		_material_shy = _world_mat(WORLD_SHADER_SHY)
+		_material_shy.set_shader_parameter("night_amount", (material() as ShaderMaterial).get_shader_parameter("night_amount"))
+	return _material_shy
+
+
+## Tells the world's materials how dark it is (0 = day, 1 = night).
+static func set_night(amount: float) -> void:
+	for m: ShaderMaterial in [material(), material(true), shy_material()]:
+		m.set_shader_parameter("night_amount", amount)
 
 
 static func _world_mat(sh: Shader) -> ShaderMaterial:
@@ -61,6 +82,58 @@ func add_vertex(p: Vector3, n: Vector3, c: Color) -> int:
 	normals.append(n)
 	colors.append(_col(c, p))
 	return verts.size() - 1
+
+
+## The shape made of the vertices from `base` on is done.
+func _shape_done(base: int) -> void:
+	if not shy:
+		return
+	for i in range(_pivots.size(), base * 4):
+		_pivots.append(0.0)
+	var box := AABB(verts[base], Vector3.ZERO)
+	for i in range(base + 1, verts.size()):
+		box = box.expand(verts[i])
+	var c := box.get_center()
+	var r := 0.0
+	for i in range(base, verts.size()):
+		r = maxf(r, c.distance_to(verts[i]))
+	# (A long thing that lies or leans would be gone long before the camera touches it.)
+	if box.get_shortest_axis_size() < 0.02 or r > 3.4 or r > 2.2 * box.get_shortest_axis_size() and r > 1.2 and box.size.y > 1.6 * maxf(box.size.x, box.size.z):
+		r = 0.0
+	for i in range(base, verts.size()):
+		_pivots.append_array([c.x, c.y, c.z, r])
+
+
+## The same for a tube (a trunk, a chute), where every ring of vertices has a middle of its
+## own: it gets thinner where the camera is, like a straw that is squeezed. `upright`: the
+## whole height of it at once, so a trunk needs no more than two rings.
+func pivot(from: int, middle: Vector3, size: float, upright := false) -> void:
+	for i in range(_pivots.size(), from * 4):
+		_pivots.append(0.0)
+	for i in range(_pivots.size() / 4, verts.size()):
+		_pivots.append_array([middle.x, middle.y, middle.z, -size if upright else size])
+
+
+## The same for an upright thing made by hand (a door, a step): all vertices from `from` on.
+func make_room(from: int) -> void:
+	var box := AABB(verts[from], Vector3.ZERO)
+	for i in range(from + 1, verts.size()):
+		box = box.expand(verts[i])
+	var c := box.get_center()
+	var size := Vector2(box.size.x, box.size.z).length() * 0.5
+	_pivots.resize(mini(_pivots.size(), from * 4))
+	for i in range(_pivots.size(), from * 4):
+		_pivots.append(0.0)
+	for i in range(from, verts.size()):
+		_pivots.append_array([c.x, verts[i].y, c.z, -size])
+
+
+## Vertices from `from` on move along with these others.
+func pivot_like(from: int, others: Array[int]) -> void:
+	for i in others.size():
+		for k in 4:
+			_pivots.append(_pivots[others[i] * 4 + k])
+	assert(_pivots.size() == (from + others.size()) * 4)
 
 
 ## Adds a triangle facing `n` (Godot draws clockwise triangles as front faces).
@@ -120,6 +193,9 @@ func cylinder(xf: Transform3D, r0: float, r1: float, h: float, segs: int, col: C
 	var base := verts.size()
 	var tc := top_col if top_col.a > 0.0 else col
 	var base_c := col.darkened(0.11) if top_col.a == 0.0 else col
+	var thick := maxf(r0, r1) * xf.basis.x.length()
+	var tall := h * xf.basis.y.length()
+	var pole := shy and tall > thick * 3.0 and thick < 1.4 and tall < 9.0 and xf.basis.y.normalized().y > 0.9
 	for j in rings + 1:
 		var t := float(j) / rings
 		var r := lerpf(r0, r1, t)
@@ -132,6 +208,8 @@ func cylinder(xf: Transform3D, r0: float, r1: float, h: float, segs: int, col: C
 			var slope := (r0 - r1) / maxf(h, 0.001)
 			var n := Vector3(cos(a), slope, sin(a)).normalized()
 			add_vertex(xf * p, (xf.basis * n).normalized(), base_c.lerp(tc, t))
+		if pole:
+			pivot(base + j * (segs + 1), xf * (Vector3(0, y, 0) + off), thick, true)
 	for j in rings:
 		for i in segs:
 			var a := base + j * (segs + 1) + i
@@ -157,6 +235,10 @@ func cylinder(xf: Transform3D, r0: float, r1: float, h: float, segs: int, col: C
 				add_vertex(xf * (Vector3(cos(a) * r, y, sin(a) * r) + off), n.normalized(), cap_c)
 			for i in segs:
 				add_tri_idx(cc, first + i, first + (i + 1) % segs, n)
+			if pole:
+				pivot(cc, xf * (Vector3(0, y, 0) + off), thick, true)
+	if not pole:
+		_shape_done(base)
 
 
 ## Lumpy sphere (smooth normals). `squash` scales Y.
@@ -187,6 +269,7 @@ func sphere(xf: Transform3D, r: float, col: Color, rings := 8, segs := 12,
 				add_tri_idx(a, b, e, n)
 			if j != rings - 1:
 				add_tri_idx(a, e, c, n)
+	_shape_done(base)
 
 
 ## A dome (the top half of a squashed sphere) rising from xf.origin: radius `r`,
@@ -216,6 +299,7 @@ func dome(xf: Transform3D, r: float, h: float, col: Color, rings := 6, segs := 1
 	var cc := add_vertex(xf.origin, (xf.basis * Vector3.DOWN).normalized(), rc.darkened(0.2))
 	for i in segs:
 		add_tri_idx(cc, base + i, base + i + 1, xf.basis * Vector3.DOWN)
+	_shape_done(base)
 
 
 ## Triangular prism (a roof): width along X, peak height Y, length along Z. Base at xf.origin.
@@ -249,8 +333,15 @@ func commit(mesh: ArrayMesh = null) -> ArrayMesh:
 	arr[Mesh.ARRAY_NORMAL] = normals
 	arr[Mesh.ARRAY_COLOR] = colors
 	arr[Mesh.ARRAY_INDEX] = indices
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	m.surface_set_material(m.get_surface_count() - 1, material())
+	if _pivots.is_empty():
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		m.surface_set_material(m.get_surface_count() - 1, material())
+		return m
+	for i in range(_pivots.size(), verts.size() * 4):
+		_pivots.append(0.0)
+	arr[Mesh.ARRAY_CUSTOM0] = _pivots
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	m.surface_set_material(m.get_surface_count() - 1, shy_material())
 	return m
 
 

@@ -85,6 +85,10 @@ var _idle := 0.0
 ## isn't ready (the flat drawing should be used; the canvas is redrawn later).
 static func draw(canvas: CanvasItem, key: String, c: Vector2, side: float, design: float, art: Callable, alpha := 1.0) -> bool:
 	var t: Texture2D = _tex.get(key)
+	if t == null and not _tex.has(key) and not _wanted.has(key) and UiStage.enabled():
+		t = UiPictures.take("puff_" + key)
+		if t:
+			_tex[key] = t
 	if t == null:
 		_request(key, design, art, canvas)
 		return false
@@ -188,6 +192,7 @@ func _make() -> void:
 				one.fix_alpha_edges()
 				one.generate_mipmaps()
 				_tex[key] = ImageTexture.create_from_image(one)
+				UiPictures.made("puff_" + key, one)
 	_batch.clear()
 	version += 1
 	_busy = false

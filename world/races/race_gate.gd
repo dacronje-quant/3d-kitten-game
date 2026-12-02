@@ -10,7 +10,13 @@ extends Interactable
 ##     Tab 1: Island Events (3x3 illustrated grid for all 9 islands)
 ##     Tab 2: 3-Round Whisker Cup (grand championship mode!)
 
+const WARMUPS := 2
+
 @export var course_id := "home_meadow"
+
+## Build it a part per frame (its island is arriving); `built` says when it's all there.
+var gradual := false
+signal built
 
 var _beacon: Node3D
 var _crown_lit: Node3D
@@ -47,9 +53,14 @@ func _ready() -> void:
 	var c := RaceDefs.get_course(course_id)
 	prompt_label = str(c.get("arch_title", "Paw Prix"))
 	_selected_id = course_id
-	_build_arch(c)
-	_build_warmups(c)
+	if gradual:
+		await _build_arch(c)
+		await _build_warmups(c)
+	else:
+		_build_arch(c)
+		_build_warmups(c)
 	refresh_crown()
+	built.emit()
 
 
 func _build_arch(c: Dictionary) -> void:
@@ -123,11 +134,15 @@ func _build_arch(c: Dictionary) -> void:
 	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.02, 0)), Vector3(4.5, 0.06, 2.5), accent)
 	var arch := mk.make_instance(self, "StartArchMesh")
 	arch.material_override = RaceCourses.toy_material()
+	if gradual:
+		await get_tree().process_frame
 
 	# The event's name in balloon letters, riding on the beam.
 	var sign3 := Text3D.make(str(c.event_title), 0.62, Color.WHITE, accent.darkened(0.48), 0.18, span + 1.6, 0.2)
 	sign3.position = Vector3(0, pill_h + 0.06, 0.62)
 	add_child(sign3, false, Node.INTERNAL_MODE_BACK)
+	if gradual:
+		await get_tree().process_frame
 
 	# Floating rotating Trophy Beacon high above the arch (visible from the beach!).
 	_beacon = Node3D.new()
@@ -136,6 +151,8 @@ func _build_arch(c: Dictionary) -> void:
 	var cup := Text3D.trophy()
 	cup.scale = Vector3.ONE * 0.85
 	_beacon.add_child(cup)
+	if gradual:
+		await get_tree().process_frame
 
 	# Gold Crown Topper (lit when 1st place Gold Medal earned!): it sits on the cup.
 	_crown_lit = Node3D.new()
@@ -144,6 +161,8 @@ func _build_arch(c: Dictionary) -> void:
 	var cr := Text3D.crown()
 	cr.scale = Vector3.ONE * 0.62
 	_crown_lit.add_child(cr)
+	if gradual:
+		await get_tree().process_frame
 
 	# Until then the cup waits on an empty cushion.
 	_crown_dim = Node3D.new()
@@ -177,11 +196,20 @@ func _build_arch(c: Dictionary) -> void:
 		add_child(_crown_sparkles, false, Node.INTERNAL_MODE_BACK)
 
 
-func _build_warmups(c: Dictionary) -> void:
+## The coats of the two cats beside the arch.
+static func warmup_breeds(course: String) -> Array[KittenBreed]:
+	var out: Array[KittenBreed] = []
+	for r: Dictionary in RaceDefs.build_rivals_for(course).slice(0, WARMUPS):
+		out.append(load("res://kittens/breeds/%s.tres" % str(r.breed)) as KittenBreed)
+	return out
+
+
+func _build_warmups(_c: Dictionary) -> void:
 	_warmups.clear()
 	var rivals := RaceDefs.build_rivals_for(course_id)
-	var count := 2
-	for i in mini(count, rivals.size()):
+	for i in mini(WARMUPS, rivals.size()):
+		if gradual:
+			await get_tree().process_frame
 		var r: Dictionary = rivals[i]
 		var holder := Node3D.new()
 		holder.position = Vector3(-3.3 if i == 0 else 3.3, 0.0, 0.8)

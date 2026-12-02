@@ -279,7 +279,8 @@ func _finish(ok: bool) -> void:
 			elif ai.eliminated:
 				st = "out %.0fs" % ai.elim_time
 			rivals.append("%s(t%d) %s%s" % [ai.racer_name, ai.tier, st, " %dpt" % ai.score if ai.score > 0 else ""])
-	print("RACEBOT %-16s %s  time=%.1fs rank=%d falls=%d %s knocks=%d pos=(%.1f,%.1f,%.1f)" % [arena.course_id, "OK  " if ok else "STUCK",
-		elapsed, arena._player_rank, player.falls, falls_at, knocks, _last_pos.x, _last_pos.y, _last_pos.z])
-	print("        rivals: ", "  ".join(rivals))
-	finished.emit({"ok": ok, "time": elapsed, "falls": falls_at, "rank": arena._player_rank, "knocks": knocks})
+	# (The caller prints it: printing in the middle of the finish would itself cost a frame.)
+	var said := "RACEBOT %-16s %s  time=%.1fs rank=%d falls=%d %s knocks=%d pos=(%.1f,%.1f,%.1f)" % [arena.course_id, "OK  " if ok else "STUCK",
+		elapsed, arena._player_rank, player.falls, falls_at, knocks, _last_pos.x, _last_pos.y, _last_pos.z] + "
+        rivals: " + "  ".join(rivals)
+	finished.emit({"ok": ok, "said": said, "time": elapsed, "falls": falls_at, "rank": arena._player_rank, "knocks": knocks})

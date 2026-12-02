@@ -15,10 +15,13 @@ extends Landmark
 
 var _built := false
 var _pending := false
+## Set when a worker thread already built it (see Island.prepare).
+var prebuilt := false
 
 
 func _ready() -> void:
-	build()
+	if not prebuilt:
+		build()
 
 
 func _queue_build() -> void:
@@ -61,6 +64,7 @@ func build() -> void:
 	rng.seed = seed
 	var solid := MeshKit.new()
 	var deco := MeshKit.new()
+	deco.shy = true
 	var glow := MeshKit.new()
 	glow.jitter = 0.0
 	_shape(solid, deco, glow, rng)
@@ -130,7 +134,7 @@ static func windows(mk: MeshKit, y: float, r: float, count: int, col: Color, w :
 		var b := Basis(Vector3.UP, -a + PI * 0.5)
 		var p := Vector3(cos(a) * (r + 0.02), y, sin(a) * (r + 0.02))
 		mk.box(Transform3D(b, p), Vector3(w, h, 0.08), col)
-		mk.cylinder(Transform3D(b * Basis(Vector3.RIGHT, PI * 0.5), p + Vector3.UP * h * 0.5 - b.z * 0.04), w * 0.5, w * 0.5, 0.08, 8, col, true)
+		mk.cylinder(Transform3D(b * Basis(Vector3.RIGHT, PI * 0.5), p + Vector3.UP * h * 0.5 - b.z * 0.034), w * 0.5, w * 0.5, 0.068, 8, col, true)
 
 
 ## A pennant flag on a pole.

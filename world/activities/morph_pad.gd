@@ -26,7 +26,7 @@ func _build_visuals() -> void:
 	var mk := MeshKit.new()
 	mk.jitter = 0.0
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.04, 0)), 1.05, 1.12, 0.12, 20, Color(0.96, 0.94, 0.98))
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.11, 0)), 0.88, 0.88, 0.05, 20, pad_color)
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.125, 0)), 0.88, 0.88, 0.05, 20, pad_color)
 	mk.make_instance(self, "Base")
 
 	_ring = Node3D.new()

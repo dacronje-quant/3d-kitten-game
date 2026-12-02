@@ -147,7 +147,7 @@ func _exterior(mk: MeshKit, glow: MeshKit, body: StaticBody3D) -> void:
 		var b := Basis(Vector3(0, 0, 1), atan2(run.y * side, run.x * side))
 		var xf := Transform3D(b, (ridge + eave) * 0.5 + b.y * 0.11)
 		mk.box(xf, Vector3(run.length() + 0.1, 0.22, d + over * 2.0), roof_color.darkened(0.15), roof_color)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, roof_y + 2.42, 0)), Vector3(0.35, 0.25, d + over * 2.0), roof_color.darkened(0.25))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, roof_y + 2.42, 0)), Vector3(0.35, 0.25, d + over * 2.0 + 0.04), roof_color.darkened(0.25))
 	var rcs := CollisionShape3D.new()
 	var roof := ConvexPolygonShape3D.new()
 	roof.points = PackedVector3Array([
@@ -192,7 +192,7 @@ func _exterior(mk: MeshKit, glow: MeshKit, body: StaticBody3D) -> void:
 	# Ceiling (keeps the camera inside the room).
 	var iw := w - 2.0 * T
 	var idp := d - 2.0 * T
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, y0 + h - 0.06, 0)), Vector3(iw, 0.12, idp), Color(1.0, 0.97, 0.9))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, y0 + h - 0.066, 0)), Vector3(iw, 0.12, idp), Color(1.0, 0.97, 0.9))
 	_box_shape(body, Vector3(iw, 0.12, idp), Vector3(0, y0 + h - 0.06, 0))
 	for k in 3:
 		mk.box(Transform3D(Basis.IDENTITY, Vector3(-iw * 0.33 + iw * 0.33 * k, y0 + h - 0.2, 0)), Vector3(0.18, 0.18, idp), timber.lightened(0.15))
@@ -335,7 +335,7 @@ func _interior(mk: MeshKit, props: StaticBody3D) -> void:
 		var inside := Color(0.85, 0.55, 0.3) if k == 0 else Color(0.55, 0.8, 1.0)
 		mk.cylinder(Transform3D(Basis.IDENTITY, bp + Vector3(0, 0.1, 0)), 0.2, 0.2, 0.065, 12, inside, false, 1, inside)
 		mk.cylinder(Transform3D(Basis.IDENTITY, bp + Vector3(0, 0.165, 0)), 0.2, 0.2, 0.001, 12, inside, true, 1, inside)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(-ix + 0.45, y0 + 0.01, iz - 0.85)), Vector3(0.75, 0.02, 1.35), Color(0.95, 0.85, 0.55))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(-ix + 0.45, y0 + 0.022, iz - 0.85)), Vector3(0.75, 0.02, 1.35), Color(0.95, 0.85, 0.55))
 
 	# Wardrobe (outfits come later) between the mirror and the bowls.
 	var wd := Vector3(-ix + 0.32, y0 + 1.1, 0.95)
@@ -559,4 +559,4 @@ func _process(delta: float) -> void:
 	for i in _flames.get_child_count():
 		var f := _flames.get_child(i) as Node3D
 		f.scale = Vector3(1.0, 1.0 + 0.2 * sin(_t * (10.0 + i * 3.0) + i) + 0.08 * sin(_t * 25.0 + i), 1.0)
-	_fire_light.light_energy = 1.3 + 0.3 * sin(_t * 12.0) + 0.15 * sin(_t * 29.0)
+	_fire_light.light_energy = 1.3 + 0.11 * sin(_t * 2.7) + 0.06 * sin(_t * 5.1)

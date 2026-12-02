@@ -61,4 +61,6 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 	deco.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 26.0, 0)), 3.3, Color(0.34, 0.65, 0.32), 6, 10, 0.12, 3.0, 0.7)
 	# Steps carved up the front face.
 	for k in 6:
+		var step := deco.verts.size()
 		deco.box(Transform3D(Basis.IDENTITY, Vector3(0, k * 0.55 + 0.27, 5.6 + 1.6 - k * 0.32)), Vector3(2.2, 0.55, 0.6), STONE.lightened(0.05), MOSS)
+		deco.make_room(step)

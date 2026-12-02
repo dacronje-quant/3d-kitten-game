@@ -24,9 +24,25 @@ vec3 srgb_to_linear(vec3 c) {
 }
 
 void vertex() {
+#ifdef SHY
+	// CUSTOM0: the middle of the shape this vertex belongs to, and its size (0 = stays,
+	// below 0 = an upright pole, whose height doesn't matter).
+	if (CUSTOM0.w != 0.0) {
+		vec3 to = CAMERA_POSITION_WORLD - (MODEL_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;
+		if (CUSTOM0.w < 0.0) {
+			to.y = max(abs(to.y) - 7.0, 0.0);
+		}
+		VERTEX = mix(CUSTOM0.xyz, VERTEX, smoothstep(0.15, CUSTOM0.w < 0.0 ? 0.9 : 1.5, length(to) - abs(CUSTOM0.w)));
+	}
+#endif
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_wnormal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
+
+#ifdef CAM_FADE
+// The see-through copy used while the camera passes close by (see cam_fade.gd).
+uniform float cam_fade = 1.0;
+#endif
 
 void fragment() {
 	vec3 alb = srgb_to_linear(COLOR.rgb);
@@ -104,10 +120,18 @@ void fragment() {
 
 	ROUGHNESS = mix(mix(0.86, 0.6, snow), 0.26, wet);
 	SPECULAR = mix(0.28 + snow * 0.2, 0.66, wet);
-	// Snow glitter: a few grains twinkle as the camera moves past them.
-	float glint_seed = fract(d.b * 17.0 + d.g * 7.0 + dot(VIEW, vec3(2.3, 1.7, 3.1)));
-	float glit = step(0.965, glint_seed) * step(0.55, d.b) * snow * near_k;
+	// Snow glitter: here and there a soft star the size of a coin glows up and fades
+	// again by itself. (It must never depend on the view: that turned every pale
+	// floor into a storm of blinking pixels as soon as the camera moved.)
+	vec2 gp = v_world.xz * 1.6;
+	float gh = fract(sin(dot(floor(gp), vec2(12.9898, 78.233))) * 43758.5453);
+	vec2 gc = fract(gp) - 0.5 - (vec2(fract(gh * 37.0), fract(gh * 91.0)) - 0.5) * 0.7;
+	float gw = pow(0.5 + 0.5 * sin(TIME * (0.8 + gh) + gh * 60.0), 5.0);
+	float glit = smoothstep(0.055, 0.0, length(gc)) * step(0.72, gh) * gw * snow * (1.0 - smoothstep(7.0, 16.0, dist));
 	EMISSION = vec3(0.9, 0.95, 1.0) * glit * 0.6;
 	RIM = 0.12;
 	RIM_TINT = 0.55;
+#ifdef CAM_FADE
+	ALPHA = cam_fade;
+#endif
 }

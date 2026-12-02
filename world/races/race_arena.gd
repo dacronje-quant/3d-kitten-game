@@ -42,6 +42,7 @@ var _podium_cam: Camera3D
 var _podium_t := 0.0
 var _fireworks: CPUParticles3D
 var _cloud_sea: CloudSea
+var _fade: CamFade
 var _saved_far := 1400.0
 
 var _return_xf := Transform3D.IDENTITY
@@ -89,10 +90,13 @@ func _ready() -> void:
 	var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
 	if streamer:
 		_saved_pinned = streamer.pinned
+		streamer.hold = true
 	_build_hud()
 	_build_fireworks()
 	_cloud_sea = CloudSea.new()
 	add_child(_cloud_sea)
+	_fade = CamFade.new()
+	add_child(_fade)
 	if player:
 		if player.activity:
 			player.end_activity()
@@ -100,6 +104,7 @@ func _ready() -> void:
 			# From this high up the sea reaches much further than at home.
 			_saved_far = player.camera.camera.far
 			player.camera.camera.far = 5200.0
+			player.camera.open_air = true
 		player.race_base_moves_only = true
 		player.return_offer = 0.0
 		player.close_emote_wheel()
@@ -120,6 +125,7 @@ func _exit_tree() -> void:
 	var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer if is_inside_tree() else null
 	if streamer:
 		streamer.pinned = _saved_pinned
+		streamer.hold = false
 	if _flash_layer and is_instance_valid(_flash_layer):
 		_flash_layer.queue_free()
 
@@ -137,6 +143,7 @@ func _hand_back_player() -> void:
 		player.controls.block_rect = Rect2()
 	if player.camera and player.camera.camera:
 		player.camera.camera.far = _saved_far
+		player.camera.open_air = false
 		player.camera.camera.current = true
 
 
@@ -225,6 +232,7 @@ func _load_round(cid: String) -> void:
 	_course_root.name = "Course_" + cid
 	add_child(_course_root)
 	_course_data = RaceCourses.build_course(_course_root, cid)
+	_fade.watch(_course_root)
 
 	# Wire course signals (checkpoints, scoring rings, finish line / crown).
 	for cp in (_course_data.get("checkpoints", []) as Array):
@@ -300,6 +308,10 @@ func _load_round(cid: String) -> void:
 	_showdown_tempo = 0
 	_player_done_t = INF
 	hud.set_course(cid, cup_mode, cup_round + 1, int(cup_points.get("You", 0)))
+	var names: Array[String] = []
+	for ai in _rivals:
+		names.append(ai.racer_name)
+	hud.rehearse(names)
 	_warp_flash(course.get("launch_color", Color.WHITE))
 	Sfx.play("sparkle", null, 1.15, -4.0)
 

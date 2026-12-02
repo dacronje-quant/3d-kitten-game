@@ -40,7 +40,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	add_to_group("night_shader")
-	_ensure_shared_assets()
+	ensure_shared_assets()
 	var terrain := get_parent().get_node_or_null("Terrain") as IslandTerrain
 	if terrain:
 		_build_hub_reef_and_kelp(terrain)
@@ -65,7 +65,7 @@ func set_night_amount(amount: float) -> void:
 static func build_island_reef(island: Island, terrain: IslandTerrain) -> Node3D:
 	if island == null or terrain == null or island.floating:
 		return null
-	_ensure_shared_assets()
+	ensure_shared_assets()
 	var root := Node3D.new()
 	root.name = "IslandSeaLife"
 	island.add_child(root)
@@ -567,7 +567,7 @@ func _process(delta: float) -> void:
 # Shared procedural meshes & lightweight shaders (built once)
 # ---------------------------------------------------------------------------
 
-static func _ensure_shared_assets() -> void:
+static func ensure_shared_assets() -> void:
 	if _fish_mesh != null:
 		return
 	# Tropical fish mesh (white vertex colors so instance_color tints cleanly).

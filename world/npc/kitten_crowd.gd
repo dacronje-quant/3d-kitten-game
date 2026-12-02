@@ -62,6 +62,10 @@ func _spawn_all() -> void:
 		k.name = "Crowd_" + k.display_name
 		k.breed = random_breed()
 		k.outfit = random_outfit()
+		await Kitten.warm(k.breed)
+		if not is_inside_tree():
+			k.free()
+			return
 		k.rotation.y = _rng.randf() * TAU
 		add_child(k)
 		k.global_position = p

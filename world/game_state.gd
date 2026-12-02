@@ -71,6 +71,8 @@ var _hit_stop_count := 0
 
 func _ready() -> void:
 	fresh = "--fresh" in OS.get_cmdline_user_args() or Engine.is_editor_hint()
+	if not Engine.is_editor_hint():
+		UiPictures.open()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--breed="):
 			player_breed = "res://kittens/breeds/%s.tres" % a.substr(8)

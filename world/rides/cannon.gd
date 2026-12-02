@@ -147,11 +147,11 @@ func _target(id: String) -> Transform3D:
 		var hub := get_tree().get_first_node_in_group("hub_landing") as Node3D
 		return hub.global_transform if hub else Transform3D.IDENTITY
 	var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
-	var isl := streamer.ensure_loaded(id) if streamer else null
-	if isl:
-		return isl.landing_transform()
-	var d := streamer.find(id) if streamer else null
-	return d.global_transform if d else global_transform
+	if streamer and streamer.find(id):
+		# It builds itself while she flies: loading it here would freeze the shot.
+		streamer.preload_island(id)
+		return streamer.landing_of(id)
+	return global_transform
 
 
 ## Keeps the island she's flying to loaded until she lands ("" releases).
@@ -258,6 +258,10 @@ func _fly(p: KittenPlayer, delta: float) -> void:
 	p.kitten.anim = Kitten.Anim.LOAF
 	p.kitten.rotation.x = -_ft * 9.0
 	if u >= 1.0:
+		var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
+		if streamer and _choices[_choice] != "home_meadow":
+			# (It's there by now; but never drop her on nothing.)
+			streamer.ensure_loaded(_choices[_choice])
 		var dir := Vector3(hz.x, 0, hz.z).normalized()
 		p.kitten.rotation.x = 0.0
 		p.end_activity(dir * 2.0 + Vector3.UP * 3.0)

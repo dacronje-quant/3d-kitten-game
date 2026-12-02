@@ -15,7 +15,14 @@ extends Node3D
 ##   --noui                  hide the touch controls and HUD
 ##   --racetest              check every Paw Prix menu, reward and event hook (PASS/FAIL)
 ##   --racebot=all           play the Paw Prix courses for real with a bot (PASS/FAIL); or one
-##                           course id; add --racebot-runs=N and --racebot-kid
+##                           course id; add --racebot-runs=N and --racebot-kid, and --watch to list
+##                           whatever blocks or jerks the camera (and, in a window, long frames)
+##   --flickerprobe=DIR[,races]   photograph hundreds of spots to look for shimmer (windowed)
+##   --overlapscan[=races]   look for surfaces lying on top of each other, which shimmer (PASS/FAIL)
+##   --arrivetest            sail up to every island; nothing may freeze while it comes in (windowed)
+##   --strolltest[=id]       run about in the hub and on the islands, noting camera jerks and
+##                           whatever flies past right in front of it
+##   --picturemiss           list, on quitting, the icons that aren't in the picture book (see UiPictures)
 ##   --menutaptest           tap through every menu with real touches (PASS/FAIL)
 ##   --race=ID --racegate --racecard=ID --racepodium=ID --racecup=ROUNDS   open a race / its menus (screenshots)
 ##   --night / --day         start at night or by day
@@ -115,6 +122,12 @@ func _ready() -> void:
 	# Sea friends come from the start: a fin by the dock shows the way.
 	_show_dolphin_hint()
 	_setup_wave1_props()
+	# Nothing flies past right in front of the camera.
+	var fade := CamFade.new()
+	fade.name = "CamFade"
+	add_child(fade)
+	fade.watch_world.call_deferred(self, func(n: Node) -> bool:
+		return n == $Horizon or n is CanvasLayer or n is SeaLife or n is RaceArena or n is SchoolArena)
 	if args.has("report"):
 		if climb.report.is_empty():
 			print("(climb is baked: regenerate in the editor or run tools/bake_world.gd for the hop report)")
@@ -198,6 +211,26 @@ func _apply_args() -> void:
 		_race_test()
 	if args.has("racebot"):
 		_race_bot_test()
+	if args.has("flickerprobe"):
+		var fp := FlickerProbe.new()
+		var v := str(args.flickerprobe).split(",")
+		fp.dir = v[0]
+		fp.what = v[1] if v.size() > 1 else "all"
+		fp.meadow = self
+		fp.player = player
+		fp.streamer = streamer
+		add_child(fp)
+		fp.run()
+	if args.has("bake-all"):
+		UiPictures.bake_all(get_tree())
+	if args.has("picturemiss"):
+		tree_exiting.connect(func() -> void: print("MADE ON THE SPOT: ", ", ".join(UiPictures.missed)))
+	if args.has("strolltest"):
+		_stroll_test()
+	if args.has("arrivetest"):
+		_arrive_test()
+	if args.has("overlapscan"):
+		_overlap_scan()
 	if args.has("menutaptest"):
 		var mt := MenuTapTest.new()
 		mt.meadow = self
@@ -330,7 +363,7 @@ func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
 		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
-		"race", "racetest", "racebot", "menutaptest", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
+		"race", "racetest", "racebot", "menutaptest", "bake-all", "overlapscan", "arrivetest", "strolltest", "flickerprobe", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
 		"emotewheel", "worldmap", "settings", "ridepicker", "teacher", "toast", "schoolplay", "schoolwin", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
 		if args.has(k):
 			return true
@@ -2146,7 +2179,7 @@ func _sprinta_test() -> void:
 	can._choices = ["candy_clouds"]
 	can._choice = 0
 	can._aim(player)
-	var ok_preload := streamer._pending.has("candy_clouds") or streamer.loaded.has("candy_clouds")
+	var ok_preload := streamer._pending.has("candy_clouds") or streamer._coming.has("candy_clouds") or streamer.loaded.has("candy_clouds")
 	results.append(["cannon_preload", ok_preload, "pending=%s loaded=%s" % [streamer._pending.has("candy_clouds"), streamer.loaded.has("candy_clouds")]])
 
 	var all_ok := true
@@ -2505,20 +2538,196 @@ func _race_bot_test() -> void:
 				all_ok = false
 				print("RACEGROUND %-14s FAIL  %s" % [cid, ", ".join(bad)])
 			player.falls = 0
-			arena.skip_countdown()
+			if args.has("watch"):
+				# (Like the real thing, or what is got ready behind the numbers looks like a stall.)
+				while arena.phase == "countdown":
+					await get_tree().physics_frame
+			else:
+				arena.skip_countdown()
 			var b := RaceBot.new()
 			b.time_limit = float(args.get("bot-time", 150.0))
 			b.skill = 0.35 if args.has("racebot-kid") else 1.0
 			b._rng.seed = 100 + _r
 			add_child(b)
+			var watch: CamWatch
+			if args.has("watch"):
+				watch = CamWatch.new()
+				CamWatch.STALL_MS = float(args.get("stall-ms", 24.0))
+				watch.arena = arena
+				watch.player = player
+				add_child(watch)
 			b.start(player, arena)
 			var rep: Dictionary = await b.finished
 			all_ok = all_ok and bool(rep.ok)
 			b.queue_free()
+			if watch:
+				# (The finish itself too: the podium, the portraits, the prizes.)
+				await _wait(2.5)
+			print(rep.said)
+			if watch:
+				for line in watch.report():
+					print("  ", line)
+				print("WATCH %-15s worst block %d%%  %d notes" % [cid, roundi(watch.worst_block * 100.0), watch.events.size()])
+				watch.queue_free()
 			arena.return_to_island(true)
 			await _wait(0.1)
 	print("RACEBOTTEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)
+
+
+## Runs about like a child for a while in the hub and on each island (`--strolltest`),
+## and notes whatever jerks the camera or flies past right in front of it.
+func _stroll_test() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(args.get("stroll-seed", 5))
+	var only := str(args.strolltest) if args.strolltest is String else "all"
+	await _wait(1.0)
+	var jerks := 0
+	for id: String in ["home_meadow"] + streamer.distant.map(func(d: DistantIsland) -> String: return d.island_id()):
+		if only != "all" and only != id:
+			continue
+		var root: Node3D = self
+		var mid := Vector3.ZERO
+		var reach := 30.0
+		if id != "home_meadow":
+			streamer.pinned = id
+			var isl := streamer.ensure_loaded(id)
+			root = isl
+			mid = isl.global_position
+			reach = isl.radius * 0.7
+			player.place_at(isl.landing_transform().origin + Vector3.UP * 0.5)
+			await _wait(0.8)
+		var watch := CamWatch.new()
+		watch.roaming = true
+		watch.arena = root
+		watch.player = player
+		add_child(watch)
+		player.ai_active = true
+		var t := 0.0
+		var goal := player.global_position
+		var fresh := 0.0
+		while t < float(args.get("stroll-time", 45.0)):
+			await get_tree().physics_frame
+			var dt := get_physics_process_delta_time()
+			t += dt
+			fresh -= dt
+			var to := (goal - player.global_position) * Vector3(1, 0, 1)
+			if fresh <= 0.0 or to.length() < 1.5:
+				fresh = rng.randf_range(1.5, 5.0)
+				var a := rng.randf() * TAU
+				goal = mid + Vector3(cos(a), 0, sin(a)) * rng.randf_range(4.0, reach)
+			if player.activity:
+				player.end_activity()
+			player.ai_move = to.normalized()
+			player.ai_jump = fmod(t, 2.3) < 0.2
+			# (A thumb on the screen now and then.)
+			if fmod(t, 7.0) < 1.2:
+				follow.yaw += dt * 1.6
+		player.ai_active = false
+		for line in watch.report():
+			print("  ", line)
+			jerks += 1 if line.begins_with("JERK") else 0
+		print("STROLL %-16s worst block %d%%  %d notes" % [id, roundi(watch.worst_block * 100.0), watch.events.size()])
+		watch.queue_free()
+	print("STROLLTEST ", "PASS" if jerks == 0 else "FAIL")
+	get_tree().quit(0 if jerks == 0 else 1)
+
+
+## Sails up to each island and notes the longest frame while it comes in (`--arrivetest`,
+## in a window, best with --disable-vsync): nothing may freeze.
+func _arrive_test() -> void:
+	var all_ok := true
+	await _wait(3.0)
+	Engine.max_fps = 0
+	for d in streamer.distant:
+		var id := d.island_id()
+		var away := (d.global_position * Vector3(1, 0, 1)).normalized()
+		if player.activity:
+			player.end_activity()
+		player.place_at(d.global_position * Vector3(1, 0, 1) - away * (d.radius + 95.0) + Vector3.UP * 0.5)
+		var worst := 0.0
+		var slow := 0
+		var t0 := Time.get_ticks_usec()
+		var last := t0
+		var came := -1.0
+		while last - t0 < 12_000_000 and (came < 0.0 or (last - t0) / 1e6 < came + 2.5):
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			var ms := (now - last) / 1000.0
+			last = now
+			if now - t0 > 300_000:
+				worst = maxf(worst, ms)
+				slow += 1 if ms > 17.5 else 0
+			if came < 0.0 and streamer.loaded.has(id):
+				came = (now - t0) / 1e6
+		var ok := came >= 0.0 and worst < 50.0
+		# It has to be the same island as one loaded in one go: her saved coins, yarn and
+		# chests are known by their place in it.
+		if came >= 0.0:
+			var whole := (load(d.island_scene) as PackedScene).instantiate() as Island
+			whole.visible = false
+			d.add_child(whole)
+			var a := _saved_things(streamer.loaded[id])
+			var b := _saved_things(whole)
+			if a != b:
+				ok = false
+				print("   %d saved things here, %d in the scene, e.g. %s" % [a.size(), b.size(), str(a.slice(0, 2)) + " / " + str(b.slice(0, 2))])
+			whole.free()
+		all_ok = all_ok and ok
+		print("ARRIVE %-16s %s  there after %.1f s, longest frame %.0f ms, %d over 17 ms" % [id, "PASS" if ok else "FAIL", came, worst, slow])
+	print("ARRIVETEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+func _saved_things(isl: Island) -> Array:
+	var out: Array = []
+	for n in isl.find_children("*", "Area3D", true, false):
+		if n is FishCoin and (n as FishCoin).persistent or n is GoldenYarn or n is TreasureChest:
+			out.append(Game.id_for(n))
+	out.sort()
+	return out
+
+
+## Surfaces that would shimmer: the hub, the islands, the races, the school.
+func _overlap_scan() -> void:
+	var only := str(args.overlapscan) if args.overlapscan is String else "all"
+	var bad := 0
+	await _wait(0.6)
+	if only in ["all", "hub"]:
+		var o := OverlapScan.new()
+		o.scan(self)
+		bad += o.report("home_meadow")
+	if only in ["all", "races"]:
+		for c in RaceDefs.COURSES:
+			var arena := RaceArena.enter(player, null, str(c.id), false)
+			await _wait(0.3)
+			var o := OverlapScan.new()
+			o.scan(arena)
+			bad += o.report("race " + str(c.id))
+			arena.return_to_island(true)
+			await _wait(0.1)
+	if only in ["all", "school"]:
+		for id in ["stop_go", "copy_teacher", "color_dash"]:
+			SchoolArena.enter(player, get_node_or_null("CatSchool") as Node3D, id)
+			await _wait(0.4)
+			var o := OverlapScan.new()
+			o.scan(SchoolArena.active)
+			bad += o.report("class " + id)
+			SchoolArena.active.return_to_school()
+			await _wait(0.2)
+	if only in ["all", "islands"]:
+		for c in RaceDefs.COURSES:
+			if str(c.id) == "home_meadow":
+				continue
+			streamer.pinned = str(c.id)
+			var isl := streamer.ensure_loaded(str(c.id))
+			await _wait(0.6)
+			var o := OverlapScan.new()
+			if is_instance_valid(isl):
+				o.scan(isl)
+			bad += o.report("island " + str(c.id))
+	print("OVERLAPSCAN ", "PASS" if bad == 0 else "FAIL", "  ", bad)
+	get_tree().quit(0 if bad == 0 else 1)
 
 
 ## Every spot the arena can put her: is there ground right under it?

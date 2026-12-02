@@ -112,7 +112,13 @@ func _ready() -> void:
 		if a.begins_with("--tower-seed="):
 			forced = int(a.substr(13))
 	seed = forced if forced >= 0 else randi() % 100000
-	generate.call_deferred(owner)
+	var isl := owner as Island
+	if isl and isl.staged:
+		# (Arriving bit by bit: the climb gets a frame of its own.)
+		await get_tree().process_frame
+		generate(owner)
+	else:
+		generate.call_deferred(owner)
 
 
 ## The three chests at the top (pick-one climbs), or null.

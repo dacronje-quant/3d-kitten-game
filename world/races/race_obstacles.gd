@@ -556,7 +556,7 @@ class RaceTilter extends AnimatableBody3D:
 			for k in 4:
 				var z := lerpf(-length * 0.4, length * 0.4, float(k) / 3.0)
 				mk.cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, z - 0.12)), radius * 1.03, radius * 1.03, 0.24, 16, color.darkened(0.22), false)
-			mk.make_instance(self, "LogMesh")
+			mk.make_instance(self, "LogMesh").set_meta("ground", true)
 			var cs := CollisionShape3D.new()
 			var cyl := CylinderShape3D.new()
 			cyl.radius = radius
@@ -566,7 +566,7 @@ class RaceTilter extends AnimatableBody3D:
 			add_child(cs)
 		else:
 			mk.box(Transform3D.IDENTITY, Vector3(width, 0.42, length), color, color.lightened(0.18))
-			mk.make_instance(self, "SeesawMesh")
+			mk.make_instance(self, "SeesawMesh").set_meta("ground", true)
 			var cs := CollisionShape3D.new()
 			var b := BoxShape3D.new()
 			b.size = Vector3(width, 0.42, length)
@@ -1121,7 +1121,8 @@ class RaceZone extends Node3D:
 	const BOOST_SHADER := """
 shader_type spatial;
 render_mode specular_schlick_ggx;
-// Bright chevrons rushing along a strip (-Z is the way it whooshes her).
+// Bright chevrons gliding along a strip (-Z is the way it whooshes her). Calm on
+// purpose: fast bright bands across half the screen are just flicker.
 uniform vec3 col_a : source_color = vec3(0.2, 0.8, 0.5);
 uniform vec3 col_b : source_color = vec3(1.0, 0.85, 0.3);
 uniform float rows = 4.0;
@@ -1130,13 +1131,15 @@ uniform float solid = 1.0;
 void fragment() {
 	float v = UV.y * rows + TIME * speed - abs(UV.x - 0.5) * 1.5;
 	float s = fract(v);
-	float w = fwidth(v) * 1.2;
+	float w = max(fwidth(v) * 1.5, 0.10);
 	float chev = smoothstep(0.0, w, s) * (1.0 - smoothstep(0.42, 0.42 + w, s));
+	// Too far away to tell them apart: one even colour.
+	chev = mix(chev, 0.36, smoothstep(0.20, 0.60, fwidth(v)));
 	float edge = smoothstep(0.0, 0.07, UV.x) * smoothstep(1.0, 0.93, UV.x);
 	float ends = smoothstep(0.0, 0.10, UV.y) * smoothstep(1.0, 0.90, UV.y);
 	vec3 base = mix(vec3(1.0), col_a, edge);
-	ALBEDO = mix(base, col_b, chev * edge);
-	EMISSION = mix(col_a * 0.18, col_b * 0.75, chev) * edge * ends;
+	ALBEDO = mix(base, col_b, chev * edge * 0.78);
+	EMISSION = mix(col_a * 0.18, col_b * 0.50, chev) * edge * ends;
 	ROUGHNESS = 0.3;
 	ALPHA = mix(chev * 0.55, 1.0, solid) * ends;
 }
@@ -1164,7 +1167,7 @@ void fragment() {
 		add_child(mi)
 
 	func _build_speed_boost() -> void:
-		_strip(Vector2(zone_size.x, zone_size.z), color_a, color_b, maxf(2.0, roundf(zone_size.z / 1.6)), 1.2 + boost_power * 0.25, true)
+		_strip(Vector2(zone_size.x, zone_size.z), color_a, color_b, maxf(2.0, roundf(zone_size.z / 1.6)), 0.55 + boost_power * 0.06, true)
 		var mk := MeshKit.new()
 		mk.jitter = 0.0
 		for sx: float in [-1.0, 1.0]:
@@ -1198,7 +1201,7 @@ void fragment() {
 		add_child(parts)
 
 	func _build_ice() -> void:
-		_strip(Vector2(zone_size.x, zone_size.z), Color(0.80, 0.95, 1.0), Color(1, 1, 1), 7.0, 1.5, false)
+		_strip(Vector2(zone_size.x, zone_size.z), Color(0.80, 0.95, 1.0), Color(1, 1, 1), 7.0, 0.55, false)
 
 	func _build_score_ring() -> void:
 		_spin_node = Node3D.new()
@@ -1231,7 +1234,7 @@ void fragment() {
 		for k in 24:
 			var a := TAU * float(k) / 24.0
 			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 5.5, 0.12, sin(a) * 5.5)), 0.28, Color.WHITE if k % 2 == 0 else Color(0.58, 0.88, 1.0), 6, 10)
-		mk.make_instance(self, "SnowTeleporter")
+		mk.make_instance(self, "SnowTeleporter").set_meta("ground", true)
 		# A swirl of snow turning in the middle.
 		_spin_node = Node3D.new()
 		_spin_node.position.y = 0.18
@@ -1279,9 +1282,10 @@ void fragment() {
 	## can never drop her through a gap in the course.
 	func _build_checkpoint() -> void:
 		var mk := MeshKit.new()
+		var floor_mk := MeshKit.new()
 		var hw := zone_size.x * 0.5
 		var slab := Vector3(zone_size.x - 0.7, 0.5, SLAB_DEPTH)
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -0.22, 0)), slab, color_a.darkened(0.12), Color(1.0, 0.98, 0.93))
+		floor_mk.box(Transform3D(Basis.IDENTITY, Vector3(0, -0.22, 0)), slab, color_a.darkened(0.12), Color(1.0, 0.98, 0.93))
 		var body := StaticBody3D.new()
 		body.collision_layer = Layers.WORLD
 		body.collision_mask = 0
@@ -1296,7 +1300,7 @@ void fragment() {
 			var cells := 14
 			for i in cells:
 				if i % 2 == 0:
-					mk.box(Transform3D(Basis.IDENTITY, Vector3(lerpf(-slab.x * 0.5, slab.x * 0.5, (float(i) + 0.5) / cells), 0.035, e * (SLAB_DEPTH * 0.5 - 0.2))),
+					floor_mk.box(Transform3D(Basis.IDENTITY, Vector3(lerpf(-slab.x * 0.5, slab.x * 0.5, (float(i) + 0.5) / cells), 0.035, e * (SLAB_DEPTH * 0.5 - 0.2))),
 						Vector3(slab.x / cells, 0.02, 0.4), color_a)
 		# The big paw print lights up gold once she's been here.
 		_mark = MeshInstance3D.new()
@@ -1311,6 +1315,7 @@ void fragment() {
 		_mark_mat.emission_energy_multiplier = 0.25
 		_mark.material_override = _mark_mat
 		_mark.position = Vector3(0, 0.035, 0)
+		_mark.set_meta("ground", true)
 		add_child(_mark)
 		for sx: float in [-1.0, 1.0]:
 			for k in 6:
@@ -1324,14 +1329,18 @@ void fragment() {
 			mk.prism(Transform3D(Basis(Vector3.BACK, PI), Vector3(x, y, 0)), Vector3(0.80, 0.70, 0.12), color_a if i % 2 == 0 else color_b)
 			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(x, y, 0)), 0.10, Color.WHITE, 5, 8)
 		mk.make_instance(self, "CheckpointArch")
+		floor_mk.make_instance(self, "CheckpointSlab").set_meta("ground", true)
 
-	func _finish_floor(mk: MeshKit, z0: float) -> void:
+	func _finish_floor(z0: float) -> void:
+		var mk := MeshKit.new()
+		mk.jitter = 0.0
 		var cells := 12
 		var cw := zone_size.x / float(cells)
 		for i in cells:
 			for j in 3:
 				var col := Color(0.17, 0.14, 0.26) if (i + j) % 2 == 0 else Color.WHITE
 				mk.box(Transform3D(Basis.IDENTITY, Vector3(-zone_size.x * 0.5 + (float(i) + 0.5) * cw, 0.015, z0 - float(j) * cw)), Vector3(cw, 0.03, cw), col)
+		mk.make_instance(self, "FinishFloor").set_meta("ground", true)
 
 	func _build_finish_ribbon() -> void:
 		var mk := MeshKit.new()
@@ -1352,8 +1361,8 @@ void fragment() {
 		var lay := Basis(Vector3.BACK, -PI * 0.5)
 		for i in 12:
 			mk.cylinder(Transform3D(lay, Vector3(-hw + zone_size.x * float(i) / 12.0, 5.75, 0)), 0.46, 0.46, zone_size.x / 12.0, 16, color_a if i % 2 == 0 else Color.WHITE, false)
-		_finish_floor(mk, 0.9)
 		mk.make_instance(self, "FinishArch")
+		_finish_floor(0.9)
 		var sign3 := Text3D.make("FINISH", 1.15, Color(1.0, 0.90, 0.36), Color(0.36, 0.16, 0.42), 0.28, zone_size.x - 2.0, 0.35)
 		sign3.position = Vector3(0, 7.2, 0.1)
 		add_child(sign3)
@@ -1376,8 +1385,8 @@ void fragment() {
 		for k in 18:
 			var a := TAU * float(k) / 18.0
 			mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 2.6, 0.06, sin(a) * 2.6)), 0.20, color_a if k % 2 == 0 else Color.WHITE, 6, 10)
-		_finish_floor(mk, 4.6)
 		mk.make_instance(self, "CrownStage")
+		_finish_floor(4.6)
 		var sign3 := Text3D.make("GRAB THE CROWN!", 0.85, Color(1.0, 0.90, 0.36), Color(0.36, 0.16, 0.42), 0.24, zone_size.x - 1.6, 0.35)
 		sign3.position = Vector3(0, 5.6, 0)
 		add_child(sign3)
@@ -1507,7 +1516,7 @@ class _BouncePadBody extends StaticBody3D:
 		mk.dome(Transform3D(Basis.IDENTITY, Vector3(0, -0.06, 0)), pad_radius - tube, 0.16, color_a.lightened(0.18), 4, 32, color_a)
 		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.04, 0)), pad_radius * 0.50, pad_radius * 0.48, 0.07, 28, color_b)
 		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.10, 0)), pad_radius * 0.28, pad_radius * 0.26, 0.04, 22, Color(1.0, 0.80, 0.24))
-		mk.make_instance(_visual, "BouncePadMesh")
+		mk.make_instance(_visual, "BouncePadMesh").set_meta("ground", true)
 
 		var cs := CollisionShape3D.new()
 		var cyl := CylinderShape3D.new()

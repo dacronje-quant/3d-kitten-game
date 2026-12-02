@@ -134,7 +134,10 @@ static func _add_deck(parent: Node3D, pos: Vector3, sz: Vector3, top_col: Color,
 	# Front and back lips.
 	var across := Basis(Vector3.BACK, -PI * 0.5)
 	for e: float in [-1.0, 1.0]:
-		mk.cylinder(Transform3D(across, Vector3(-hx, -0.12, e * hz)), 0.16, 0.16, sz.x, 8, alt, false)
+		# (Where two decks meet, their lips are not quite the same size: lying in exactly
+		# the same place they'd shimmer.)
+		var lip := 0.16 if e < 0.0 else 0.145
+		mk.cylinder(Transform3D(across, Vector3(-hx, -0.12, e * hz)), lip, lip, sz.x, 8, alt, false)
 	if with_rails:
 		for sx: float in [-1.0, 1.0]:
 			var rx := sx * (hx - 0.30)
@@ -146,7 +149,7 @@ static func _add_deck(parent: Node3D, pos: Vector3, sz: Vector3, top_col: Color,
 			for i in maxi(2, int(sz.z / 3.4)):
 				var pz := lerpf(-hz + 0.8, hz - 0.8, float(i) / maxf(float(maxi(2, int(sz.z / 3.4)) - 1), 1.0))
 				mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(rx, 0.0, pz)), 0.20, 0.16, 0.4, 8, side_col)
-	mk.make_instance(n, "DeckMesh")
+	mk.make_instance(n, "DeckMesh").set_meta("ground", true)
 
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
@@ -217,15 +220,18 @@ static func _add_start_gate(parent: Node3D, course_id: String, z: float, w: floa
 		var x := lerpf(-hw + 0.5, hw - 0.5, (float(i) + 0.5) / 18.0)
 		mk.prism(Transform3D(Basis(Vector3.BACK, PI), Vector3(x, 4.66, 0)), Vector3((w - 1.0) / 18.0 * 0.95, 0.62, 0.08), Color(0.17, 0.14, 0.26) if i % 2 == 0 else Color.WHITE)
 	# Checkered start line.
+	var line := MeshKit.new()
+	line.jitter = 0.0
 	var cw := (w - 1.2) / 16.0
 	for i in 16:
 		for j in 2:
-			mk.box(Transform3D(Basis.IDENTITY, Vector3(-hw + 0.6 + (float(i) + 0.5) * cw, 0.02, -0.5 + float(j) * 0.5)), Vector3(cw, 0.02, 0.5), Color(0.17, 0.14, 0.26) if (i + j) % 2 == 0 else Color.WHITE)
+			line.box(Transform3D(Basis.IDENTITY, Vector3(-hw + 0.6 + (float(i) + 0.5) * cw, 0.02, -0.5 + float(j) * 0.5)), Vector3(cw, 0.02, 0.5), Color(0.17, 0.14, 0.26) if (i + j) % 2 == 0 else Color.WHITE)
 	var gate := Node3D.new()
 	gate.name = "StartGate"
 	gate.position = Vector3(0, 0, z)
 	parent.add_child(gate)
 	mk.make_instance(gate, "StartGateMesh")
+	line.make_instance(gate, "StartLine").set_meta("ground", true)
 	var sign3 := Text3D.make(str(c.event_title), 1.15, Color.WHITE, accent.darkened(0.45), 0.24, w - 1.2, 0.3)
 	# It hangs from the beam, clear of the track bar on the screen, while everyone
 	# waits; at GO it swings up out of the way (RaceArena lifts it).
@@ -692,9 +698,9 @@ static func _build_wizards_tower(arena: Node3D, data: Dictionary) -> void:
 	data["start_positions"] = pts
 
 	# Perimeter floating arcane lantern pillars so all 5 layers read cleanly!
-	var mk := MeshKit.new()
-	mk.jitter = 0.0
 	for k in 6:
+		var mk := MeshKit.new()
+		mk.jitter = 0.0
 		var a := TAU * (float(k) + 0.5) / 6.0
 		var px := cos(a) * 13.0
 		var pz := sin(a) * 13.0
@@ -704,9 +710,12 @@ static func _build_wizards_tower(arena: Node3D, data: Dictionary) -> void:
 			var lc: Color = RaceObstacles.RaceTileGrid.HEX_LAYER_COLORS[j]
 			mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(px, ly - 0.35, pz)), 0.66, 0.66, 0.7, 12, lc)
 		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(px, 3.1, pz)), 0.70, UiTheme.GOLD, 10, 16)
+		mk.make_instance(arena, "ArcanePillar%d" % k)
 	# Swirling starry magic mist far below Layer 5.
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -27.0, 0)), 16.0, 15.0, 0.6, 36, Color(0.24, 0.16, 0.48), true, 1, Color(0.46, 0.34, 0.82))
-	mk.make_instance(arena, "ArcaneFrame")
+	var mist := MeshKit.new()
+	mist.jitter = 0.0
+	mist.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, -27.0, 0)), 16.0, 15.0, 0.6, 36, Color(0.24, 0.16, 0.48), true, 1, Color(0.46, 0.34, 0.82))
+	mist.make_instance(arena, "ArcaneMist").set_meta("ground", true)
 
 	_add_clouds(arena, [Vector3(-17, -14, -10), Vector3(17, -16, 10), Vector3(0, -30, 0)])
 	data["fall_y"] = -24.0
@@ -909,7 +918,7 @@ static func _build_podium(arena: Node3D, course: Dictionary, origin: Vector3) ->
 		var s := PODIUM_STEPS[i]
 		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(s.x, 0, s.z)), 1.36, 1.30, s.y - 0.14, 36, (metals[i] as Color).darkened(0.08), true, 1, metals[i])
 		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(s.x, s.y - 0.16, s.z)), 1.42, 1.42, 0.16, 36, lights[i])
-		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(s.x, 0, s.z)), 1.46, 1.46, 0.14, 36, lights[i])
+		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(s.x, 0, s.z)), 1.46, 1.46, 0.14 + 0.012 * i, 36, lights[i])
 	# A big scallop shell of rays behind the winners.
 	var rays := 15
 	for k in rays:

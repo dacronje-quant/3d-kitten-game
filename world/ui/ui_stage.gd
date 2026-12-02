@@ -88,7 +88,7 @@ func _fit() -> void:
 	if _vp == null or size.x < 4.0 or size.y < 4.0:
 		return
 	# Sharp on a 2560 px tablet without drawing more than the menu shows.
-	var sc := clampf(get_viewport().get_screen_transform().get_scale().x, 1.0, 1.7) if is_inside_tree() else 1.0
+	var sc := clampf(get_window().get_screen_transform().get_scale().x, 1.0, 1.7) if is_inside_tree() else 1.0
 	_vp.size = Vector2i((size * sc).clampf(16.0, 900.0))
 	_frame()
 
@@ -416,6 +416,11 @@ static func shot(what: String) -> Texture2D:
 	var t: Texture2D = _shots.get(what)
 	if t == null and enabled() and not _shots.has(what) and _taking != what:
 		if not _queue.has(what):
+			t = UiPictures.take("shot_" + what)
+			if t:
+				_shots[what] = t
+				return t
+		if not _queue.has(what):
 			_queue.append(what)
 		if not is_instance_valid(_photo):
 			var tree := Engine.get_main_loop() as SceneTree
@@ -531,6 +536,8 @@ void fragment() {
 			img.fix_alpha_edges()
 			img.generate_mipmaps()
 			UiStage._shots[what] = ImageTexture.create_from_image(img)
+			if not what.begins_with("cat:me"):
+				UiPictures.made("shot_" + what, img)
 		else:
 			# This device hands back blanks: callers keep their 2D drawing.
 			UiStage._shots[what] = null
