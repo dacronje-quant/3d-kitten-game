@@ -159,7 +159,8 @@ func _update_environment() -> void:
 	var menu_open := player.has_overlay_open() \
 		or player.activity is WardrobeSpot \
 		or player.activity is RidePicker \
-		or player.activity is TeacherNpc
+		or player.activity is TeacherNpc \
+		or player.activity is RaceGate
 	var wading_deep := p.y < player.sea_level - 0.15
 
 	var in_tower := false

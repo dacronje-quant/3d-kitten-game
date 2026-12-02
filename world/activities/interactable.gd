@@ -11,7 +11,7 @@ extends Area3D
 ##
 ## Subclasses override begin / drive / finish and, optionally, on_jump / on_action.
 
-enum Icon { PAW, SWING, SLIDE, SLEEP, SIT, EAT, MIRROR, SPIN, CANNON, MUSIC, WAKE, BALL, PUSH, BOOK, GIFT, HANGER, LEVER, HEART, DASH, LANTERN }
+enum Icon { PAW, SWING, SLIDE, SLEEP, SIT, EAT, MIRROR, SPIN, CANNON, MUSIC, WAKE, BALL, PUSH, BOOK, GIFT, HANGER, LEVER, HEART, DASH, LANTERN, TROPHY }
 
 @export var icon: Icon = Icon.PAW
 ## Words on the gamepad prompt ("X  Re-roll Tower"); empty = a name from the icon.

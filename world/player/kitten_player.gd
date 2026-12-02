@@ -61,6 +61,10 @@ var _dash_cd := 0.0
 var _dash_used := false
 var _dash_dir := Vector3.ZERO
 var _gliding := false
+## When true (during Paw Prix obstacle courses), island unlock powers
+## (Pounce Dash, Fairy Flutter, Leaf Glide) are temporarily paused.
+var race_base_moves_only := false
+var _knockback_invuln := 0.0
 var _leaf: Node3D
 var _buffer := 0.0
 var _jump_held := false
@@ -232,7 +236,8 @@ func has_overlay_open() -> bool:
 	return (_emote_wheel != null and is_instance_valid(_emote_wheel)) \
 		or (_map_ui != null and is_instance_valid(_map_ui)) \
 		or (_settings_ui != null and is_instance_valid(_settings_ui)) \
-		or SchoolArena.is_victory_open()
+		or SchoolArena.is_victory_open() \
+		or RaceArena.is_podium_open()
 
 
 func _cancel_input() -> bool:
@@ -248,6 +253,7 @@ func _physics_process(delta: float) -> void:
 	MeshKit.foliage_material().set_shader_parameter("player_pos", global_position)
 	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
 	_overlay_block_t = maxf(0.0, _overlay_block_t - delta)
+	_knockback_invuln = maxf(0.0, _knockback_invuln - delta)
 	if _size_timer > 0.0:
 		_size_timer -= delta
 		if _size_timer <= 0.0 and absf(_scale - 1.0) > 0.02:
@@ -264,14 +270,16 @@ func _physics_process(delta: float) -> void:
 		return
 	var blocked := _overlay_block_t > 0.0
 	var copy_game := SchoolArena.is_copy_game_active()
-	var wish := _wish()
-	var held := false if (blocked or copy_game) else _jump_input()
+	var race_lock := RaceArena.is_countdown_locked()
+	var in_race := RaceArena.is_active()
+	var wish := Vector3.ZERO if race_lock else _wish()
+	var held := false if (blocked or copy_game or race_lock) else _jump_input()
 	var pressed := held and not _jump_held
 	_jump_held = held
-	var action := false if (blocked or copy_game) else _action_input()
-	var cancel := false if (blocked or copy_game) else _cancel_input()
-	var dash := false if (blocked or copy_game) else _dash_input()
-	if not blocked and not copy_game and _wardrobe_input():
+	var action := false if (blocked or copy_game or race_lock) else _action_input()
+	var cancel := false if (blocked or copy_game or race_lock) else _cancel_input()
+	var dash := false if (blocked or copy_game or race_lock) else _dash_input()
+	if not blocked and not copy_game and not in_race and _wardrobe_input():
 		close_emote_wheel()
 		close_world_map()
 		close_settings()
@@ -279,15 +287,15 @@ func _physics_process(delta: float) -> void:
 			end_activity()
 		else:
 			open_wardrobe()
-	if not blocked and not copy_game and _emote_input() and activity == null:
+	if not blocked and not copy_game and not in_race and _emote_input() and activity == null:
 		close_world_map()
 		close_settings()
 		toggle_emote_wheel()
-	if not blocked and not copy_game and _map_input() and activity == null:
+	if not blocked and not copy_game and not in_race and _map_input() and activity == null:
 		close_emote_wheel()
 		close_settings()
 		toggle_world_map()
-	if not blocked and not copy_game and _settings_input() and activity == null:
+	if not blocked and not copy_game and not in_race and _settings_input() and activity == null:
 		close_emote_wheel()
 		close_world_map()
 		toggle_settings()
@@ -366,7 +374,7 @@ func _physics_process(delta: float) -> void:
 		_jump_stretch = 1.0
 		on_floor = false
 		_emit_dust(0.65, _detect_surface())
-	elif pressed and not on_floor and _coyote <= 0.0 and _flutters < 1 and Game.has_flag("ability_flutter"):
+	elif pressed and not on_floor and _coyote <= 0.0 and _flutters < 1 and Game.has_flag("ability_flutter") and not race_base_moves_only:
 		# Fairy Flutter: one sparkly extra hop in the air.
 		vy = m.jump_velocity() * 0.85
 		_flutters += 1
@@ -381,7 +389,7 @@ func _physics_process(delta: float) -> void:
 		vy = maxf(vy, 0.6)
 	# Leaf Glide: hold jump while falling to float gently down (auto in Easy Mode).
 	var auto_glide := easy and vy < -2.2
-	var glide := not on_floor and (held or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide")
+	var glide := not on_floor and (held or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide") and not race_base_moves_only
 	if glide:
 		vy = maxf(vy, -GLIDE_FALL)
 	_set_gliding(glide)
@@ -416,7 +424,30 @@ func _physics_process(delta: float) -> void:
 ## Pounce Dash (Action with nothing to use): a quick forward burst, once per
 ## jump, with a short cooldown on the ground.
 func can_dash() -> bool:
-	return Game.has_flag("ability_dash") and activity == null and not _dash_used and _dash_cd <= 0.0
+	return not race_base_moves_only and Game.has_flag("ability_dash") and activity == null and not _dash_used and _dash_cd <= 0.0
+
+
+## Soft foam boing! knockback used by Paw Prix bumpers, sweepers, and rollers.
+func apply_knockback(impulse: Vector3, tumble := true) -> void:
+	if activity != null or _knockback_invuln > 0.0:
+		return
+	_knockback_invuln = 0.45
+	velocity = impulse
+	_momentum = 0.42
+	_air_frames = 2
+	_jumping = false
+	_land_squash = 0.85
+	if tumble and impulse.y > 2.5:
+		flip(0.42)
+	if kitten:
+		kitten.set_face(Kitten.Face.SURPRISED, 0.85)
+	if _sparkle:
+		_sparkle.global_position = global_position + Vector3.UP * 0.45
+		_sparkle.restart()
+	Sfx.play("boing", global_position, randf_range(0.92, 1.14))
+	Game.rumble(0.26, 0.34, 0.10)
+	if camera:
+		camera.add_trauma(0.20)
 
 
 func _start_dash() -> void:
@@ -1348,7 +1379,7 @@ func end_activity(launch := Vector3.ZERO, cuttable := false) -> void:
 	activity = null
 	a.rider = null
 	a.finish(self)
-	if a is WardrobeSpot or a is RidePicker or a is TeacherNpc or a is CatCreatorSpot:
+	if a is WardrobeSpot or a is RidePicker or a is TeacherNpc or a is CatCreatorSpot or a is RaceGate:
 		_overlay_block_t = 0.16
 	_bank = 0.0
 	_slope_pitch = 0.0

@@ -189,6 +189,40 @@ func _apply_args() -> void:
 		_sprinta_test()
 	if args.has("sprintbtest"):
 		_sprintb_test()
+	if args.has("racetest"):
+		_race_test()
+	if args.has("race"):
+		var rid := str(args.race) if args.race is String else "home_meadow"
+		await get_tree().create_timer(0.3).timeout
+		if rid != "home_meadow":
+			streamer.ensure_loaded(rid)
+		var gate := get_node_or_null("Wave1Props/PawPrixGate") as Node3D
+		RaceArena.enter(player, gate, rid, false)
+	if args.has("racegate"):
+		await get_tree().create_timer(0.35).timeout
+		var gate := get_node_or_null("Wave1Props/PawPrixGate") as RaceGate
+		if gate:
+			player.start_activity(gate, true)
+			if args.has("racegate-tab"):
+				gate.select_tab(int(args.get("racegate-tab")))
+	if args.has("racecard"):
+		var cid := str(args.racecard) if args.racecard is String else "beach_bay"
+		await get_tree().create_timer(0.35).timeout
+		var isl := streamer.ensure_loaded(cid)
+		var gate := isl.get_node_or_null("RaceGate") as RaceGate if isl else null
+		if gate:
+			player.place_at(gate.global_position + gate.global_transform.basis.z * 2.0 + Vector3.UP * 0.2)
+			player.start_activity(gate, true)
+	if args.has("racepodium"):
+		var pid := str(args.racepodium) if args.racepodium is String else "home_meadow"
+		await get_tree().create_timer(0.3).timeout
+		if pid != "home_meadow":
+			streamer.ensure_loaded(pid)
+		var arena := RaceArena.enter(player, get_node_or_null("Wave1Props/PawPrixGate") as Node3D, pid, false)
+		if arena:
+			arena.skip_countdown()
+			await get_tree().create_timer(0.15).timeout
+			arena._finish_event()
 	if args.has("school"):
 		var sid := str(args.school) if args.school is String else "stop_go"
 		await get_tree().create_timer(0.3).timeout
@@ -236,6 +270,7 @@ func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
 		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
+		"race", "racetest", "racegate", "racegate-tab", "racecard", "racepodium",
 		"emotewheel", "worldmap", "settings", "ridepicker", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
 		if args.has(k):
 			return true
@@ -283,7 +318,7 @@ func _music_for(id: String) -> String:
 
 
 func _physics_process(_delta: float) -> void:
-	if SchoolArena.active != null:
+	if SchoolArena.active != null or RaceArena.active != null:
 		return
 	# Home Meadow isn't an Island scene, so track "she's home" here.
 	var d := Vector2(player.global_position.x, player.global_position.z).length()
@@ -1144,6 +1179,14 @@ func _setup_wave1_props() -> void:
 	picker.position = _on_meadow(-0.8, 28.2)
 	picker.rotation.y = 0.25
 	root.add_child(picker)
+
+	# Home Meadow Paw Prix Pavilion (Wood-and-clover arch + Grand Prix Board + Whisker Cup!).
+	var paw_gate := RaceGate.new()
+	paw_gate.name = "PawPrixGate"
+	paw_gate.course_id = "home_meadow"
+	paw_gate.position = _on_meadow(6.5, 18.2)
+	paw_gate.rotation.y = atan2(-2.0 - 6.5, 20.5 - 18.2)
+	root.add_child(paw_gate)
 
 	# Spawn already-rescued kittens living happily on Home Meadow, and listen for new rescues.
 	for island_id in RescueKitten.CATALOG:
@@ -2196,4 +2239,186 @@ func _sprintb_test() -> void:
 		all_ok = all_ok and r[1]
 		print("SPRINTB %-14s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
 	print("SPRINTBTEST ", "PASS" if all_ok else "FAIL")
+	get_tree().quit(0 if all_ok else 1)
+
+
+## Automated verification of Whisker Isles Paw Prix:
+## All 9 island gates, 1-tap cards, Hub Pavilion + Whisker Cup, base-move lock,
+## knockback, all 6 Obstacle Runs, Ski Fall Points, 5-Layer Hex-A-Gone Survival,
+## Jump Showdown Survival, World Map medals, and clean exit state restoration!
+func _race_test() -> void:
+	var results: Array = []
+	await _wait(0.35)
+	player.ai_active = true
+
+	# 1. All 9 islands spawn themed RaceGate cleanly with Icon.TROPHY & warm-up rivals.
+	var hub_gate := get_node_or_null("Wave1Props/PawPrixGate") as RaceGate
+	var gates_ok := hub_gate != null and hub_gate.icon == Interactable.Icon.TROPHY and hub_gate._warmups.size() >= 2
+	var outer_ok := 0
+	for c in RaceDefs.COURSES:
+		var cid := str(c.id)
+		if cid == "home_meadow":
+			continue
+		var isl := streamer.ensure_loaded(cid)
+		var g := isl.get_node_or_null("RaceGate") as RaceGate if isl else null
+		if g != null and g.course_id == cid and g.position.y >= isl.ground_y + 0.3 and g._warmups.size() >= 2:
+			outer_ok += 1
+	results.append(["all_9_gates", gates_ok and outer_ok == 8, "hub=%s outer=%d/8" % [gates_ok, outer_ok]])
+
+	# 2. Home Meadow Paw Prix Pavilion opens with both tabs (Island Events + Whisker Cup) & closes cleanly.
+	var ok_hub_ui := false
+	if hub_gate:
+		player.start_activity(hub_gate, true)
+		await _wait(0.2)
+		var tab0_ok := hub_gate.root_ctrl != null and hub_gate._grid_btns.size() == 9
+		hub_gate.select_tab(1)
+		await _wait(0.1)
+		var tab1_ok := hub_gate._go_btn != null and hub_gate._go_btn.disabled
+		player.end_activity()
+		await _wait(0.15)
+		ok_hub_ui = tab0_ok and tab1_ok and player.activity == null
+	results.append(["hub_pavilion_ui", ok_hub_ui, "ok=%s" % ok_hub_ui])
+
+	# 3. Outer island 1-Tap Storybook Race Card opens & closes cleanly.
+	var bb := streamer.ensure_loaded("beach_bay")
+	var bb_gate := bb.get_node_or_null("RaceGate") as RaceGate if bb else null
+	var ok_card := false
+	if bb_gate:
+		player.start_activity(bb_gate, true)
+		await _wait(0.2)
+		ok_card = bb_gate.root_ctrl != null and bb_gate._go_btn != null
+		player.end_activity()
+		await _wait(0.15)
+	results.append(["outer_race_card", ok_card, "ok=%s" % ok_card])
+
+	# 4. Pure base movement lock (pauses Dash/Flutter/Glide) & apply_knockback() during race.
+	Game.set_flag("ability_dash", true)
+	Game.set_flag("ability_flutter", true)
+	Game.set_flag("ability_glide", true)
+	var arena := RaceArena.enter(player, hub_gate, "home_meadow", false)
+	await _wait(0.2)
+	var locked_ok := arena != null and player.race_base_moves_only and not player.can_dash() and controls.hide_dock
+	arena.skip_countdown()
+	player.apply_knockback(Vector3(4.0, 4.5, 0.0), false)
+	var kb_ok := player.velocity.y > 3.0 and player._knockback_invuln > 0.1
+	results.append(["base_lock_kb", locked_ok and kb_ok, "lock=%s kb=%s" % [locked_ok, kb_ok]])
+
+	# 5. Home Meadow Acorn Dash finish -> Gold Medal, sneakers_cherry, Arch Crown lights up!
+	var coins0 := Game.coins
+	arena._finish_event()
+	await _wait(0.2)
+	var ok_hm := arena.phase == "podium" and RaceDefs.medal_for("home_meadow") == 1 \
+		and Game.owned.has("sneakers_cherry") and Game.coins > coins0 \
+		and hub_gate._crown_lit.visible
+	arena.return_to_island(true)
+	await _wait(0.15)
+	var restored_ok := RaceArena.active == null and not player.race_base_moves_only and player.can_dash() and not controls.hide_dock and streamer.pinned == ""
+	results.append(["acorn_dash_gold", ok_hm and restored_ok, "medal=%d crown=%s restored=%s" % [RaceDefs.medal_for("home_meadow"), hub_gate._crown_lit.visible, restored_ok]])
+
+	# 6. Remaining 5 Obstacle Runs spawn above their islands & award their exact themed outfits!
+	var run_ids := ["beach_bay", "mushroom_forest", "candy_clouds", "jungle_forest", "sky_castle"]
+	var runs_ok := true
+	for rid in run_ids:
+		var ra := RaceArena.enter(player, null, rid, false)
+		await _wait(0.12)
+		var want_y := 250.0 if rid == "sky_castle" else 210.0
+		var good_spawn := ra != null and ra.global_position.y > want_y and ra._rivals.size() == 7 and ra._rivals[0].kitten.fur_quality == 1
+		ra.skip_countdown()
+		ra._finish_event()
+		await _wait(0.08)
+		var rew_id := str(RaceDefs.get_course(rid).reward_item)
+		runs_ok = runs_ok and good_spawn and Game.owned.has(rew_id)
+		ra.return_to_island(true)
+		await _wait(0.06)
+	results.append(["other_5_runs", runs_ok, "all5=%s" % runs_ok])
+
+	# 7. Snowy Peaks Avalanche Ski Fall: ring scoring -> 15 pts instant finish -> goggles_sky!
+	var ski := RaceArena.enter(player, null, "snowy_peaks", false)
+	await _wait(0.15)
+	ski.skip_countdown()
+	var rings: Array = ski._course_data.get("rings", [])
+	var ok_ski := rings.size() >= 8
+	if ok_ski:
+		for _k in 3:
+			(rings[0] as RaceObstacles.RaceZone).scored.emit(player, 5, "Gold")
+		await _wait(0.15)
+		ok_ski = ski.phase == "podium" and Game.owned.has("goggles_sky")
+	ski.return_to_island(true)
+	await _wait(0.08)
+	results.append(["ski_fall_points", ok_ski, "rings=%d owned=%s" % [rings.size(), Game.owned.has("goggles_sky")]])
+
+	# 8. Wizard's Tower 5-Layer Arcane Hex-A-Gone: 185 tiles, stepping triggers vanish, fall below L5 = instant podium!
+	var hex_a := RaceArena.enter(player, null, "wizards_tower", false)
+	await _wait(0.15)
+	hex_a.skip_countdown()
+	var hgrid := hex_a._course_data.get("hex_grid", null) as RaceObstacles.RaceTileGrid
+	var h_tiles := hgrid.tiles.size() if hgrid else 0
+	var ok_hex := hgrid != null and h_tiles == 185
+	if ok_hex:
+		hgrid.touch_at(hex_a.global_position + Vector3(0, 0.1, 0), false)
+		var trig := 0
+		for t in hgrid.tiles:
+			if int(t.state) >= 1:
+				trig += 1
+		# Eliminate all 7 AI cats then fall below Layer 5 -> instant 1st Place Gold + cape_midnight!
+		for ai in hex_a._rivals:
+			ai.eliminated = true
+		player.place_at(hex_a.global_position + Vector3(0, -25.0, 0))
+		await _wait(0.2)
+		ok_hex = trig >= 1 and hex_a.phase == "podium" and Game.owned.has("cape_midnight")
+	hex_a.return_to_island(true)
+	await _wait(0.08)
+	results.append(["hex_a_gone_5l", ok_hex, "tiles=%d cape=%s" % [h_tiles, Game.owned.has("cape_midnight")]])
+
+	# 9. Fairy Ballet Music-Box Jump Showdown: 8 petals + dual bars + instant placement podium -> fairy_slippers_golden!
+	var fb_a := RaceArena.enter(player, null, "fairy_ballet", false)
+	await _wait(0.15)
+	fb_a.skip_countdown()
+	var pstage := fb_a._course_data.get("petal_stage", null) as RaceObstacles.RaceTileGrid
+	var sw := fb_a._course_data.get("showdown_sweeper", null) as RaceObstacles.RaceBumper
+	var p_cnt := pstage.tiles.size() if pstage else 0
+	var dual_bar := sw != null and sw.has_upper_bar
+	var ok_fb := pstage != null and p_cnt == 8 and dual_bar
+	if ok_fb:
+		for ai in fb_a._rivals:
+			ai.eliminated = true
+		await _wait(0.15)
+		ok_fb = fb_a.phase == "podium" and Game.owned.has("fairy_slippers_golden")
+	fb_a.return_to_island(true)
+	await _wait(0.08)
+	results.append(["jump_showdown", ok_fb, "petals=%d dual_bar=%s" % [p_cnt, dual_bar]])
+
+	# 10. 3-Round Whisker Cup unlocks at >=2 visited islands -> 3 rounds -> jetpack_silver!
+	Game.set_flag("visited_beach_bay", true)
+	Game.set_flag("visited_wizards_tower", true)
+	var cup_unlocked := RaceDefs.is_cup_unlocked()
+	var cup_a := RaceArena.enter(player, hub_gate, "home_meadow", true)
+	await _wait(0.15)
+	var ok_cup := cup_unlocked and cup_a != null and cup_a.cup_playlist.size() == 3
+	if ok_cup:
+		for r_i in 3:
+			cup_a.skip_countdown()
+			cup_a._finish_event()
+			await _wait(0.12)
+			if r_i < 2:
+				cup_a._on_next_cup_round()
+				await _wait(0.15)
+		ok_cup = Game.has_flag("whisker_cup_won") and Game.owned.has("jetpack_silver") and Game.badges.has(RaceDefs.CUP_BADGE_ID)
+		cup_a.return_to_island(true)
+		await _wait(0.12)
+	results.append(["whisker_cup_3r", ok_cup, "won=%s jetpack=%s" % [Game.has_flag("whisker_cup_won"), Game.owned.has("jetpack_silver")]])
+
+	# 11. WorldMapUI shows all 9 islands cleanly with earned Race Medals!
+	player.toggle_world_map()
+	await _wait(0.25)
+	var ok_map := player._map_ui != null and RaceDefs.total_medals() == 9
+	player.close_world_map()
+	await _wait(0.12)
+	results.append(["world_map_medals", ok_map, "medals=%d/9" % RaceDefs.total_medals()])
+
+	var all_ok := true
+	for r in results:
+		all_ok = all_ok and r[1]
+		print("RACE %-18s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
+	print("RACETEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)

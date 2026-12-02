@@ -179,9 +179,14 @@ func _label(pos: Vector2) -> Label:
 
 func _process(delta: float) -> void:
 	if InputMap.has_action("help") and Input.is_action_just_pressed("help") \
-			and not _menu_open() and not SchoolArena.is_copy_game_active() and not SchoolArena.is_victory_open():
+			and not _menu_open() and not SchoolArena.is_copy_game_active() and not SchoolArena.is_victory_open() and not RaceArena.is_active():
 		_help_on = not (_help_on and _help_t > 0.0)
 		_help_t = 9999.0 if _help_on else 0.0
+		queue_redraw()
+	var in_race := RaceArena.is_active()
+	if _coins and _coins.visible == in_race:
+		_coins.visible = not in_race
+		_yarn.visible = not in_race
 		queue_redraw()
 	var pad_dirty := _update_gamepad_prompt()
 	var helping := _help_t > 0.0
@@ -198,8 +203,8 @@ func _process(delta: float) -> void:
 	if xp_moving:
 		_xp_shown = lerpf(_xp_shown, xp_target, 1.0 - exp(-delta * 8.0))
 	var showing := _toast_t > 0.0
-	# Reward cards wait while a Cat School victory card is up, then follow it.
-	var held := SchoolArena.is_victory_open()
+	# Reward cards wait while a Cat School victory card or Paw Prix event is active.
+	var held := SchoolArena.is_victory_open() or in_race
 	if not held:
 		_toast_t = maxf(0.0, _toast_t - delta)
 	if _toast_t <= 0.0 and not _queue.is_empty() and not held:
@@ -212,7 +217,7 @@ func _process(delta: float) -> void:
 func _update_gamepad_prompt() -> bool:
 	var want_badge := ""
 	var want_text := ""
-	if Game.gamepad_mode and not _menu_open() and not SchoolArena.is_copy_game_active() and not SchoolArena.is_victory_open():
+	if Game.gamepad_mode and not _menu_open() and not SchoolArena.is_copy_game_active() and not SchoolArena.is_victory_open() and not RaceArena.is_active():
 		var p := get_tree().get_first_node_in_group("player") as KittenPlayer
 		if p:
 			if p.activity != null:
@@ -263,6 +268,7 @@ static func _prompt_label_for(ic: Interactable.Icon) -> String:
 		Interactable.Icon.PUSH: return "Spin"
 		Interactable.Icon.SIT: return "Sit"
 		Interactable.Icon.EAT: return "Treat"
+		Interactable.Icon.TROPHY: return "Paw Prix"
 		_: return "Interact"
 
 
@@ -283,6 +289,8 @@ func _show_toast(t: Dictionary) -> void:
 
 
 func _draw() -> void:
+	if RaceArena.is_active():
+		return
 	# Top-left frosted glass counter pills.
 	var sl := _safe.x
 	var st := _safe.y
@@ -443,7 +451,7 @@ func _draw_star5(c: Vector2, r: float, col: Color) -> void:
 
 func _menu_open() -> bool:
 	var p := get_tree().get_first_node_in_group("player") as KittenPlayer
-	return p != null and (p.activity is WardrobeSpot or p.activity is RidePicker or p.activity is TeacherNpc or p._emote_wheel != null or p._map_ui != null or p._settings_ui != null)
+	return p != null and (p.activity is WardrobeSpot or p.activity is RidePicker or p.activity is TeacherNpc or p.activity is RaceGate or p._emote_wheel != null or p._map_ui != null or p._settings_ui != null)
 
 
 func _draw_help(a: float) -> void:

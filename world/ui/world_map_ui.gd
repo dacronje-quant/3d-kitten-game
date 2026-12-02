@@ -317,11 +317,15 @@ func _draw() -> void:
 	var fb := UiTheme.font_bold()
 	var fr := UiTheme.font_regular()
 	# Header title + summary pills.
-	draw_string(fb, cr.position + Vector2(28, 52), "Whisker Isles Map", HORIZONTAL_ALIGNMENT_LEFT, 400, 32, UiTheme.INK)
-	var stats := "Yarn %d/45  ·  Badges %d/%d" % [Game.yarn, Game.badges.size(), RescueKitten.BADGE_ORDER.size()]
-	var stat_rect := Rect2(Vector2(cr.end.x - 410, cr.position.y + 20), Vector2(315, 42))
+	draw_string(fb, cr.position + Vector2(28, 52), "Whisker Isles Map", HORIZONTAL_ALIGNMENT_LEFT, 320, 32, UiTheme.INK)
+	var rescue_cnt := 0
+	for bid in RescueKitten.BADGE_ORDER:
+		if Game.badges.has(bid):
+			rescue_cnt += 1
+	var stats := "Yarn %d/45  ·  Rescues %d/%d  ·  Medals %d/9" % [Game.yarn, rescue_cnt, RescueKitten.BADGE_ORDER.size(), RaceDefs.total_medals()]
+	var stat_rect := Rect2(Vector2(cr.end.x - 520, cr.position.y + 20), Vector2(428, 42))
 	UiTheme.draw_story_rect(self, stat_rect, Color(0.90, 0.95, 1.0), Color(0.68, 0.82, 0.96), 20, 5.0, {"border_w": 2, "shadow": 5})
-	draw_string(fb, stat_rect.position + Vector2(0, 29), stats, HORIZONTAL_ALIGNMENT_CENTER, stat_rect.size.x, 19, Color(0.20, 0.34, 0.56))
+	draw_string(fb, stat_rect.position + Vector2(0, 29), stats, HORIZONTAL_ALIGNMENT_CENTER, stat_rect.size.x, 18, Color(0.20, 0.34, 0.56))
 
 	# Close button.
 	var cc := _close_center()
@@ -404,6 +408,12 @@ func _draw() -> void:
 				draw_circle(hp, 8.5, UiTheme.CORAL)
 				draw_arc(hp, 8.5, 0.0, TAU, 16, Color.WHITE, 1.8, true)
 
+		# Paw Prix Race Medal pin at top-left of island blob!
+		var medal := RaceDefs.medal_for(id)
+		if medal > 0:
+			var mp := sp + Vector2(-r - 2.0, -r + 2.0)
+			RaceUiArt.draw_medal(self, mp, 11.5, medal, _pulse_t)
+
 		# Island title label below.
 		var title: String = TITLES.get(id, id)
 		var lbl_y := sp.y + r + 21.0
@@ -434,9 +444,20 @@ func _draw() -> void:
 	if RescueKitten.CATALOG.has(_selected):
 		var rk_info: Dictionary = RescueKitten.CATALOG[_selected]
 		rescued_txt = "  ·  %s rescued!" % rk_info.name if Game.rescued.has(rk_info.id) else "  ·  Find %s!" % rk_info.name
-	draw_string(fb, info_r.position + Vector2(20, 26), "%s  (%d/5 Yarn)" % [s_title, s_yarn], HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 40, 20, UiTheme.INK)
-	draw_string(fr, info_r.position + Vector2(20, 48), s_rew + rescued_txt, HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 40, 16, Color(0.40, 0.32, 0.50))
-	if Game.gamepad_mode:
-		draw_string(fb, info_r.position + Vector2(info_r.size.x - 290, 26), "Stick / D-Pad Select  ·  B Close", HORIZONTAL_ALIGNMENT_RIGHT, 270, 15, Color(0.32, 0.26, 0.48))
+	draw_string(fb, info_r.position + Vector2(20, 26), "%s  (%d/5 Yarn)" % [s_title, s_yarn], HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 290, 20, UiTheme.INK)
+	draw_string(fr, info_r.position + Vector2(20, 48), s_rew + rescued_txt, HORIZONTAL_ALIGNMENT_LEFT, info_r.size.x - 290, 16, Color(0.40, 0.32, 0.50))
+	# Paw Prix Medal Sticker Pill on right of selected-island info bar!
+	if RaceDefs.has_course(_selected):
+		var rc := RaceDefs.get_course(_selected)
+		var sm := RaceDefs.medal_for(_selected)
+		var pw := 248.0
+		var pr := Rect2(Vector2(info_r.end.x - pw - 14.0, info_r.position.y + 7.0), Vector2(pw, 44.0))
+		var pbg := Color(1.0, 0.94, 0.74) if sm > 0 else Color(0.94, 0.92, 0.98)
+		var pbd := RaceUiArt.GOLD_MID if sm == 1 else (RaceUiArt.SILVER_MID if sm == 2 else (RaceUiArt.BRONZE_MID if sm == 3 else (rc.accent as Color)))
+		UiTheme.draw_story_rect(self, pr, pbg, pbd, 18, 4.0, {"border_w": 2, "shadow": 4})
+		RaceUiArt.draw_medal(self, pr.position + Vector2(24.0, 19.0), 13.0, sm, _pulse_t)
+		var mtxt := "Gold" if sm == 1 else ("Silver" if sm == 2 else ("Bronze" if sm == 3 else "Paw Prix"))
+		draw_string(fb, pr.position + Vector2(46.0, 20.0), str(rc.event_title), HORIZONTAL_ALIGNMENT_LEFT, pw - 54.0, 14, UiTheme.INK)
+		draw_string(fr, pr.position + Vector2(46.0, 36.0), mtxt + " · " + RaceDefs.format_record(_selected, RaceDefs.best_record(_selected)), HORIZONTAL_ALIGNMENT_LEFT, pw - 54.0, 12, Color(0.42, 0.30, 0.54))
 
 	draw_set_transform_matrix(Transform2D.IDENTITY)

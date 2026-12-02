@@ -51,6 +51,7 @@ func _ready() -> void:
 		# Re-rolling climbs (Wizard's Tower) build a fresh chest after this.
 		(climb as ClimbPath).generated.connect(_bind_climb.bind(climb))
 	_spawn_rescue_kitten(terrain)
+	_spawn_race_gate(terrain)
 	var atmo := BiomeAtmosphere.new()
 	atmo.name = "BiomeAtmosphere"
 	atmo.island_id = island_id
@@ -105,6 +106,59 @@ func _spawn_rescue_kitten(terrain: IslandTerrain) -> void:
 	add_child(r)
 
 
+func _spawn_race_gate(terrain: IslandTerrain) -> void:
+	if terrain == null or not RaceDefs.has_course(island_id):
+		return
+	var c := RaceDefs.get_course(island_id)
+	var land := landing()
+	var d_ang := 0.0
+	if land:
+		d_ang = rad_to_deg(atan2(land.position.z, land.position.x))
+	var base_ang := d_ang + float(c.get("gate_ang", -18.0))
+	var base_frac := float(c.get("gate_frac", 0.66))
+	var gate := RaceGate.new()
+	gate.name = "RaceGate"
+	gate.course_id = island_id
+	var best_pos := Vector3.ZERO
+	var best_slope := INF
+	var found := false
+	for df: float in [0.0, -0.05, 0.05, -0.10]:
+		for da: float in [0.0, -4.0, 4.0, -8.0, 8.0]:
+			var dist := clampf(radius * (base_frac + df), 11.5, radius * 0.78)
+			var ang := deg_to_rad(base_ang + da)
+			var px := cos(ang) * dist
+			var pz := sin(ang) * dist
+			if land and Vector2(px - land.position.x, pz - land.position.z).length() < 7.0:
+				continue
+			var py := _ground(terrain, Vector3(px, 0.0, pz))
+			if py < ground_y + 0.35:
+				continue
+			var sx := absf(_ground(terrain, Vector3(px + 1.0, 0.0, pz)) - _ground(terrain, Vector3(px - 1.0, 0.0, pz))) * 0.5
+			var sz := absf(_ground(terrain, Vector3(px, 0.0, pz + 1.0)) - _ground(terrain, Vector3(px, 0.0, pz - 1.0))) * 0.5
+			var slope := maxf(sx, sz)
+			if slope < best_slope:
+				best_slope = slope
+				best_pos = Vector3(px, py, pz)
+				found = true
+			if slope <= 0.42:
+				gate.position = Vector3(px, py, pz)
+				if land:
+					gate.rotation.y = atan2(land.position.x - px, land.position.z - pz)
+				add_child(gate)
+				return
+	if found:
+		gate.position = best_pos
+	else:
+		var ang0 := deg_to_rad(base_ang)
+		var d0 := maxf(12.0, radius * base_frac)
+		var px0 := cos(ang0) * d0
+		var pz0 := sin(ang0) * d0
+		gate.position = Vector3(px0, maxf(_ground(terrain, Vector3(px0, 0.0, pz0)), ground_y + 0.35), pz0)
+	if land:
+		gate.rotation.y = atan2(land.position.x - gate.position.x, land.position.z - gate.position.z)
+	add_child(gate)
+
+
 func _bind_climb(climb: ClimbPath) -> void:
 	var sig: String = SIGNATURE.get(island_id, "") if climb == main_climb() else ""
 	var chest := climb.chest()
@@ -141,7 +195,7 @@ func main_climb() -> ClimbPath:
 
 
 func _physics_process(_delta: float) -> void:
-	if Engine.is_editor_hint():
+	if Engine.is_editor_hint() or RaceArena.active != null:
 		return
 	var p := get_tree().get_first_node_in_group("player") as KittenPlayer
 	if p == null:

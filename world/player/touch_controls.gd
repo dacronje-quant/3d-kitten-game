@@ -30,6 +30,12 @@ var action_icon := -1:
 			queue_redraw()
 var block_rect := Rect2()
 var extra_block_rects: Array[Rect2] = []
+var hide_dock := false:
+	set(v):
+		if v != hide_dock:
+			hide_dock = v
+			if _dock_layer:
+				_dock_layer.visible = not v
 
 var _touches: Dictionary = {}
 var _look := Vector2.ZERO
@@ -248,18 +254,19 @@ func _role_at(p: Vector2) -> Role:
 		return Role.NONE
 	if action_icon >= 0 and p.distance_to(action_center()) < ACTION_RADIUS * 1.2:
 		return Role.ACTION
-	if p.distance_to(mute_center()) < TOP_RADIUS * 1.35:
-		return Role.MUTE
-	if p.distance_to(day_night_center()) < TOP_RADIUS * 1.3:
-		return Role.DAY_NIGHT
-	if p.distance_to(map_center()) < TOP_RADIUS * 1.3:
-		return Role.MAP
-	if p.distance_to(wardrobe_center()) < TOP_RADIUS * 1.3:
-		return Role.WARDROBE
-	if p.distance_to(emote_center()) < TOP_RADIUS * 1.3:
-		return Role.EMOTE
-	if p.distance_to(settings_center()) < TOP_RADIUS * 1.3:
-		return Role.SETTINGS
+	if not hide_dock:
+		if p.distance_to(mute_center()) < TOP_RADIUS * 1.35:
+			return Role.MUTE
+		if p.distance_to(day_night_center()) < TOP_RADIUS * 1.3:
+			return Role.DAY_NIGHT
+		if p.distance_to(map_center()) < TOP_RADIUS * 1.3:
+			return Role.MAP
+		if p.distance_to(wardrobe_center()) < TOP_RADIUS * 1.3:
+			return Role.WARDROBE
+		if p.distance_to(emote_center()) < TOP_RADIUS * 1.3:
+			return Role.EMOTE
+		if p.distance_to(settings_center()) < TOP_RADIUS * 1.3:
+			return Role.SETTINGS
 	if p.distance_to(jump_center()) < JUMP_RADIUS * 1.25:
 		return Role.JUMP
 	if p.distance_to(meow_center()) < MEOW_RADIUS * 1.3:
@@ -695,6 +702,8 @@ func draw_icon(icon: int, c: Vector2, s: float) -> void:
 			for k in 3:
 				_ci.draw_line(_p(c, s, -40, -14 + k * 14), _p(c, s, -14, -14 + k * 14), w, 5.0 * s, true)
 			_draw_paw(c + Vector2(14, 4) * s, 0.6 * s)
+		I.TROPHY:
+			RaceUiArt.draw_trophy(_ci, c + Vector2(0, 2.0) * s, 1.18 * s, w)
 		_:
 			_draw_paw(c + Vector2(0, 4) * s, 0.75 * s)
 
