@@ -171,6 +171,15 @@ static func _add_deck(parent: Node3D, pos: Vector3, sz: Vector3, top_col: Color,
 	n.add_child(body)
 
 
+## Where a tilted deck of `_add_deck` goes when its surface has to run from one edge to
+## another (each as (z, y), the first one nearer the start): [its middle, tilt, length].
+## Let it start exactly where a mat ends: it would cover a part of it otherwise.
+static func _slope(from: Vector2, to: Vector2) -> Array:
+	var run := from.x - to.x
+	var rise := to.y - from.y
+	return [Vector3(0, (from.y + to.y) * 0.5, (from.x + to.x) * 0.5), atan2(rise, run), sqrt(run * run + rise * rise)]
+
+
 ## Height of a tilted deck's surface at course z.
 static func _ramp_y(pos: Vector3, tilt: float, z: float) -> float:
 	return pos.y + (pos.z - z) * tan(tilt)
@@ -292,10 +301,11 @@ static func _add_boost(parent: Node3D, pos: Vector3, size: Vector2, push: float,
 	parent.add_child(bz)
 
 
-static func _add_bounce(parent: Node3D, pos: Vector3, r: float, h: float, fwd: float, col_a: Color, col_b: Color) -> void:
+static func _add_bounce(parent: Node3D, pos: Vector3, r: float, h: float, fwd: float, col_a: Color, col_b: Color, tilt := 0.0) -> void:
 	var bp := RaceObstacles.RaceZone.new()
 	bp.kind = RaceObstacles.RaceZone.Kind.BOUNCE_PAD
 	bp.position = pos
+	bp.rotation.x = tilt
 	bp.pad_radius = r
 	bp.bounce_height = h
 	bp.forward_boost = fwd
@@ -416,11 +426,12 @@ static func _build_home_meadow(arena: Node3D, data: Dictionary) -> void:
 	_add_checkpoint(arena, data, Vector3(0, 0, -52.2), 11.4, UiTheme.MINT, UiTheme.GOLD)
 
 	# Zone 3: Acorn Roll Lawn (uphill grass ramp + rolling acorns + clover boosts).
-	var lawn := Vector3(0, 1.8, -64.5)
-	_add_deck(arena, lawn, Vector3(11.4, 1.0, 24.0), grass, earth, 0.145)
+	var hill := _slope(Vector2(-53.7, 0.02), Vector2(-76.37, 3.53))
+	var lawn: Vector3 = hill[0]
+	_add_deck(arena, lawn, Vector3(11.4, 1.0, hill[2]), grass, earth, hill[1])
 	_add_rollers(arena, "acorn", 4, [-3.2, 0.0, 3.2], Vector3(0, 3.5, -75.0), Vector3(0, 0.3, -53.8), 8.4, 0.85)
 	for sx: float in [-4.4, 4.4]:
-		_add_boost(arena, Vector3(sx, _ramp_y(lawn, 0.145, -64.5), -64.5), Vector2(1.9, 8.0), 3.6, Color(0.24, 0.72, 0.46), UiTheme.GOLD, 0.145)
+		_add_boost(arena, Vector3(sx, _ramp_y(lawn, hill[1], -64.5), -64.5), Vector2(1.9, 8.0), 3.6, Color(0.24, 0.72, 0.46), UiTheme.GOLD, hill[1])
 
 	# Zone 4: Play-Park Sprint (twin trampolines -> elevated finish deck!).
 	_add_deck(arena, Vector3(0, 3.6, -80.0), Vector3(11.0, 1.0, 8.0), grass, earth, 0.0, false, Color.WHITE, false)
@@ -472,11 +483,12 @@ static func _build_beach_bay(arena: Node3D, data: Dictionary) -> void:
 	_add_checkpoint(arena, data, Vector3(0, 0, -52.1), 11.6, UiTheme.AQUA, UiTheme.GOLD)
 
 	# Zone 3: Sandcastle Beach-Ball Ramp with turrets to duck behind.
-	var ramp := Vector3(0, 1.8, -64.5)
-	_add_deck(arena, ramp, Vector3(11.6, 1.0, 23.0), sand, sand_side, 0.15)
+	var hill := _slope(Vector2(-53.6, 0.02), Vector2(-75.87, 3.52))
+	var ramp: Vector3 = hill[0]
+	_add_deck(arena, ramp, Vector3(11.6, 1.0, hill[2]), sand, sand_side, hill[1])
 	_add_rollers(arena, "beach_ball", 4, [-3.4, 0.0, 3.4], Vector3(0, 3.5, -74.5), Vector3(0, 0.3, -54.0), 8.4, 0.95)
 	for t in [[-1.7, -59.5], [1.7, -64.5], [-1.7, -69.5]]:
-		_add_cover(arena, Vector3(t[0], _ramp_y(ramp, 0.15, t[1]), t[1]), 0.55, 1.1, Color(0.98, 0.82, 0.52), UiTheme.CORAL)
+		_add_cover(arena, Vector3(t[0], _ramp_y(ramp, hill[1], t[1]), t[1]), 0.55, 1.1, Color(0.98, 0.82, 0.52), UiTheme.CORAL)
 
 	# Zone 4: Tidal Slip-n-Slide downhill chute -> shell finish!
 	var chute := Vector3(0, 2.0, -85.0)
@@ -642,7 +654,7 @@ static func _build_snowy_peaks(arena: Node3D, data: Dictionary) -> void:
 	# Tier 3: Giant Ski Jump -> the bullseye hangs right on the jump's arc!
 	var jump := Vector3(0, -15.5, -60.0)
 	_add_deck(arena, jump, Vector3(12.0, 1.0, 13.0), snow, ice, -0.10, true, wood, false)
-	_add_bounce(arena, Vector3(0, _ramp_y(jump, -0.10, -64.0), -64.0), 3.4, 5.2, 7.6, UiTheme.AQUA, Color.WHITE)
+	_add_bounce(arena, Vector3(0, _ramp_y(jump, -0.10, -64.0) + 0.05, -64.0), 3.4, 5.2, 7.6, UiTheme.AQUA, Color.WHITE, -0.10)
 	_add_ring(arena, data, Vector3(0, -11.8, -70.2), 5, 1.9)
 	_add_ring(arena, data, Vector3(-4.0, -12.2, -70.2), 2, 1.9)
 	_add_ring(arena, data, Vector3(4.0, -12.2, -70.2), 2, 1.9)
@@ -798,17 +810,19 @@ static func _build_jungle_forest(arena: Node3D, data: Dictionary) -> void:
 	_add_checkpoint(arena, data, Vector3(0, 0, -53.1), 11.6, UiTheme.MINT, UiTheme.GOLD)
 
 	# Zone 3: Rolling Boulder Temple Stairs + standing stones to hide behind.
-	var stairs := Vector3(0, 2.0, -66.0)
-	_add_deck(arena, stairs, Vector3(12.4, 1.0, 24.0), stone, stone.darkened(0.22), 0.16)
+	var hill := _slope(Vector2(-54.6, 0.02), Vector2(-77.85, 3.91))
+	var stairs: Vector3 = hill[0]
+	_add_deck(arena, stairs, Vector3(12.4, 1.0, hill[2]), stone, stone.darkened(0.22), hill[1])
 	_add_rollers(arena, "boulder", 4, [-3.4, 0.0, 3.4], Vector3(0, 3.8, -76.5), Vector3(0, 0.3, -55.6), 8.2, 0.92)
 	for t in [[1.7, -61.0], [-1.7, -66.0], [1.7, -71.0]]:
-		_add_cover(arena, Vector3(t[0], _ramp_y(stairs, 0.16, t[1]), t[1]), 0.55, 1.1, stone.darkened(0.08), moss)
+		_add_cover(arena, Vector3(t[0], _ramp_y(stairs, hill[1], t[1]), t[1]), 0.55, 1.1, stone.darkened(0.08), moss)
 
 	# Zone 4: Vine Zip-Finish (a real zipline, tap to grab it) or the bamboo
 	# sprint down the left -> Golden Idol Finish!
 	_add_deck(arena, Vector3(0, 4.0, -82.0), Vector3(11.0, 1.0, 8.0), moss, stone, 0.0, false, Color.WHITE, false)
 	_add_checkpoint(arena, data, Vector3(0, 4.0, -80.0), 11.0, UiTheme.MINT, UiTheme.GOLD)
-	_add_deck(arena, Vector3(-2.6, 2.5, -91.5), Vector3(5.2, 0.8, 16.0), Color(0.62, 0.84, 0.38), wood, -0.16)
+	var sprint := _slope(Vector2(-86.0, 3.98), Vector2(-97.9, 1.04))
+	_add_deck(arena, sprint[0] + Vector3(-2.6, 0, 0), Vector3(5.2, 0.8, sprint[2]), Color(0.62, 0.84, 0.38), wood, sprint[1])
 	var zip := Slide.new()
 	zip.tower = false
 	zip.zipline = true
@@ -822,7 +836,7 @@ static func _build_jungle_forest(arena: Node3D, data: Dictionary) -> void:
 	_add_lamps(arena, [Vector3(-5.2, 0, -27.4), Vector3(5.2, 0, -51.6), Vector3(-5.2, 1.0, -97.2), Vector3(5.2, 1.0, -97.2)])
 	_add_clouds(arena, [Vector3(-15, -5, -20), Vector3(16, -5, -52), Vector3(-15, -3, -78), Vector3(15, -4, -100)])
 	_path(data, 100.5,
-		[Vector3(0, 0, -3), Vector3(0, 0, -24), Vector3(0, 0, -27), Vector3(0, 0, -51), Vector3(0, 0, -54), Vector3(0, 3.9, -78), Vector3(-2.6, 4.0, -83), Vector3(-2.6, 1.2, -98), Vector3(0, 1.0, -100.5)],
+		[Vector3(0, 0, -3), Vector3(0, 0, -24), Vector3(0, 0, -27), Vector3(0, 0, -51), Vector3(0, 0, -54), Vector3(0, 3.9, -78), Vector3(-2.6, 4.0, -85), Vector3(-2.6, 1.0, -98), Vector3(0, 1.0, -100.5)],
 		[1.0, 0.75, 1.0, 0.8, 1.0, 1.0, 0.4, 0.4, 0.8])
 
 
@@ -864,11 +878,12 @@ static func _build_sky_castle(arena: Node3D, data: Dictionary) -> void:
 	_add_checkpoint(arena, data, Vector3(0, 1.94, -54.0), 11.8, gold, UiTheme.AQUA)
 
 	# Zone 3: Grand Star-Staircase Ascent + rolling golden star-spheres!
-	var stairs := Vector3(0, 4.2, -68.0)
-	_add_deck(arena, stairs, Vector3(12.0, 1.0, 26.0), marble, sky_side, 0.165)
-	_add_rollers(arena, "gold_star", 4, [-3.4, 0.0, 3.4], Vector3(0, _ramp_y(stairs, 0.165, -79.5), -79.5), Vector3(0, _ramp_y(stairs, 0.165, -56.5), -56.5), 8.6, 0.88)
+	var hill := _slope(Vector2(-55.5, 1.96), Vector2(-80.82, 6.34))
+	var stairs: Vector3 = hill[0]
+	_add_deck(arena, stairs, Vector3(12.0, 1.0, hill[2]), marble, sky_side, hill[1])
+	_add_rollers(arena, "gold_star", 4, [-3.4, 0.0, 3.4], Vector3(0, _ramp_y(stairs, hill[1], -79.5), -79.5), Vector3(0, _ramp_y(stairs, hill[1], -56.5), -56.5), 8.6, 0.88)
 	for sx: float in [-4.6, 4.6]:
-		_add_boost(arena, Vector3(sx, stairs.y, stairs.z), Vector2(1.9, 8.0), 3.4, UiTheme.AQUA, gold, 0.165)
+		_add_boost(arena, Vector3(sx, stairs.y, stairs.z), Vector2(1.9, 8.0), 3.4, UiTheme.AQUA, gold, hill[1])
 
 	# Zone 4: Grab the Crown Finale (royal bounce pad -> Floating Golden Crown!).
 	_add_deck(arena, Vector3(0, 6.4, -85.5), Vector3(11.4, 1.0, 10.0), marble, sky_side, 0.0, false, Color.WHITE, false)

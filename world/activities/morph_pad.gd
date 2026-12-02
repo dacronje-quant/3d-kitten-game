@@ -4,6 +4,9 @@ extends Area3D
 ## Glowing Roblox-style Morph Pad on Home Meadow. Stepping onto it instantly
 ## transforms her into that breed with a sparkle burst and happy meow.
 
+## The level ground it needs.
+const GROUND_RADIUS := 1.2
+
 @export var breed_slug := "calico"
 @export var pad_color := Color(1.0, 0.72, 0.55)
 
@@ -28,6 +31,7 @@ func _build_visuals() -> void:
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.04, 0)), 1.05, 1.12, 0.12, 20, Color(0.96, 0.94, 0.98))
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.125, 0)), 0.88, 0.88, 0.05, 20, pad_color)
 	mk.make_instance(self, "Base")
+	add_child(MeshKit.low_step(Vector2(2.1, 2.1), 0.15, true), false, Node.INTERNAL_MODE_BACK)
 
 	_ring = Node3D.new()
 	_ring.position.y = 0.25

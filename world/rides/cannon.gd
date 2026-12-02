@@ -8,6 +8,8 @@ extends Interactable
 ## beach. The Sky Castle shows up once she has SKY_GATE Golden Yarn Balls.
 
 const SKY_GATE := 20
+## The level ground it needs.
+const GROUND_RADIUS := 1.4
 const ISLANDS := ["home_meadow", "beach_bay", "mushroom_forest", "candy_clouds", "snowy_peaks",
 	"wizards_tower", "fairy_ballet", "jungle_forest", "sky_castle"]
 const TITLES := {"home_meadow": "Home Meadow", "beach_bay": "Beach Bay", "mushroom_forest": "Mushroom Forest",

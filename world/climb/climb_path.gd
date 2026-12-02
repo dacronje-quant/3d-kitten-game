@@ -962,9 +962,12 @@ func _arc_coins(from: Dictionary, to: Dictionary, peak: float) -> void:
 	var a: Vector3 = from.get("c_end", from.c)
 	var b: Vector3 = to.c
 	var lift := clampf(maxf(b.y - a.y, 0.0) + 0.8, 0.9, peak * 0.8)
-	for s in [0.3, 0.55, 0.8]:
+	# (On a short hop they would be stuck in each other.)
+	var apart := clampf(0.75 / maxf(_dist_xz2(a, b), 0.1), 0.25, 0.6)
+	for s: float in [0.55 - apart, 0.55, 0.55 + apart]:
 		var p := a.lerp(b, s)
-		p.y = lerpf(a.y, b.y, s) + 4.0 * s * (1.0 - s) * lift + 0.6
+		var k := clampf(s, 0.0, 1.0)
+		p.y = lerpf(a.y, b.y, k) + 4.0 * k * (1.0 - k) * lift + 0.6
 		_coin(p)
 
 

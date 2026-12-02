@@ -101,7 +101,7 @@ script = ExtResource("8_v57bm")
 metadata/climb_generated = true
 
 [node name="Coin_002" type="Area3D" parent="Landmark/ClimbPath" unique_id=2129221618]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.014864, 3.086, 9.164686)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.014864, 3.686, 9.164686)
 script = ExtResource("8_v57bm")
 metadata/climb_generated = true
 
@@ -1181,7 +1181,7 @@ script = ExtResource("8_v57bm")
 metadata/climb_generated = true
 
 [node name="GoldenYarn_Top" type="Area3D" parent="MiniB/ClimbPath" unique_id=778453584]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35715467, 9, 1.5339705)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.40715467, 8.75, 1.7039705)
 script = ExtResource("9_qb67v")
 metadata/climb_generated = true
 

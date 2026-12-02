@@ -5,6 +5,9 @@ extends Interactable
 ## secret rescues). Tapping frees them with sparkles, pops a Roblox-style Badge
 ## banner, awards XP & coins, and invites them to live at Home Meadow.
 
+## The level ground it needs.
+const GROUND_RADIUS := 1.2
+
 const CATALOG := {
 	"home_meadow": {"id": "home_pebble", "name": "Pebble", "badge": "curiosity", "title": "Curiosity", "breed": "patches", "trap": "box", "angle": -145.0, "frac": 0.45},
 	"beach_bay": {"id": "beach_coral", "name": "Coral", "badge": "sandcastle_saver", "title": "Sandcastle Saver", "breed": "calico", "trap": "bubble", "angle": 155.0, "frac": 0.62},

@@ -139,9 +139,10 @@ static func _populate_reef_and_kelp(parent: Node3D, terrain: IslandTerrain, radi
 			1:
 				# Bright 5-arm starfish on the sandbar.
 				var sc := Color(1.0, 0.45, 0.35) if rng.randf() < 0.5 else Color(1.0, 0.62, 0.78)
+				var lie := Basis(Quaternion(Vector3.UP, Vector3(terrain.height_at(x - 0.4, z) - terrain.height_at(x + 0.4, z), 0.8, terrain.height_at(x, z - 0.4) - terrain.height_at(x, z + 0.4)).normalized()))
 				for k in 5:
 					var a := TAU * k / 5.0 + rng.randf() * 0.2
-					mk.sphere(Transform3D(Basis(Vector3.UP, -a).scaled(Vector3(1.0, 0.24, 0.32)), p + Vector3(cos(a) * 0.26, 0.06, sin(a) * 0.26)), 0.26, sc, 3, 5)
+					mk.sphere(Transform3D(lie * Basis(Vector3.UP, -a).scaled(Vector3(1.0, 0.24, 0.32)), p + lie * Vector3(cos(a) * 0.26, 0.06, sin(a) * 0.26)), 0.26, sc, 3, 5)
 			2:
 				# Giant pastel clam with glowing pearl.
 				var shell_c := Color(0.82, 0.74, 0.96) if rng.randf() < 0.5 else Color(0.98, 0.82, 0.86)

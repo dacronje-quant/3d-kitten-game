@@ -4,6 +4,9 @@ extends Node3D
 ## A striped lighthouse with a glowing lamp: every island has one, so a kid at
 ## sea can always see which way to swim. The beacon slowly turns.
 
+## The level ground it needs.
+const GROUND_RADIUS := 2.1
+
 @export var stripe := Color(0.92, 0.32, 0.32)
 @export var beam := Color(1.0, 0.92, 0.6)
 

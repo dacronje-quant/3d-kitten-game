@@ -1106,7 +1106,7 @@ tower_color = Color(1, 1, 1, 1)
 roof_color = Color(1, 0.82, 0.35, 1)
 
 [node name="Aurum" type="Node3D" parent="." unique_id=1187600158]
-transform = Transform3D(0.916, 0, -0.401, 0, 1, 0, 0.401, 0, 0.916, -11.51, 72, 3.055)
+transform = Transform3D(0.916, 0, -0.401, 0, 1, 0, 0.401, 0, 0.916, -10.48, 72, 5.64)
 script = ExtResource("10_npc_ki")
 breed = ExtResource("11_galaxy")
 display_name = "Aurum"

@@ -805,7 +805,7 @@ script = ExtResource("8_66ysf")
 metadata/climb_generated = true
 
 [node name="Coin_019" type="Area3D" parent="MiniA/ClimbPath" unique_id=1320209907]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7773488, 9.465443, 3.017738)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8773488, 9.065443, 3.117738)
 script = ExtResource("8_66ysf")
 metadata/climb_generated = true
 

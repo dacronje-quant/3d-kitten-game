@@ -29,6 +29,8 @@ const NAMES := ["Mittens", "Pumpkin", "Biscuit", "Cocoa", "Pebbles", "Noodle", "
 var kittens: Array[NpcKitten] = []
 var min_y := -INF
 var _rng := RandomNumberGenerator.new()
+var _decor: MeadowDecor
+var _elbow_room := SphereShape3D.new()   # (half a metre round her)
 
 
 func _ready() -> void:
@@ -109,7 +111,7 @@ func random_outfit() -> PackedStringArray:
 ## Returns Vector3.INF if none was found.
 func random_point(around: Vector3, max_dist: float) -> Vector3:
 	var space := get_world_3d().direct_space_state
-	for attempt in 14:
+	for attempt in 24:
 		var local: Vector2
 		if around != Vector3.INF and max_dist > 0.0:
 			var a := _rng.randf() * TAU
@@ -137,11 +139,33 @@ func random_point(around: Vector3, max_dist: float) -> Vector3:
 		var col := hit.collider as Node
 		if p.y < min_y or col == null or not (col.get_parent() is IslandTerrain):
 			continue
-		# Only open ground: nothing solid sitting on the spot.
-		if p.y > global_position.y + 12.0:
+		# Only open ground: nothing sitting on the spot or right beside it.
+		if p.y > global_position.y + 12.0 or in_a_bush(p):
+			continue
+		var near := PhysicsShapeQueryParameters3D.new()
+		near.shape = _elbow_room
+		near.transform.origin = p + Vector3.UP * 0.7
+		near.collision_mask = Layers.WORLD | Layers.PLATFORM
+		near.exclude = [hit.rid]
+		if not space.intersect_shape(near, 1).is_empty():
 			continue
 		return p
 	return Vector3.INF
+
+
+## Bushes and low branches stop nobody, but a kitten sitting in one can't be seen.
+func in_a_bush(p: Vector3) -> bool:
+	if _decor == null:
+		for c in get_parent().get_children():
+			if c is MeadowDecor:
+				_decor = c
+		if _decor == null:
+			return false
+	var l := _decor.to_local(p)
+	for t in _decor.thick:
+		if Vector2(l.x - t.x, l.z - t.y).length() < t.z + 0.35:
+			return true
+	return false
 
 
 ## Another roaming kitten that's free to play chase.

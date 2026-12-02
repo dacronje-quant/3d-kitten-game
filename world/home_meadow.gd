@@ -10,7 +10,8 @@ extends Node3D
 ##   --report                print every hop of the climb against the kitten's limits
 ##   --at=N | --at=top       start on route platform N or on the deck
 ##   --shot=out.png          save a screenshot after --frames=N (default 90) and quit
-##   --cam=overview|tree|island|islands|park|inside|campfire|face|isle   fixed camera for the screenshot
+##   --cam=overview|tree|island|islands|park|inside|campfire|face|isle   fixed camera for the screenshot;
+##                           or --cam=x,y,z,tx,ty,tz: from anywhere to anywhere (also with --race=ID)
 ##   --yaw=deg --pitch=deg --dist=m       follow-camera angle for the screenshot
 ##   --noui                  hide the touch controls and HUD
 ##   --racetest              check every Paw Prix menu, reward and event hook (PASS/FAIL)
@@ -19,6 +20,8 @@ extends Node3D
 ##                           whatever blocks or jerks the camera (and, in a window, long frames)
 ##   --flickerprobe=DIR[,races]   photograph hundreds of spots to look for shimmer (windowed)
 ##   --overlapscan[=races]   look for surfaces lying on top of each other, which shimmer (PASS/FAIL)
+##   --groundscan[=island|races|school]   look for things that are partly under the ground or
+##                           in each other (PASS/FAIL)
 ##   --arrivetest            sail up to every island; nothing may freeze while it comes in (windowed)
 ##   --strolltest[=id]       run about in the hub and on the islands, noting camera jerks and
 ##                           whatever flies past right in front of it
@@ -75,6 +78,25 @@ var _frames := 0
 var _shot_cam: Camera3D
 
 
+## Places on the meadow whose ground is made level (x, z).
+const PAW_PRIX := Vector2(6.5, 18.2)
+const PEBBLE := Vector2(-18.5, 3.5)
+const MORPH_PLAZA := Vector2(-12.3, 18.3)
+const MORPH_RING := 3.7
+
+
+func _enter_tree() -> void:
+	# (The terrain builds itself right after this, before our _ready.)
+	var t := $Terrain as IslandTerrain
+	var cannon := ($HubCannon as Node3D).position
+	t.make_level(PAW_PRIX.x, PAW_PRIX.y, RaceGate.GROUND_RADIUS)
+	t.make_level(cannon.x, cannon.z, Cannon.GROUND_RADIUS)
+	t.make_level(MORPH_PLAZA.x, MORPH_PLAZA.y, MORPH_RING + MorphPad.GROUND_RADIUS)
+	t.make_level(PEBBLE.x, PEBBLE.y, RescueKitten.GROUND_RADIUS)
+	var goal := ($Park/Goal as Node3D).position
+	t.make_level(goal.x, goal.z, BallGoal.GROUND_RADIUS)
+
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--"):
@@ -109,6 +131,8 @@ func _ready() -> void:
 	hub_landing.position.y = terrain.height_at(hub_landing.position.x, hub_landing.position.z) + 0.1
 	var hub_cannon := $HubCannon as Node3D
 	hub_cannon.position.y = terrain.height_at(hub_cannon.position.x, hub_cannon.position.z)
+	for l: Node3D in $Lamps.get_children():
+		l.position.y = terrain.height_at(l.position.x, l.position.z)
 	if climb.route().is_empty():
 		climb.generate(self)
 	bot_climb = climb
@@ -231,6 +255,8 @@ func _apply_args() -> void:
 		_arrive_test()
 	if args.has("overlapscan"):
 		_overlap_scan()
+	if args.has("groundscan"):
+		_ground_scan()
 	if args.has("menutaptest"):
 		var mt := MenuTapTest.new()
 		mt.meadow = self
@@ -246,6 +272,9 @@ func _apply_args() -> void:
 			streamer.ensure_loaded(rid)
 		var gate := get_node_or_null("Wave1Props/PawPrixGate") as Node3D
 		RaceArena.enter(player, gate, rid, false)
+		if args.has("cam") and _shot_cam:
+			await get_tree().create_timer(0.3).timeout
+			_shot_cam.make_current()
 	if args.has("racegate"):
 		await get_tree().create_timer(0.35).timeout
 		var gate := get_node_or_null("Wave1Props/PawPrixGate") as RaceGate
@@ -363,7 +392,7 @@ func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
 		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
-		"race", "racetest", "racebot", "menutaptest", "bake-all", "overlapscan", "arrivetest", "strolltest", "flickerprobe", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
+		"race", "racetest", "racebot", "menutaptest", "bake-all", "overlapscan", "groundscan", "arrivetest", "strolltest", "flickerprobe", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
 		"emotewheel", "worldmap", "settings", "ridepicker", "teacher", "toast", "schoolplay", "schoolwin", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
 		if args.has(k):
 			return true
@@ -597,6 +626,12 @@ func _fixed_camera(preset: String) -> void:
 		"islands":
 			_shot_cam.position = base + Vector3(0, oak.climb_top + 3.0, 0) + Vector3(-4, 0, 6)
 			_shot_cam.look_at(_shot_cam.position + Vector3(0.2, -0.04, 1.0))
+		_:
+			# --cam=x,y,z,tx,ty,tz: from anywhere to anywhere.
+			var v := preset.split_floats(",")
+			if v.size() == 6:
+				_shot_cam.position = Vector3(v[0], v[1], v[2])
+				_shot_cam.look_at(Vector3(v[3], v[4], v[5]))
 	_shot_cam.current = true
 
 
@@ -1110,6 +1145,8 @@ func _tower_test() -> void:
 		return null
 	var zapped := func(f0: int, back: Vector3) -> bool:
 		return player.falls > f0 and player.global_position.distance_to(back) < 1.6
+	# (Right after a zap nothing can zap her; the one before mustn't spoil the next try.)
+	var no_grace := func() -> void: player.set_meta("zap_frame", -1000)
 	# Spikes up: zap. Spikes down: safe.
 	var sp: ClimbPlatform = find.call(ClimbPlatform.Style.SPIKES)
 	if sp:
@@ -1132,6 +1169,7 @@ func _tower_test() -> void:
 		while not (gate.is_on(0.0) and gate.is_on(0.6)):
 			await get_tree().physics_frame
 		var f0 := player.falls
+		no_grace.call()
 		player.place_at(gate.global_position + Vector3.UP * 1.2)
 		await _wait(0.3)
 		results.append(["laser on", zapped.call(f0, climb.to_global(gate.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
@@ -1149,6 +1187,7 @@ func _tower_test() -> void:
 	if sw:
 		var a := sw.arm_angle(0.3)
 		var f0 := player.falls
+		no_grace.call()
 		player.place_at(sw.to_global(Vector3(cos(a) * 1.2, 0.1, sin(a) * 1.2)))
 		await _wait(0.7)
 		results.append(["sweeper arm", zapped.call(f0, climb.to_global(sw.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
@@ -1185,6 +1224,7 @@ func _tower_test() -> void:
 	var br: ClimbPlatform = find.call(ClimbPlatform.Style.BRIDGE)
 	if br and not br.hurdles.is_empty():
 		var f0 := player.falls
+		no_grace.call()
 		player.place_at(br.to_global(br.span * br.hurdles[0]) + Vector3.UP * 0.05)
 		await _wait(0.4)
 		results.append(["hurdle", zapped.call(f0, climb.to_global(br.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
@@ -1231,25 +1271,27 @@ func _setup_wave1_props() -> void:
 	# Hidden rescuable kitten Pebble behind the cottage.
 	var rk := RescueKitten.make_for_island("home_meadow")
 	if rk:
-		rk.position = _on_meadow(-18.5, 3.5)
+		rk.position = _on_meadow(PEBBLE.x, PEBBLE.y)
 		root.add_child(rk)
 
-	# Dedicated Morph Plaza tucked off the main dock walkway (west meadow),
-	# including a golden "My Cat" pad so she can always restore her custom cat.
+	# Dedicated Morph Plaza tucked off the main dock walkway (west meadow): half a ring
+	# of pads that opens to the path, with a golden "My Cat" pad in the middle so she can
+	# always restore her custom cat.
 	var pads := [
-		["__my_cat__", Color(1.0, 0.84, 0.32), Vector2(-16.2, 19.2)],
-		["calico", Color(1.0, 0.72, 0.50), Vector2(-15.5, 22.0)],
-		["scottish_fold", Color(0.68, 0.80, 0.96), Vector2(-13.2, 24.2)],
-		["super_fluffy", Color(1.0, 0.78, 0.86), Vector2(-10.5, 25.6)],
-		["galaxy_kitty", Color(0.56, 0.45, 0.96), Vector2(-7.6, 26.2)],
+		["calico", Color(1.0, 0.72, 0.50)],
+		["scottish_fold", Color(0.68, 0.80, 0.96)],
+		["__my_cat__", Color(1.0, 0.84, 0.32)],
+		["super_fluffy", Color(1.0, 0.78, 0.86)],
+		["galaxy_kitty", Color(0.56, 0.45, 0.96)],
 	]
-	for entry in pads:
+	for i in pads.size():
+		var entry: Array = pads[i]
 		var mp := MorphPad.new()
 		var slug: String = str(entry[0])
 		mp.name = "MorphPad_my_cat" if slug == "__my_cat__" else "MorphPad_" + slug
 		mp.breed_slug = slug
 		mp.pad_color = entry[1] as Color
-		var pt: Vector2 = entry[2]
+		var pt := MORPH_PLAZA + Vector2.from_angle(deg_to_rad(141.0 + (i - 2) * 45.0)) * MORPH_RING
 		mp.position = _on_meadow(pt.x, pt.y)
 		root.add_child(mp)
 
@@ -1277,8 +1319,8 @@ func _setup_wave1_props() -> void:
 	var paw_gate := RaceGate.new()
 	paw_gate.name = "PawPrixGate"
 	paw_gate.course_id = "home_meadow"
-	paw_gate.position = _on_meadow(6.5, 18.2)
-	paw_gate.rotation.y = atan2(-2.0 - 6.5, 20.5 - 18.2)
+	paw_gate.position = _on_meadow(PAW_PRIX.x, PAW_PRIX.y)
+	paw_gate.rotation.y = atan2(-2.0 - PAW_PRIX.x, 20.5 - PAW_PRIX.y)
 	root.add_child(paw_gate)
 
 	# Spawn already-rescued kittens living happily on Home Meadow, and listen for new rescues.
@@ -2727,6 +2769,47 @@ func _overlap_scan() -> void:
 				o.scan(isl)
 			bad += o.report("island " + str(c.id))
 	print("OVERLAPSCAN ", "PASS" if bad == 0 else "FAIL", "  ", bad)
+	get_tree().quit(0 if bad == 0 else 1)
+
+
+func _ground_scan() -> void:
+	var only := str(args.groundscan) if args.groundscan is String else "all"
+	var bad := 0
+	await _wait(0.8)
+	if only in ["all", "home_meadow"]:
+		var g := GroundScan.new()
+		g.scan(self, terrain, func(n: Node) -> bool:
+			return n == $Horizon or n is CanvasLayer or n is SeaLife)
+		bad += g.report("home_meadow")
+	for c in RaceDefs.COURSES:
+		var id := str(c.id)
+		if id == "home_meadow" or not only in ["all", id]:
+			continue
+		streamer.pinned = id
+		var isl := streamer.ensure_loaded(id)
+		await _wait(0.8)
+		var g := GroundScan.new()
+		g.scan(isl, isl.get_node("Terrain") as IslandTerrain)
+		bad += g.report(id)
+	if only in ["all", "races"]:
+		for c in RaceDefs.COURSES:
+			var arena := RaceArena.enter(player, null, str(c.id), false)
+			await _wait(0.4)
+			var g := GroundScan.new()
+			g.scan_floors(arena)
+			bad += g.report("race " + str(c.id))
+			arena.return_to_island(true)
+			await _wait(0.1)
+	if only in ["all", "school"]:
+		for id in ["stop_go", "copy_teacher", "color_dash"]:
+			SchoolArena.enter(player, get_node_or_null("CatSchool") as Node3D, id)
+			await _wait(0.5)
+			var g := GroundScan.new()
+			g.scan_floors(SchoolArena.active)
+			bad += g.report("class " + id)
+			SchoolArena.active.return_to_school()
+			await _wait(0.2)
+	print("GROUNDSCAN ", "PASS" if bad == 0 else "FAIL", "  ", bad)
 	get_tree().quit(0 if bad == 0 else 1)
 
 

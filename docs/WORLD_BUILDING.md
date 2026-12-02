@@ -397,6 +397,7 @@ tools/bake_pictures.sh                 photographs the menus' pictures into worl
 world/background.gd                    big jobs on a worker thread
 world/debug/perf_probe.gd              `--perf`: frame time and draw calls (run on the tablet)
 world/debug/cam_watch.gd, overlap_scan.gd, flicker_probe.gd   look for flicker (see Testing)
+world/debug/ground_scan.gd             looks for things half in the ground (see Testing)
 ```
 
 ## Testing
@@ -479,6 +480,10 @@ godot --path . --disable-vsync -- --fresh --skip-creator --arrivetest
 
 # Look for surfaces lying on top of each other, which shimmer (--overlapscan=races for the courses)
 godot --headless --path . -- --fresh --skip-creator --overlapscan
+
+# Look for things half in the ground or stuck in each other (--groundscan=candy_clouds, =races or
+# =school for a part)
+godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --groundscan
 
 # Photograph hundreds of spots with the camera creeping 2 mm a frame, to compare for shimmer
 # (hub, races, school or islands; windowed)
@@ -566,8 +571,32 @@ godot --path . -- --fresh --at=5 --shot=shot.png
 godot --path . -- --fresh --bot --cam=chest --noui --shot=shot.png --shot-delay=1.5
 ```
 
-`--cam` takes `overview`, `tree`, `island`, `islands` or `chest`. `--at=N`
+`--cam` takes `overview`, `tree`, `island`, `islands` or `chest`, or
+`x,y,z,tx,ty,tz` to look from anywhere at anywhere (world coordinates). `--at=N`
 starts her on route platform N; `--at=top` starts her on the deck.
+
+## Nothing is half in the ground
+
+Round things (rocks, bushes, snow) may sit in the ground. Anything flat or built, such as
+a mat, a pad, a step or a wheel, has to be seen whole. The ground is hilly, so a level
+thing put at the height of the ground under its middle sinks in on one side and hangs in
+the air on the other.
+
+- **Give it level ground.** `IslandTerrain.make_level(x, z, radius)` flattens a spot and
+  blends it into the hill. Call it before the terrain is built: the hub does it in
+  `_enter_tree()`, an island in `Island._plan_ground()`, which also picks the places for
+  the race gate and the lost kitten. The room a thing needs is its `GROUND_RADIUS`.
+- **Or lay it along the slope,** as the music tiles and starfish do.
+- `terrain.height_at()` is the height of the ground you see. Plants keep off level spots.
+- **She stands on a mat, not in it:** `MeshKit.low_step()` is the collision for it.
+- **Nothing stands inside something else.** An island lists what is on it
+  (`_list_taken()`) before it places anything, and the wandering kittens don't sit down
+  in bushes (`MeadowDecor.thick`).
+- **In a race,** a ramp starts where the mat before it ends (`RaceCourses._slope()`),
+  and a pad on a ramp has the ramp's tilt.
+
+`--groundscan` goes through the hub, every island, race and class and lists whatever
+breaks this. Run it after moving or adding anything.
 
 ## Nothing flickers
 

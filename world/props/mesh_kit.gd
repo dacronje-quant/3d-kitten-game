@@ -345,6 +345,30 @@ func commit(mesh: ArrayMesh = null) -> ArrayMesh:
 	return m
 
 
+## The collision of a mat or a pad lying on the ground: she walks up its gentle edge and
+## stands on it, not in it.
+static func low_step(size: Vector2, height: float, is_round := false) -> StaticBody3D:
+	var pts := PackedVector3Array()
+	var rim := height * 2.5
+	for i in (16 if is_round else 4):
+		var d := Vector2.from_angle(TAU * i / 16.0) if is_round else Vector2(1 if i & 1 else -1, 1 if i & 2 else -1)
+		var top := d * size * 0.5
+		var foot := top + d * rim
+		pts.append(Vector3(top.x, height, top.y))
+		pts.append(Vector3(foot.x, 0.0, foot.y))
+		pts.append(Vector3(foot.x, -0.2, foot.y))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = pts
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	var body := StaticBody3D.new()
+	body.name = "Step"
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	body.add_child(cs)
+	return body
+
+
 ## Convenience: a MeshInstance3D child with this mesh.
 func make_instance(parent: Node, node_name := "Mesh", cast_shadows := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

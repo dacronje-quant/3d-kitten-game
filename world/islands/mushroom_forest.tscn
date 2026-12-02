@@ -638,7 +638,7 @@ metadata/route_index = 1
 metadata/climb_generated = true
 
 [node name="Coin_000" type="Area3D" parent="MiniA/ClimbPath" unique_id=1599338255]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.352815, 2.991, 2.289546)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.352815, 2.991, 2.629546)
 script = ExtResource("8_nfk3g")
 metadata/climb_generated = true
 
@@ -648,7 +648,7 @@ script = ExtResource("8_nfk3g")
 metadata/climb_generated = true
 
 [node name="Coin_002" type="Area3D" parent="MiniA/ClimbPath" unique_id=1958522907]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3760943, 3.086, 1.4786338)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3760943, 3.036, 0.9386338)
 script = ExtResource("8_nfk3g")
 metadata/climb_generated = true
 

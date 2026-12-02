@@ -60,7 +60,14 @@ func _build() -> void:
 		mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.07, 0)), tile_radius * 0.55, tile_radius * 0.55, 0.01, 14, col.lightened(0.35), false)
 		var mi := MeshInstance3D.new()
 		mi.mesh = mk.commit()
-		mi.position = Vector3(p.x, _ground(p), p.z)
+		# It lies along the slope, so that no edge of it is under the ground.
+		var r := tile_radius * 0.8
+		var west := _ground(p + Vector3.LEFT * r)
+		var east := _ground(p + Vector3.RIGHT * r)
+		var north := _ground(p + Vector3.FORWARD * r)
+		var south := _ground(p + Vector3.BACK * r)
+		mi.basis = Basis(Quaternion(Vector3.UP, Vector3(west - east, r * 2.0, north - south).normalized()))
+		mi.position = Vector3(p.x, (west + east + north + south) * 0.25, p.z)
 		add_child(mi, false, Node.INTERNAL_MODE_BACK)
 		_tiles.append(mi)
 		_bump.append(0.0)

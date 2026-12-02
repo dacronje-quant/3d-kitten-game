@@ -11,6 +11,8 @@ extends Interactable
 ##     Tab 2: 3-Round Whisker Cup (grand championship mode!)
 
 const WARMUPS := 2
+## The level ground it needs: room for the mat and for the cats beside it.
+const GROUND_RADIUS := 3.9
 
 @export var course_id := "home_meadow"
 
@@ -132,6 +134,7 @@ func _build_arch(c: Dictionary) -> void:
 			var mc := Color(0.18, 0.16, 0.28) if (ix + iz) % 2 == 0 else Color.WHITE
 			mk.box(Transform3D(Basis.IDENTITY, Vector3(-1.75 + float(ix) * 0.7, 0.04, -0.7 + float(iz) * 0.7)), Vector3(0.70, 0.08, 0.70), mc)
 	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.02, 0)), Vector3(4.5, 0.06, 2.5), accent)
+	add_child(MeshKit.low_step(Vector2(4.5, 2.5), 0.08), false, Node.INTERNAL_MODE_BACK)
 	var arch := mk.make_instance(self, "StartArchMesh")
 	arch.material_override = RaceCourses.toy_material()
 	if gradual:

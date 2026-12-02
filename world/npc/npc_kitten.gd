@@ -278,6 +278,9 @@ func _choose_next() -> void:
 	if crowd == null:
 		_rest(_pick_rest(), 5.0)
 		return
+	if crowd.in_a_bush(global_position):
+		_go(Act.WALK, crowd.random_point(global_position, 10.0), 1.8, 14.0)
+		return
 	var r := randf()
 	if r < 0.42:
 		_go(Act.WALK, crowd.random_point(global_position, 10.0), randf_range(1.2, 1.8), 14.0)
@@ -317,7 +320,8 @@ func _go(a: Act, goal: Vector3, speed: float, max_time: float) -> void:
 func _rest(anim: Kitten.Anim, seconds: float) -> void:
 	act = Act.REST
 	_rest_anim = anim
-	_act_t = seconds
+	# (She can't be seen in a bush: she walks on.)
+	_act_t = minf(seconds, 0.4) if crowd and crowd.in_a_bush(global_position) else seconds
 	kitten.position.y = 0.0
 
 

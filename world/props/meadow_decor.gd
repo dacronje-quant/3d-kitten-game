@@ -26,6 +26,8 @@ const LEAF: Array[Color] = [Color(0.36, 0.64, 0.3), Color(0.44, 0.72, 0.32), Col
 
 ## Set when a worker thread already built it (see Island.prepare).
 var prebuilt := false
+## Where trees, bushes and rocks fill the first metre above the ground: x, z, radius.
+var thick: Array[Vector3] = []
 
 
 func _ready() -> void:
@@ -53,12 +55,14 @@ func build() -> void:
 	body.set_meta("_built", true)
 	var prof := terrain.profile
 	var placed: Array[Vector3] = []
+	thick.clear()
 
 	for i in trees:
-		var p := _spot(rng, 2.5, placed, 4.0)
+		var p := _spot(rng, 2.5, placed, 4.0, false, 1.6)
 		if p == Vector3.INF:
 			continue
 		placed.append(p)
+		var from := mk.verts.size()
 		var h := rng.randf_range(2.4, 3.6)
 		if kind != Kind.MEADOW:
 			h = _themed_tree(mk, rng, p)
@@ -75,13 +79,16 @@ func build() -> void:
 		cs.shape = cyl
 		cs.position = p + Vector3.UP * h * 0.5
 		body.add_child(cs)
+		_note_thick(mk, from, p, 0.5)
 
 	for i in bushes:
-		var p := _spot(rng, 1.2, placed, 1.5)
+		var p := _spot(rng, 1.2, placed, 1.5, false, 1.0)
 		if p == Vector3.INF:
 			continue
+		var from := mk.verts.size()
 		if kind != Kind.MEADOW:
 			_themed_bush(mk, rng, p)
+			_note_thick(mk, from, p)
 			continue
 		var leaf: Color = LEAF[rng.randi() % LEAF.size()].lightened(0.05)
 		mk.sphere(Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.3), rng.randf_range(0.6, 0.95), leaf, 5, 9, 0.15, rng.randf() * 50.0, 0.75, leaf.darkened(0.3))
@@ -90,13 +97,15 @@ func build() -> void:
 			for k in 4:
 				var a := rng.randf() * TAU
 				mk.sphere(Transform3D(Basis.IDENTITY, p + Vector3(cos(a) * 0.55, 0.65 + rng.randf() * 0.2, sin(a) * 0.55)), 0.09, fc, 3, 5)
+		_note_thick(mk, from, p)
 
 	mk.shy = false
 	for i in rocks:
-		var p := _spot(rng, 1.5, placed, 2.0, true)
+		var p := _spot(rng, 1.5, placed, 2.0, true, 1.4)
 		if p == Vector3.INF:
 			continue
 		var r := rng.randf_range(0.5, 1.3)
+		thick.append(Vector3(p.x, p.z, r * 1.2))
 		mk.sphere(Transform3D(Basis.IDENTITY, p), r, prof.rock_color.lightened(rng.randf() * 0.15), 4, 7, 0.2, rng.randf() * 50.0, 0.6)
 		if r > 0.9:
 			var cs := CollisionShape3D.new()
@@ -116,7 +125,8 @@ func build() -> void:
 		if cluster == Vector3.INF:
 			continue
 		var q := cluster + Vector3(rng.randf_range(-1.4, 1.4), 0.0, rng.randf_range(-1.4, 1.4))
-		q.y = terrain.height_at(q.x, q.z)
+		var off := terrain.clear_of_level(q.x, q.z, 0.2)
+		q = Vector3(off.x, terrain.height_at(off.x, off.y), off.y)
 		var stem := rng.randf_range(0.18, 0.32)
 		var stem_base := Color(0.35, 0.6, 0.28, 0.0)
 		var stem_top := Color(0.38, 0.65, 0.3, 0.85)
@@ -126,7 +136,7 @@ func build() -> void:
 
 	small.jitter = 0.1
 	for i in tufts:
-		var p := _spot(rng, 0.3, [], 0.0)
+		var p := _spot(rng, 0.3, [], 0.0, false, 0.3)
 		if p == Vector3.INF:
 			continue
 		var g := prof.grass_color.lerp(prof.grass_color_2, rng.randf()).darkened(0.08)
@@ -150,15 +160,25 @@ func build() -> void:
 	add_child(body)
 
 
-## A random grassy spot away from keep-out zones and other big props.
-func _spot(rng: RandomNumberGenerator, clearance: float, placed: Array, spacing: float, allow_sand := false) -> Vector3:
+func _note_thick(mk: MeshKit, from: int, p: Vector3, r := 0.0) -> void:
+	for i in range(from, mk.verts.size()):
+		var v := mk.verts[i]
+		if v.y > p.y + 0.1 and v.y < p.y + 1.0:
+			r = maxf(r, Vector2(v.x - p.x, v.z - p.z).length())
+	if r > 0.0:
+		thick.append(Vector3(p.x, p.z, r))
+
+
+## A random grassy spot away from keep-out zones and other big props, and `room` metres
+## off whatever stands on ground that was levelled for it.
+func _spot(rng: RandomNumberGenerator, clearance: float, placed: Array, spacing: float, allow_sand := false, room := 0.0) -> Vector3:
 	var prof := terrain.profile
 	for attempt in 30:
 		var a := rng.randf() * TAU
 		var r := sqrt(rng.randf()) * prof.radius * 0.9
 		var x := cos(a) * r * prof.stretch.x
 		var z := sin(a) * r * prof.stretch.y
-		var h := terrain.height_at(x, z)
+		var h := terrain.wild_height_at(x, z)
 		if h < (0.4 if allow_sand else 1.1):
 			continue
 		var ok := true
@@ -172,7 +192,8 @@ func _spot(rng: RandomNumberGenerator, clearance: float, placed: Array, spacing:
 					ok = false
 					break
 		if ok:
-			return Vector3(x, h, z)
+			var q := terrain.clear_of_level(x, z, room)
+			return Vector3(q.x, terrain.height_at(q.x, q.y), q.y)
 	return Vector3.INF
 
 
