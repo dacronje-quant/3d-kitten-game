@@ -7,6 +7,7 @@ extends CharacterBody3D
 ##   coyote time, jump buffering, short hops on release, heavier falls.
 ## - Gentle ledge assist pops her up onto ledges she only just misses.
 ## - Bouncy mushrooms launch her; moving leaves carry her.
+## - With wings on she flies (see FairyFlight).
 ## - No game over: deep water brings a sea friend to ride (or sparkles her back
 ##   to shore), and after a big drop below a lit lantern the action button
 ##   offers a trip back up (never forced).
@@ -64,6 +65,9 @@ var _gliding := false
 ## When true (during Paw Prix obstacle courses), island unlock powers
 ## (Pounce Dash, Fairy Flutter, Leaf Glide) are temporarily paused.
 var race_base_moves_only := false
+var flight: FairyFlight
+## How far she is in her flying pose, for tilting round her middle (not her paws).
+var _fly_k := 0.0
 var _knockback_invuln := 0.0
 var _leaf: Node3D
 var _buffer := 0.0
@@ -85,6 +89,7 @@ var _last_step_half := -1
 var _skid_cd := 0.0
 var _yaw := 0.0
 var _shadow: MeshInstance3D
+var _ring := 0.0
 var _wade_ripple: MeshInstance3D
 var _sparkle: CPUParticles3D
 var _dust: CPUParticles3D
@@ -155,6 +160,9 @@ func _ready() -> void:
 	_build_prompt()
 	_emote_hearts = Seat.make_hearts()
 	add_child(_emote_hearts)
+	flight = FairyFlight.new()
+	flight.name = "Flight"
+	add_child(flight)
 	last_safe = global_transform
 
 
@@ -262,7 +270,11 @@ func _physics_process(delta: float) -> void:
 		_jump_held = false
 		velocity.x = move_toward(velocity.x, 0.0, m.ground_decel * delta)
 		velocity.z = move_toward(velocity.z, 0.0, m.ground_decel * delta)
-		if not is_on_floor():
+		if flight.on:
+			# She waits in the air.
+			velocity.y = move_toward(velocity.y, 0.0, 20.0 * delta)
+			move_and_slide()
+		elif not is_on_floor():
 			velocity.y = maxf(velocity.y - m.gravity_fall() * delta, -m.terminal_speed)
 			move_and_slide()
 		_animate(delta, Vector3.ZERO)
@@ -366,7 +378,9 @@ func _physics_process(delta: float) -> void:
 		if _jumping and vy > 0.0 and not held:
 			vy *= m.jump_cut
 			_jumping = false
+	var hop := false
 	if _buffer > 0.0 and _coyote > 0.0 and vy < m.jump_velocity():
+		hop = true
 		vy = m.jump_velocity()
 		_buffer = 0.0
 		_coyote = 0.0
@@ -374,7 +388,7 @@ func _physics_process(delta: float) -> void:
 		_jump_stretch = 1.0
 		on_floor = false
 		_emit_dust(0.65, _detect_surface())
-	elif pressed and not on_floor and _coyote <= 0.0 and _flutters < 1 and Game.has_flag("ability_flutter") and not race_base_moves_only:
+	elif pressed and not on_floor and _coyote <= 0.0 and _flutters < 1 and not flight.can_fly() and Game.has_flag("ability_flutter") and not race_base_moves_only:
 		# Fairy Flutter: one sparkly extra hop in the air.
 		vy = m.jump_velocity() * 0.85
 		_flutters += 1
@@ -389,7 +403,15 @@ func _physics_process(delta: float) -> void:
 		vy = maxf(vy, 0.6)
 	# Leaf Glide: hold jump while falling to float gently down (auto in Easy Mode).
 	var auto_glide := easy and vy < -2.2
-	var glide := not on_floor and (held or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide") and not race_base_moves_only
+	var flying := flight.update(delta, held, pressed and not hop, on_floor, vy)
+	if flying:
+		_jumping = false
+		_buffer = 0.0
+		_dash_used = false
+		if _dash_t <= 0.0:
+			hv = flight.steer(Vector3(velocity.x, 0.0, velocity.z), wish, delta)
+		vy = flight.lift(velocity.y, mag, delta)
+	var glide := not flying and not on_floor and (held or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide") and not race_base_moves_only
 	if glide:
 		vy = maxf(vy, -GLIDE_FALL)
 	_set_gliding(glide)
@@ -402,9 +424,15 @@ func _physics_process(delta: float) -> void:
 	if under and under.has_method("on_stood"):
 		under.on_stood(self)
 
+	if flying and flight.rising:
+		# (Brushing the ground on her way up isn't landing.)
+		_was_on_floor = false
+		_air_peak_y = global_position.y
+		_after_move(delta, wish)
+		return
 	if not is_on_floor():
 		_ledge_assist(hv)
-		_air_peak_y = maxf(_air_peak_y, global_position.y)
+		_air_peak_y = global_position.y + 0.5 if flying else maxf(_air_peak_y, global_position.y)
 
 	if is_on_floor() and not _was_on_floor:
 		_on_landed()
@@ -412,7 +440,10 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		_jumping = false
 		_air_peak_y = global_position.y
+	_after_move(delta, wish)
 
+
+func _after_move(delta: float, wish: Vector3) -> void:
 	_safety(delta)
 	_animate(delta, wish)
 	_update_shadow()
@@ -609,7 +640,7 @@ func _safety(delta: float) -> void:
 		respawn(last_safe)
 		Sfx.play("splash", global_position)
 		return
-	if global_position.y < void_level:
+	if global_position.y < void_level and not flight.on:
 		respawn(last_safe)
 		return
 	if checkpoint and not is_instance_valid(checkpoint):
@@ -666,6 +697,7 @@ func _unwedge() -> void:
 func respawn(xf: Transform3D) -> void:
 	if activity:
 		end_activity()
+	flight.stop()
 	falls += 1
 	_sparkle.global_position = global_position + Vector3.UP * 0.5
 	_sparkle.restart()
@@ -690,6 +722,7 @@ func place_at(p: Vector3, face_yaw := NAN) -> void:
 	if _shadow:
 		_shadow.reset_physics_interpolation()
 	velocity = Vector3.ZERO
+	flight.stop()
 	_air_peak_y = p.y
 	last_safe = Transform3D(Basis.IDENTITY, p)
 	if not is_nan(face_yaw):
@@ -778,26 +811,38 @@ func _animate(delta: float, wish: Vector3) -> void:
 	if hv.length() > 0.3:
 		var target := atan2(hv.x, hv.z)
 		var diff := wrapf(target - _yaw, -PI, PI)
-		_yaw = lerp_angle(_yaw, target, 1.0 - exp(-metrics.turn_rate * delta))
-		if is_on_floor() and speed > 2.5 and _flip_t <= 0.0:
+		# (In the air she swings round in a wide, leaning turn.)
+		_yaw = lerp_angle(_yaw, target, 1.0 - exp(-(6.0 if flight.on else metrics.turn_rate) * delta))
+		if flight.on:
+			want_bank = clampf(-diff * 1.3 * clampf(speed / FairyFlight.SPEED, 0.0, 1.0), -0.6, 0.6)
+		elif is_on_floor() and speed > 2.5 and _flip_t <= 0.0:
 			want_bank = clampf(-diff * 0.35 * clampf(speed / metrics.run_speed, 0.0, 1.0), -0.22, 0.22)
-	_bank = lerpf(_bank, want_bank, 1.0 - exp(-delta * 10.0))
+	_bank = lerpf(_bank, want_bank, 1.0 - exp(-delta * (5.0 if flight.on else 10.0)))
 	var want_pitch := 0.0
-	if is_on_floor() and _flip_t <= 0.0:
+	if flight.on:
+		want_pitch = clampf(-velocity.y * 0.06, -0.36, 0.26) * clampf(speed / FairyFlight.SPEED, 0.0, 1.0)
+	elif is_on_floor() and _flip_t <= 0.0:
 		want_pitch = clampf(asin(clampf(get_floor_normal().dot(facing()), -0.5, 0.5)), -0.34, 0.34)
 	_slope_pitch = lerpf(_slope_pitch, want_pitch, 1.0 - exp(-delta * 10.0))
 	kitten.rotation.y = _yaw
 	if _flip_t <= 0.0:
 		kitten.rotation.x = _slope_pitch
 		kitten.rotation.z = _bank
+		if flight.on or _fly_k > 0.0:
+			_fly_k = move_toward(_fly_k, 1.0 if flight.on else 0.0, delta * 5.0)
+			var mid := Vector3(0.0, 0.5, 0.0) * _scale
+			kitten.position = (mid - kitten.basis.orthonormalized() * mid) * _fly_k
 	kitten.air_vy = velocity.y
 	kitten.air_gliding = _gliding
 	kitten.air_dashing = _dash_t > 0.0
+	kitten.air_flying = flight.on
+	kitten.fly_up = 1.0 if flight.rising else 0.0
+	kitten.fly_speed = clampf(speed / FairyFlight.SPEED, 0.0, 1.0)
 	_celebrate = maxf(0.0, _celebrate - delta)
 	_skid_cd = maxf(0.0, _skid_cd - delta)
 	_update_flip(delta)
 
-	if is_on_floor() and speed > 0.45:
+	if is_on_floor() and not flight.on and speed > 0.45:
 		var step_half := int(floor(kitten._phase / PI))
 		if step_half != _last_step_half:
 			_last_step_half = step_half
@@ -814,7 +859,10 @@ func _animate(delta: float, wish: Vector3) -> void:
 	else:
 		_last_step_half = -1
 
-	if not is_on_floor():
+	if flight.on:
+		kitten.anim = Kitten.Anim.FLY
+		_idle = 0.0
+	elif not is_on_floor():
 		kitten.anim = Kitten.Anim.JUMP
 		_idle = 0.0
 	elif speed > 3.6:
@@ -861,6 +909,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 uniform float strength = 0.45;
 uniform float arrow = 1.0;
+uniform float ring = 0.0;
 void fragment() {
 	// The quad is 2.4 m across; the shadow itself is the middle 1.3 m.
 	vec2 p = (UV - 0.5) * 2.0;
@@ -872,8 +921,10 @@ void fragment() {
 	float chev = 1.0 - smoothstep(0.022, 0.045, abs(q.y + q.x * 0.85));
 	chev *= step(q.x, 0.2) * step(-0.2, q.y) * step(q.y, 0.04);
 	chev *= arrow;
-	ALBEDO = mix(vec3(0.05, 0.04, 0.08), vec3(1.0, 0.95, 0.97), chev);
-	ALPHA = max(shade, chev * 0.75);
+	float halo = (1.0 - smoothstep(0.05, 0.11, abs(d - 0.92))) * ring;
+	halo = max(halo, chev);
+	ALBEDO = mix(vec3(0.05, 0.04, 0.08), vec3(1.0, 0.95, 0.97), halo);
+	ALPHA = max(shade, halo * 0.75);
 }
 """
 	sm.shader = sh
@@ -885,8 +936,10 @@ void fragment() {
 
 func _update_shadow() -> void:
 	var from := global_position + Vector3.UP * 0.2
-	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 40.0, Layers.WORLD | Layers.PLATFORM, [get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (90.0 if flight.on else 40.0), flight.ground_mask(), [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if flight.on and flight.over_water():
+		hit = {"position": Vector3(global_position.x, sea_level + 0.06, global_position.z), "normal": Vector3.UP}
 	if hit.is_empty():
 		_shadow.visible = false
 		return
@@ -901,11 +954,15 @@ func _update_shadow() -> void:
 	fz = fz.normalized() if fz.length() > 0.01 else Vector3.FORWARD
 	var bz := -fz
 	var b := Basis(n.cross(bz).normalized(), n, bz)
-	_shadow.global_transform = Transform3D(b.orthonormalized().scaled(Vector3.ONE * lerpf(0.6, 1.0, k)), hit.position + n * 0.03)
+	# Flying, it grows with the height into a ring that shows where she'd come down.
+	_ring = move_toward(_ring, smoothstep(2.0, 5.0, h) if flight.on else 0.0, get_physics_process_delta_time() * 3.0)
+	var big := lerpf(lerpf(0.6, 1.0, k), 1.0 + clampf(h / 22.0, 0.0, 2.2), _ring)
+	_shadow.global_transform = Transform3D(b.orthonormalized().scaled(Vector3.ONE * big), hit.position + n * 0.03)
 	if not was_vis:
 		_shadow.reset_physics_interpolation()
 	var sm := _shadow.material_override as ShaderMaterial
 	sm.set_shader_parameter("strength", 0.5 * k)
+	sm.set_shader_parameter("ring", _ring)
 	# The arrow only while she's on her own feet (not riding or sitting).
 	sm.set_shader_parameter("arrow", 1.0 if activity == null else 0.0)
 
@@ -1125,6 +1182,8 @@ func _drive_activity(delta: float, pressed: bool, action: bool, cancel := false)
 		if Input.is_action_just_pressed("meow") or (controls and controls.consume_meow()):
 			meow()
 	if controls:
+		controls.wings = false
+		controls.flying = false
 		controls.action_icon = activity.active_icon if activity else -1
 	_prompt.visible = false
 	_update_shadow()
@@ -1359,6 +1418,10 @@ func start_activity(a: Interactable, force := false) -> bool:
 	activity = a
 	a.rider = self
 	return_offer = 0.0
+	flight.stop()
+	_fly_k = 0.0
+	kitten.position = Vector3.ZERO
+	kitten.air_flying = false
 	velocity = Vector3.ZERO
 	_bank = 0.0
 	_slope_pitch = 0.0
@@ -1554,6 +1617,9 @@ void fragment() {
 func _update_prompt() -> void:
 	var it := best_interactable()
 	if controls:
+		controls.wings = flight.can_fly()
+		controls.flying = flight.on
+		controls.fly_hint = controls.wings and flight.wants_hint() and not has_overlay_open()
 		if it:
 			controls.action_icon = it.icon
 		elif can_return_to_lantern():

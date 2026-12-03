@@ -84,6 +84,9 @@ func build() -> void:
 		cs.shape = mesh.create_trimesh_shape()
 		body.add_child(cs)
 		add_child(body, false, Node.INTERNAL_MODE_BACK)
+	var top := _top_body()
+	top.set_meta("_lm_built", true)
+	add_child(top, false, Node.INTERNAL_MODE_BACK)
 	var dm := deco.commit()
 	if dm.get_surface_count() > 0:
 		var di := MeshInstance3D.new()

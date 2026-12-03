@@ -83,6 +83,20 @@ func _in_door(a: float) -> bool:
 	return absf(wrapf(a - DOOR_ANGLE, -PI, PI)) < DOOR_W * 0.5 / WALL
 
 
+## The roof: from outside to land on, from inside so that she stays in under the stars.
+func _toppings() -> Array[Shape3D]:
+	var y0 := wall_top() + 0.3
+	var faces := PackedVector3Array()
+	for i in 32:
+		var a0 := TAU * i / 32.0
+		var a1 := TAU * (i + 1) / 32.0
+		faces.append_array([Vector3(cos(a0) * (OUTER + 0.7), y0, sin(a0) * (OUTER + 0.7)), Vector3(cos(a1) * (OUTER + 0.7), y0, sin(a1) * (OUTER + 0.7)), Vector3(0.0, y0 + 14.0, 0.0)])
+	var roof := ConcavePolygonShape3D.new()
+	roof.backface_collision = true
+	roof.set_faces(faces)
+	return [roof, blob(Vector3(0.0, y0 + 14.7, 0.0), 1.1)]
+
+
 func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGenerator) -> void:
 	solid.jitter = 0.05
 	var top := wall_top()

@@ -35,6 +35,8 @@ extends Node3D
 ##                           --climb=MiniA picks a mini climb)
 ##   --travel=beach_bay      ride a dolphin from the hub dock to that island (PASS/FAIL)
 ##   --cannontest            fire the hub cannon to Beach Bay and back (PASS/FAIL)
+##   --flytest               fly on wings: up, down, over the sea, to Sky Castle... (PASS/FAIL)
+##   --flyfilm=DIR[,x,y,z,yaw]   a little flight, a picture every few frames (windowed)
 ##   --abilitytest           try Fairy Flutter, Pounce Dash and Leaf Glide (PASS/FAIL)
 ##   --towertest             (with --island=wizards_tower) zap hazards, conjuring, re-roll
 ##                           and the portal home (PASS/FAIL; --tower-seed=11111 has every obstacle)
@@ -83,6 +85,7 @@ const PAW_PRIX := Vector2(6.5, 18.2)
 const PEBBLE := Vector2(-18.5, 3.5)
 const MORPH_PLAZA := Vector2(-12.3, 18.3)
 const MORPH_RING := 3.7
+const WINGS := Vector2(-8.4, 15.4)
 
 
 func _enter_tree() -> void:
@@ -91,6 +94,7 @@ func _enter_tree() -> void:
 	var cannon := ($HubCannon as Node3D).position
 	t.make_level(PAW_PRIX.x, PAW_PRIX.y, RaceGate.GROUND_RADIUS)
 	t.make_level(cannon.x, cannon.z, Cannon.GROUND_RADIUS)
+	t.make_level(WINGS.x, WINGS.y, WingGift.GROUND_RADIUS)
 	t.make_level(MORPH_PLAZA.x, MORPH_PLAZA.y, MORPH_RING + MorphPad.GROUND_RADIUS)
 	t.make_level(PEBBLE.x, PEBBLE.y, RescueKitten.GROUND_RADIUS)
 	var goal := ($Park/Goal as Node3D).position
@@ -213,6 +217,18 @@ func _apply_args() -> void:
 		_ability_test()
 	if args.has("towertest"):
 		_tower_test()
+	if args.has("flytest") or args.has("flyfilm"):
+		var ft := FlyTest.new()
+		ft.meadow = self
+		ft.player = player
+		ft.streamer = streamer
+		add_child(ft)
+		if args.has("flyfilm"):
+			await ft.film(str(args.flyfilm))
+			get_tree().quit()
+			return
+		var fly_ok: bool = await ft.run()
+		get_tree().quit(0 if fly_ok else 1)
 	if args.has("stucktest"):
 		_stuck_test()
 	if args.has("wardrobetest"):
@@ -390,7 +406,7 @@ func _apply_args() -> void:
 
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
-		"travel", "cannontest", "abilitytest", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
+		"travel", "cannontest", "abilitytest", "flytest", "flyfilm", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
 		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
 		"race", "racetest", "racebot", "menutaptest", "bake-all", "overlapscan", "groundscan", "arrivetest", "strolltest", "flickerprobe", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
 		"emotewheel", "worldmap", "settings", "ridepicker", "teacher", "toast", "schoolplay", "schoolwin", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
@@ -1307,6 +1323,12 @@ func _setup_wave1_props() -> void:
 	berries.kind = SizeTreat.Kind.TINY_BERRY
 	berries.position = _on_meadow(6.2, 12.6)
 	root.add_child(berries)
+
+	# A pair of fairy wings, waiting where she steps out of her house.
+	var gift := WingGift.new()
+	gift.name = "WingGift"
+	gift.position = _on_meadow(WINGS.x, WINGS.y)
+	root.add_child(gift)
 
 	# Dock Ride & Gemstone Skin Picker beside the dock entrance.
 	var picker := RidePicker.new()

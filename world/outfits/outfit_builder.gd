@@ -107,9 +107,20 @@ static func _attach_rigid(kitten: Kitten, item: Dictionary, fit: Dictionary) -> 
 	att.set_meta(META, true)
 	kitten.skeleton.add_child(att)
 	var mi := MeshInstance3D.new()
+	var wings := str(item.get("shape", "")).ends_with("_wings")
+	if wings:
+		params.part = "harness"
 	mi.mesh = make_mesh(item, params)
 	var bone_rest := kitten.skeleton.get_bone_global_rest(idx).origin
 	mi.transform = Transform3D(basis.scaled(Vector3.ONE * s), at - bone_rest)
+	if wings:
+		var both: Array[ArrayMesh] = []
+		for side: String in ["left", "right"]:
+			params.part = side
+			both.append(make_mesh(item, params))
+		var pair := WingPair.new()
+		mi.add_child(pair)
+		pair.setup(kitten, both, Vector3(0.14, 0.08, -0.1))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	att.add_child(mi)
 
@@ -353,5 +364,6 @@ static func _normalize_params(slot: int, p: Dictionary) -> Dictionary:
 				"fur_b": _q(float(p.get("fur_b", 0.14))),
 				# Wardrobe pictures leave off the straps that loop round her chest.
 				"icon": bool(p.get("icon", false)),
+				"part": str(p.get("part", "")),
 			}
 	return {}

@@ -25,6 +25,10 @@ func _core(h: float) -> float:
 	return 0.0
 
 
+func _toppings() -> Array[Shape3D]:
+	return [rounds(PackedVector2Array([Vector2(20.0, 1.4), Vector2(22.6, 0.0)]))]
+
+
 func _shape(solid: MeshKit, deco: MeshKit, _glow: MeshKit, rng: RandomNumberGenerator) -> void:
 	solid.jitter = 0.07
 	# A little moat mound round the base.

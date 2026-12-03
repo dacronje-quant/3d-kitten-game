@@ -4,6 +4,7 @@ extends Control
 ##   left side    floating thumbstick that appears wherever the thumb lands
 ##   right side   drag to orbit camera, pinch to zoom, double-tap to recenter
 ##   bottom right big coral paw = Jump, sky cat face = Meow, gold pulsing Action
+##                (with wings on the big one shows wings: hold it to fly up)
 ##   top right    quick-action dock: Settings, Emotes, Wardrobe, Map, Day/Night, Mute
 ##
 ## With a gamepad the stick and jump/meow/action buttons fade away, but the
@@ -28,6 +29,19 @@ var action_icon := -1:
 		if v != action_icon:
 			action_icon = v
 			queue_redraw()
+## She has wings on and may fly; she is flying; show her how it's done.
+var wings := false:
+	set(v):
+		if v != wings:
+			wings = v
+			_wing_pop = 0.0
+			queue_redraw()
+var flying := false:
+	set(v):
+		if v != flying:
+			flying = v
+			queue_redraw()
+var fly_hint := false
 var block_rect := Rect2()
 var extra_block_rects: Array[Rect2] = []
 var hide_dock := false:
@@ -60,6 +74,11 @@ var _jump_s := 1.0
 var _meow_s := 1.0
 var _action_s := 1.0
 var _redraws_this_frame := false
+## The wings pop onto the button; how long she has left it alone; the showing hand.
+var _wing_pop := 1.0
+var _wing_idle := 0.0
+var _hint_a := 0.0
+var _hint_t := 0.0
 # Action button pop: 0 = hidden, 1 = fully shown (springs in, shrinks away).
 var _action_pop := 0.0
 var _shown_icon := -1
@@ -233,6 +252,8 @@ func _needs_redraw() -> bool:
 	if _pad_alpha <= 0.001:
 		return false
 	if action_icon >= 0 or _action_flash > 0.005 or _action_pop > 0.001:
+		return true
+	if _wing_pop < 1.0 or _hint_a > 0.0 or (wings and (flying or jump_held)):
 		return true
 	var j_tgt := 0.89 if jump_held else 1.0
 	var m_tgt := 0.88 if _count_role(Role.MEOW) > 0 else 1.0
@@ -417,6 +438,13 @@ func _process(delta: float) -> void:
 	_jump_s = lerpf(_jump_s, j_tgt, k)
 	_meow_s = lerpf(_meow_s, m_tgt, k)
 	_action_s = lerpf(_action_s, a_tgt, k)
+	_wing_pop = minf(1.0, _wing_pop + delta / 0.35)
+	_wing_idle = 0.0 if jump_held or not wings else _wing_idle + delta
+	_hint_t += delta
+	var show_me := fly_hint and wings and _wing_idle > (2.2 if flying else 0.8) and _touch_free()
+	if show_me and _hint_a <= 0.0:
+		_hint_t = 0.0
+	_hint_a = move_toward(_hint_a, 1.0 if show_me else 0.0, delta * 4.0)
 	if action_icon >= 0:
 		_shown_icon = action_icon
 		_action_pop = minf(1.0, _action_pop + delta / 0.26)
@@ -453,8 +481,11 @@ func _draw() -> void:
 	# Bottom-right Jump (blush coral), Meow (sky blue), and Action (sunny gold).
 	var jc := jump_center()
 	var jr := JUMP_RADIUS * _jump_s
-	UiTheme.draw_gloss_circle(_ci, jc, jr, Color(0.98, 0.46, 0.58, 0.96 if jump_held else 0.90), white, jump_held)
-	_paw_icon(jc + Vector2(0, 3), 118.0 * _jump_s)
+	if wings:
+		_draw_fly_button(jc, jr)
+	else:
+		UiTheme.draw_gloss_circle(_ci, jc, jr, Color(0.98, 0.46, 0.58, 0.96 if jump_held else 0.90), white, jump_held)
+		_paw_icon(jc + Vector2(0, 3), 118.0 * _jump_s)
 
 	var mc := meow_center()
 	var mr := MEOW_RADIUS * _meow_s
@@ -478,6 +509,88 @@ func _draw() -> void:
 			else:
 				_icon3d("act%d" % ic, ac, 92.0 * ar / 72.0, 84.0, func(at: Vector2, s: float) -> void: draw_icon(ic, at, s), func() -> void: draw_icon(ic, ac, ar / 72.0))
 
+
+
+## Nothing on top of the buttons (a menu, a card).
+func _touch_free() -> bool:
+	return not _is_blocked(jump_center())
+
+
+## The big button with wings on: a pair of wings and an arrow up. Held, rings of light go
+## up from it. Until she has the hang of it, a hand shows her: press, and keep pressing.
+func _draw_fly_button(jc: Vector2, jr: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var white := Color(1, 1, 1, 0.92)
+	var pop := UiTheme.ease_out_back(_wing_pop)
+	var press := 0.0
+	if _hint_a > 0.0:
+		# Down for a good while, up for a moment.
+		var k := fmod(_hint_t, 2.6) / 2.6
+		press = smoothstep(0.10, 0.18, k) * (1.0 - smoothstep(0.78, 0.86, k)) * _hint_a
+	var down := jump_held or press > 0.5
+	var r := jr * lerpf(0.8, 1.0, pop) * (1.0 - 0.08 * press)
+	if jump_held or press > 0.0:
+		var a := 1.0 if jump_held else press
+		for n in 3:
+			var k := fmod(t * 0.9 + n / 3.0, 1.0)
+			_ci.draw_arc(jc, r * (1.02 + k * 0.42), 0.0, TAU, 48, Color(1.0, 0.94, 1.0, 0.65 * (1.0 - k) * a), 7.0 * (1.0 - k) + 1.5, true)
+	var fill := Color(0.62, 0.52, 1.0, 0.94)
+	if flying:
+		fill = fill.lerp(Color(1.0, 0.56, 0.86, 0.96), 0.55 + 0.45 * sin(t * 2.4))
+	UiTheme.draw_gloss_circle(_ci, jc, r, fill, white, down)
+	# The wings beat while she is up in the air.
+	var side := 132.0 * r / JUMP_RADIUS
+	var beat := (1.0 + 0.06 * sin(t * (15.0 if jump_held else 6.0))) if flying else 1.0
+	_icon3d("fly_wings", jc + Vector2(0, 2), side * beat, 106.0, func(at: Vector2, s: float) -> void: _draw_wings(at, s), func() -> void: _draw_wings(jc, side / 106.0))
+	var rise := 5.0 * sin(t * 6.0) if (flying or _hint_a > 0.0) else 0.0
+	_icon3d("fly_up", jc + Vector2(0, -2 - rise), 74.0 * r / JUMP_RADIUS, 60.0, func(at: Vector2, s: float) -> void: _draw_up(at, s), func() -> void: _draw_up(jc, r / JUMP_RADIUS))
+	if _hint_a > 0.0:
+		var hand := jc + Vector2(30, 46).lerp(Vector2(12, 22), press)
+		_icon3d("fly_hand", hand + Vector2(44, 50), 150.0 * lerpf(1.06, 0.96, press), 120.0, func(at: Vector2, s: float) -> void: _draw_hand(at, s), func() -> void: _draw_hand(hand + Vector2(44, 50), 1.2), _hint_a)
+
+
+## A pair of fairy wings, seen from behind.
+func _draw_wings(c: Vector2, s: float) -> void:
+	for sx: float in [-1.0, 1.0]:
+		var top := Color(1.0, 0.97, 1.0)
+		var low := Color(1.0, 0.86, 0.97)
+		_ci.draw_colored_polygon(_petal(c + Vector2(sx * 5, 16) * s, Vector2(sx * 0.78, 0.62), 34.0 * s, 13.0 * s), low)
+		_ci.draw_colored_polygon(_petal(c + Vector2(sx * 5, 8) * s, Vector2(sx * 0.86, -0.50), 52.0 * s, 18.0 * s), top)
+
+
+## A leaf-shaped blob from `from` towards `dir`.
+func _petal(from: Vector2, dir: Vector2, length: float, half: float) -> PackedVector2Array:
+	var d := dir.normalized()
+	var n := Vector2(-d.y, d.x)
+	var pts := PackedVector2Array()
+	for k in 25:
+		var u := float(k) / 24.0
+		var a := u * TAU
+		var along := 0.5 - 0.5 * cos(a)
+		pts.append(from + d * along * length + n * sin(a) * half * lerpf(0.75, 1.2, along))
+	return pts
+
+
+## A fat arrow up.
+func _draw_up(c: Vector2, s: float) -> void:
+	var pink := Color(1.0, 0.42, 0.66)
+	_ci.draw_polyline(PackedVector2Array([c + Vector2(-17, 1) * s, c + Vector2(0, -17) * s, c + Vector2(17, 1) * s]), pink, 11.0 * s, true)
+	for p: Vector2 in [Vector2(-17, 1), Vector2(0, -17), Vector2(17, 1), Vector2(0, 18)]:
+		_ci.draw_circle(c + p * s, 5.5 * s, pink)
+	_ci.draw_line(c + Vector2(0, -14) * s, c + Vector2(0, 18) * s, pink, 11.0 * s, true)
+
+
+## A hand with its finger out; the finger tip is at (-44, -50).
+func _draw_hand(c: Vector2, s: float) -> void:
+	var w := Color(1.0, 1.0, 1.0)
+	var tip := c + Vector2(-34, -40) * s
+	_ci.draw_line(tip, c + Vector2(2, 6) * s, w, 21.0 * s, true)
+	_ci.draw_circle(tip, 10.5 * s, w)
+	_ci.draw_circle(c + Vector2(14, 18) * s, 27.0 * s, w)
+	for k in 3:
+		_ci.draw_circle(c + Vector2(13.0 + k * 11.0, -12.0 + k * 11.0) * s, 11.0 * s, w)
+	_ci.draw_line(c + Vector2(-14, 24) * s, c + Vector2(6, 22) * s, w, 16.0 * s, true)
+	_ci.draw_circle(c + Vector2(-14, 24) * s, 8.0 * s, w)
 
 
 ## One of the flat icons below, puffed up (see UiPuff). `art` draws it at a

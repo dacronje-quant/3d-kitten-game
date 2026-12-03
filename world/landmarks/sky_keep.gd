@@ -24,6 +24,15 @@ func _core(h: float) -> float:
 	return 3.0 + (0.25 if fmod(h, 5.5) < 0.5 and h > 1.0 else 0.0)
 
 
+func _toppings() -> Array[Shape3D]:
+	var top := climb_top + 0.5
+	var out: Array[Shape3D] = [blob(Vector3(0.0, top + 0.5, 0.0), 2.8, 1.1)]
+	for i in 4:
+		var a := TAU * i / 4.0 + PI * 0.25
+		out.append(rounds(PackedVector2Array([Vector2(2.2, 0.8), Vector2(3.8, 0.0)]), Vector3(cos(a) * 3.3, top + 0.5, sin(a) * 3.3), 10))
+	return out
+
+
 func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGenerator) -> void:
 	solid.jitter = 0.03
 	var top := climb_top + 0.5

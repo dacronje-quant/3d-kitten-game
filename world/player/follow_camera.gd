@@ -10,7 +10,8 @@ extends Node3D
 ##   stays left instead of sending her round in circles.
 ## - Near a Landmark it swings to look from the outside in, so a trunk or tower
 ##   never hides the kitten while she climbs round it.
-## - It ignores the small hops of a jump and only follows big height changes.
+## - It ignores the small hops of a jump and only follows big height changes. When she
+##   flies it goes up and down with her, a little further back.
 ## - It slides in front of solid world geometry (not platforms). It never snaps: it
 ##   looks a third of a second ahead, glides in before a wall gets in the way, takes no
 ##   notice of a post that only slips past behind her, and drifts back out when there
@@ -44,6 +45,8 @@ var showcase := false:
 var showcase_distance := 3.8
 var showcase_h_offset := -0.75
 var _base_h_offset := 0.0
+## 0 = on her paws, 1 = flying.
+var _fly := 0.0
 var _trauma := 0.0
 var _shake_t := 0.0
 var _showcase_free := false
@@ -178,7 +181,12 @@ func _process(delta: float) -> void:
 	_handle_input(delta)
 	var p := _steady(target.get_global_transform_interpolated().origin, delta)
 	# Only follow height once she lands, falls below the last floor, or climbs far above it.
-	if target.is_on_floor():
+	var flying := target.flight != null and target.flight.on
+	_probe.collision_mask = Layers.WORLD | (Layers.HIGH if flying else 0)
+	_fly = lerpf(_fly, 1.0 if flying else 0.0, 1.0 - exp(-delta * (2.2 if flying else 3.2)))
+	if flying:
+		_floor_y = lerpf(_floor_y, p.y, 1.0 - exp(-delta * 7.0))
+	elif target.is_on_floor():
 		_floor_y = p.y
 	elif p.y < _floor_y - 0.2:
 		_floor_y = p.y
@@ -191,7 +199,7 @@ func _process(delta: float) -> void:
 	_lead = _lead.lerp(want_lead, 1.0 - exp(-delta * 3.5))
 	var goal := Vector3(p.x, _floor_y, p.z) + Vector3.UP * height + _lead
 	var kh := 1.0 - exp(-delta * 10.0)
-	var kv := 1.0 - exp(-delta * 4.0)
+	var kv := 1.0 - exp(-delta * lerpf(4.0, 8.0, _fly))
 	_focus = Vector3(lerpf(_focus.x, goal.x, kh), lerpf(_focus.y, goal.y, kv), lerpf(_focus.z, goal.z, kh))
 
 	_manual_timer = maxf(0.0, _manual_timer - delta)
@@ -208,7 +216,7 @@ func _process(delta: float) -> void:
 		_trauma = maxf(0.0, _trauma - delta * 1.9)
 	camera.h_offset = _base_h_offset + sx
 	camera.v_offset = sy
-	var want_fov := SHOWCASE_FOV if showcase else (BASE_FOV + fov_boost + (7.0 if target._dash_t > 0.0 else 0.0) + clampf((hv.length() - 6.8) * 0.7, 0.0, 5.5))
+	var want_fov := SHOWCASE_FOV if showcase else (BASE_FOV + fov_boost + 3.0 * _fly + (7.0 if target._dash_t > 0.0 else 0.0) + clampf((hv.length() - 6.8) * 0.7, 0.0, 5.5))
 	camera.fov = lerpf(camera.fov, want_fov, 1.0 - exp(-delta * 6.0))
 	if showcase:
 		if not _showcase_free and target.kitten:
@@ -240,6 +248,10 @@ func _process(delta: float) -> void:
 			var rate := 0.9 * clampf(hv.length() / 6.5, 0.0, 1.0) * away
 			if rate > 0.0:
 				swing = angle_difference(yaw, behind) * rate
+		if flying:
+			# Up: a little more sky. Down: the spot she is coming down to.
+			var tilt := -0.24 if target.velocity.y > 1.0 else lerpf(-0.30, -0.50, clampf(-target.velocity.y / 4.0, 0.0, 1.0))
+			pitch = lerpf(pitch, tilt, 1.0 - exp(-delta * 0.9))
 		_swing = lerpf(_swing, swing, 1.0 - exp(-delta * 9.0))
 		yaw += _swing * delta
 	if _manual_timer > 0.0 or showcase or indoor > 0 or _recenter_t > 0.0 or _vista_timer > 0.0:
@@ -358,7 +370,7 @@ func _place() -> void:
 func _apply() -> void:
 	rotation = Vector3(pitch, yaw, 0.0)
 	if _vista_timer <= 0.0:
-		var want := minf(distance, 2.85) if indoor > 0 else distance + ride_distance
+		var want := minf(distance, 2.85) if indoor > 0 else distance + ride_distance + 0.8 * _fly
 		if showcase:
 			want = showcase_distance
 		var dt := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()

@@ -10,6 +10,10 @@ const MOSS := Color(0.38, 0.62, 0.3)
 const TIERS := [[0.0, 3.5, 5.6], [3.5, 7.0, 4.7], [7.0, 10.5, 3.8], [10.5, 14.0, 2.9], [14.0, 17.5, 2.1]]
 
 
+## The balls of leaves of the tree on top (x, y, z, radius).
+var _tree: Array[Vector4] = []
+
+
 func _init() -> void:
 	climb_top = 17.5
 	deck_radius = 5.0
@@ -24,6 +28,13 @@ func _core(h: float) -> float:
 			# Octagonal tiers: use the corner radius.
 			return t[2] / cos(PI / 8.0)
 	return 1.4 if h < 22.0 else 0.0
+
+
+func _toppings() -> Array[Shape3D]:
+	var out: Array[Shape3D] = [rounds(PackedVector2Array([Vector2(17.5, 1.3), Vector2(23.5, 0.9)]))]
+	for b in _tree:
+		out.append(blob(Vector3(b.x, b.y, b.z), b.w * 0.97, 0.7))
+	return out
 
 
 func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGenerator) -> void:
@@ -53,11 +64,14 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 				deco.cylinder(Transform3D(Basis(Vector3.RIGHT, PI), p + Vector3(cos(a), 0, sin(a)) * 0.15), 0.05, 0.03, len, 4, Color(0.3, 0.55, 0.25), false)
 				deco.sphere(Transform3D(Basis.IDENTITY, p + Vector3(cos(a), 0, sin(a)) * 0.15 + Vector3.DOWN * len), 0.12, Color(1.0, 0.5, 0.6), 3, 6)
 	# The shrine on top and the great tree growing out of it.
+	_tree = [Vector4(0.0, 26.0, 0.0, 3.3)]
 	deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 17.5, 0)), 1.3, 0.9, 6.0, 9, Color(0.45, 0.35, 0.25), true, 3, Color(0.4, 0.32, 0.24), 0.06)
 	for k in 7:
 		var a := TAU * k / 7.0 + rng.randf() * 0.3
 		var p := Vector3(cos(a) * 3.2, 23.5 + rng.randf_range(-0.6, 1.2), sin(a) * 3.2)
-		deco.sphere(Transform3D(Basis.IDENTITY, p), rng.randf_range(2.4, 3.2), [Color(0.3, 0.6, 0.3), Color(0.36, 0.68, 0.32), Color(0.28, 0.55, 0.3)][k % 3], 6, 10, 0.12, rng.randf() * 9.0, 0.7)
+		var br := rng.randf_range(2.4, 3.2)
+		_tree.append(Vector4(p.x, p.y, p.z, br))
+		deco.sphere(Transform3D(Basis.IDENTITY, p), br, [Color(0.3, 0.6, 0.3), Color(0.36, 0.68, 0.32), Color(0.28, 0.55, 0.3)][k % 3], 6, 10, 0.12, rng.randf() * 9.0, 0.7)
 	deco.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 26.0, 0)), 3.3, Color(0.34, 0.65, 0.32), 6, 10, 0.12, 3.0, 0.7)
 	# Steps carved up the front face.
 	for k in 6:
