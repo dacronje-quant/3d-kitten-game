@@ -28,7 +28,7 @@ extends Node3D
 ##   --picturemiss           list, on quitting, the icons that aren't in the picture book (see UiPictures)
 ##   --menutaptest           tap through every menu with real touches (PASS/FAIL)
 ##   --race=ID --racegate --racecard=ID --racepodium=ID --racecup=ROUNDS   open a race / its menus (screenshots)
-##   --night / --day         start at night or by day
+##   --night / --sunset / --day   start at that time
 ##   --outfit=crown_golden,eye_patch_coal   wear these outfit items
 ##   --activitytest          try every playground activity and the cottage, print PASS/FAIL
 ##   --island=beach_bay      start on that island (with --bot: climb its landmark;
@@ -39,6 +39,8 @@ extends Node3D
 ##   --flyfilm=DIR[,x,y,z,yaw]   a little flight, a picture every few frames (windowed)
 ##   --hairtest              up Rapunzel's hair, her golden wings, and down again (PASS/FAIL)
 ##   --hairfilm=DIR          the same as a series of pictures (windowed)
+##   --kittycorntest         the Sky Castle's roof, into a kittycorn and back (PASS/FAIL)
+##   --kittycornfilm=DIR     the same as a series of pictures (windowed)
 ##   --abilitytest           try Fairy Flutter, Pounce Dash and Leaf Glide (PASS/FAIL)
 ##   --towertest             (with --island=wizards_tower) zap hazards, conjuring, re-roll
 ##                           and the portal home (PASS/FAIL; --tower-seed=11111 has every obstacle)
@@ -243,6 +245,18 @@ func _apply_args() -> void:
 			return
 		var hair_ok: bool = await ht.run()
 		get_tree().quit(0 if hair_ok else 1)
+	if args.has("kittycorntest") or args.has("kittycornfilm"):
+		var kc := KittycornTest.new()
+		kc.meadow = self
+		kc.player = player
+		kc.streamer = streamer
+		add_child(kc)
+		if args.has("kittycornfilm"):
+			await kc.film(str(args.kittycornfilm))
+			get_tree().quit()
+			return
+		var hair_ok: bool = await kc.run()
+		get_tree().quit(0 if hair_ok else 1)
 	if args.has("stucktest"):
 		_stuck_test()
 	if args.has("wardrobetest"):
@@ -420,7 +434,7 @@ func _apply_args() -> void:
 
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
-		"travel", "cannontest", "abilitytest", "flytest", "flyfilm", "hairtest", "hairfilm", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
+		"travel", "cannontest", "abilitytest", "flytest", "flyfilm", "hairtest", "hairfilm", "kittycorntest", "kittycornfilm", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
 		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
 		"race", "racetest", "racebot", "menutaptest", "bake-all", "overlapscan", "groundscan", "arrivetest", "strolltest", "flickerprobe", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
 		"emotewheel", "worldmap", "settings", "ridepicker", "teacher", "toast", "schoolplay", "schoolwin", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
@@ -703,6 +717,8 @@ func _setup_environment() -> void:
 	add_child(day_night)
 	if args.has("night"):
 		day_night.set_night(true, 0.01)
+	elif args.has("sunset"):
+		day_night.set_phase(DayNight.Phase.SUNSET, 0.01)
 	elif args.has("day"):
 		day_night.set_night(false, 0.01)
 

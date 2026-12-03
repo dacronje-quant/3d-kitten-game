@@ -158,7 +158,7 @@ func prepare() -> void:
 		parts.append(terrain)
 	var breeds: Array[KittenBreed] = []
 	for n in find_children("*", "Node3D", true, false):
-		if n is BuiltLandmark or n is MeadowDecor or n is Rapunzel:
+		if n is BuiltLandmark or n is MeadowDecor or n is Rapunzel or n is KittycornGarden:
 			parts.append(n)
 		elif n is NpcKitten:
 			breeds.append((n as NpcKitten).breed)

@@ -344,7 +344,21 @@ full design. Each island is its own scene in `world/islands/`, streamed in by
   - Her breed is in `kittens/npc/`, not `kittens/breeds/`, so the cat maker doesn't offer it.
   - Nothing stands in front of her: `Island` levels the ground under the coil, keeps trees
     out of the view (`MeadowDecor.open_view`) and the race gate is further round.
-- **Outfits:** 333 items to win across seven wardrobe tabs (hats, face, things to carry in her mouth, neck, back, paws, special coats). They come from chests, the tower pick and the capsule machine, and she wears them from the hanger button anywhere (or the cottage wardrobe). Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
+- **Kittycorn lives on top of the Sky Castle** (`KittycornGarden`, a child of the landmark, on
+  the open roof where the climb ends). Standing on the rainbow heart the button shows her horn:
+  `KittycornMagic` lifts the cat up in ribbons of rainbow light, wraps it in a cloud, and out
+  comes a kittycorn. On the heart again the button shows a cat, and it turns back.
+  - `KittenPlayer.become_kittycorn()` puts the look and clothes she had in `Game.before_magic`
+    (saved), `turn_back()` brings them back. Any other change of cat forgets it.
+  - The first time she gets the Rainbow Collar, and from then on Kittycorn is in the cat maker
+    and the mirror (`MagicMirror.choices()`, flag `kittycorn`).
+  - The new cat is built while she walks up to the heart (`Kitten.warm`), so nothing stops
+    in the middle of the magic.
+  - `Landmark.roof_radius` and `roof_yaw` keep the camera in front of the garden while she is
+    on the lawn.
+
+  ![Kittycorn's garden](images/kittycorn.png)
+- **Outfits:** 334 items to win across seven wardrobe tabs (hats, face, things to carry in her mouth, neck, back, paws, special coats). They come from chests, the tower pick and the capsule machine, and she wears them from the hanger button anywhere (or the cottage wardrobe). Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
 - **Abilities:** three island chests teach a move, shown as a picture badge on the HUD:
   - Fairy Ballet Isle: **Fairy Flutter**, one extra hop in the air.
   - Candy Clouds: **Pounce Dash**, Action with nothing nearby, once per jump.
@@ -392,7 +406,7 @@ world/
   day_night.gd, sky.gdshader           sunny day / starry night
   islands/     island.gd, island_streamer.gd and one .tscn per island
   npc/         npc_kitten.gd (friends who wander, swing, dance and meow back)
-  outfits/     outfit_catalog.gd (333 items), outfit_builder.gd (fitting) + outfit_shapes_head.gd / outfit_shapes_body.gd (the garments) + outfit_mesh.gd,
+  outfits/     outfit_catalog.gd (334 items), outfit_builder.gd (fitting) + outfit_shapes_head.gd / outfit_shapes_body.gd (the garments) + outfit_mesh.gd,
                outfit_material.gdshader + outfit_translucent.gdshader, chest_trio.gd,
                capsule_machine.gd, reward_pop.gd, wardrobe_ui.gd, wardrobe_spot.gd,
                outfit_icons.gd (the wardrobe's real item pictures)
@@ -457,7 +471,7 @@ godot --headless --path . --fixed-fps 60 -- --fresh --falltest
 # and dash, emote wheel, map, Cat School picker (D-pad + A), Copy Teacher and the HUD prompts
 godot --headless --path . --fixed-fps 60 -- --fresh --controllertest
 
-# Build all 333 outfit items and dress 8 extreme breeds in every shape
+# Build all 334 outfit items and dress 8 extreme breeds in every shape
 godot --headless --path . --script res://tools/test_outfits.gd
 
 # Open and close the wardrobe out in the meadow
@@ -572,6 +586,10 @@ godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --flytest
 # Up Rapunzel's hair, her golden wings, the railing, petting her, off and on the balcony, and down.
 # --flyfilm=DIR and --hairfilm=DIR take a series of pictures of both instead (windowed)
 godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --hairtest
+
+# Into a kittycorn and back, with all her clothes, stopped halfway, saved, the railing.
+# --kittycornfilm=DIR takes a series of pictures instead (windowed)
+godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --kittycorntest
 
 # Fairy Flutter, Pounce Dash and Leaf Glide
 godot --headless --path . --fixed-fps 60 -- --fresh --abilitytest

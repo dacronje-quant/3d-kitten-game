@@ -49,6 +49,10 @@ static func _whisker(file: String, weight: int) -> Font:
 	return f
 
 
+## The visual layer all name tags are on, so that a camera can leave them out.
+const TAG_LAYER := 19
+
+
 ## Dresses a name tag or note floating in the world in the game's lettering. It
 ## fades away far off (no clutter) and right in front of the camera (no giant
 ## letters across the screen).
@@ -58,6 +62,11 @@ static func tag3d(l: Label3D, metres := 0.26, far := 34.0) -> void:
 	l.outline_size = 20
 	l.pixel_size = metres / 64.0 * 1.35
 	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	# After the sea. (It goes wherever she goes, so it counts as close by and would be painted
+	# over the names in front of it.)
+	l.layers = 1 << (TAG_LAYER - 1)
+	l.outline_render_priority = 1
+	l.render_priority = 2
 	l.visibility_range_begin = 6.0
 	l.visibility_range_begin_margin = 1.2
 	l.visibility_range_end = far

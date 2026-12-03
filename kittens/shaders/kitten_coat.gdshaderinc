@@ -23,6 +23,8 @@ uniform float mouth_open = 0.0;
 uniform float fur_length = 0.01;     // metres
 uniform float fur_density = 1.0;
 uniform float fur_gravity = 0.35;
+global uniform float daylight;       // 1 by day, hardly any at night (see DayNight)
+uniform float kittycorn = 0.0;       // 1 = a rainbow heart on her brow and rosy cheeks
 uniform float root_shade = 0.62;     // darkening at the fur roots (1.0 when there are no shells)
 
 varying vec3 v_rest;
@@ -128,6 +130,40 @@ float k_beans(vec2 d) {
 	return m;
 }
 
+// A heart that stands on (0, 0) and is about 1.1 high: below 0 inside it.
+float k_heart(vec2 p) {
+	p.x = abs(p.x);
+	if (p.y + p.x > 1.0) {
+		return length(p - vec2(0.25, 0.75)) - 0.35355;
+	}
+	vec2 q = p - 0.5 * max(p.x + p.y, 0.0);
+	return sqrt(min(dot(p - vec2(0.0, 1.0), p - vec2(0.0, 1.0)), dot(q, q))) * sign(p.x - p.y);
+}
+
+void kittycorn_marks(vec2 f, float front, float fur, inout vec3 c, inout vec3 glow) {
+	if (front < 0.0) {
+		return;
+	}
+	// Rosy cheeks.
+	vec2 ck = (vec2(abs(f.x), f.y) - vec2(0.70, 0.0)) / vec2(0.27, 0.19);
+	c = mix(c, vec3(1.0, 0.33, 0.50), 0.62 * exp(-dot(ck, ck)));
+	// Soft little brows.
+	vec2 br = vec2(abs(f.x) - 0.50, f.y - 0.88);
+	float arc = abs(br.y + br.x * br.x * 2.2 - 0.02 + br.x * 0.12);
+	c = mix(c, c * vec3(0.42, 0.34, 0.5), (1.0 - smoothstep(0.012, 0.034, arc)) * (1.0 - smoothstep(0.09, 0.16, abs(br.x))));
+	// The rainbow heart: red on top, violet at its point, in bands like little wings.
+	vec2 h = (f - vec2(0.0, 0.51)) / 0.48;
+	float d = k_heart(h) + (fur - 0.5) * 0.07;
+	float in_heart = 1.0 - smoothstep(-0.02, 0.025, d);
+	if (in_heart > 0.0) {
+		float s = clamp((h.y - 0.42 * abs(h.x)) / 0.88 + (fur - 0.5) * 0.16, 0.0, 1.0);
+		vec3 rb = k_hsv(vec3(0.80 * (1.0 - s), 0.66, 1.0));
+		rb = pow(rb, vec3(1.7));
+		c = mix(c, rb, in_heart);
+		glow = mix(glow, rb * 0.16, in_heart);
+	}
+}
+
 void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float h, float time,
 		out vec3 albedo, out vec3 emission, out float rough, out float metal) {
 	vec3 Q = P * pattern_scale + seed_offset;
@@ -196,7 +232,7 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 	}
 
 	if (region == 5) {
-		vec3 inner = (h > 0.0) ? mix(c, white_color * 0.95, 0.55) : inner_ear_color;
+		vec3 inner = (h > 0.0) ? mix(c, mix(white_color * 0.95, inner_ear_color, kittycorn), 0.55 + 0.3 * kittycorn) : inner_ear_color;
 		c = mix(c, inner, uv2.x);
 	}
 	if (region == 6 && uv2.y > 0.01) {
@@ -264,5 +300,14 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 		float r = k_hash(floor(gp) + vec3(floor(time * 5.0)));
 		float glit = step(0.975, r) * (1.0 - smoothstep(0.1, 0.4, length(fract(gp) - 0.5)));
 		emission = mix(vec3(1.0, 0.5, 0.9), skin_color, k_hash(floor(gp))) * glit * 2.5 * skin_intensity;
+	}
+	if (kittycorn > 0.5 && region == 1) {
+		kittycorn_marks(uv, uv2.x, k_noise(P * vec3(420.0, 150.0, 300.0)), albedo, emission);
+	}
+	if (kittycorn > 0.5 && (skin == 0 || skin == 7)) {
+		// In the blue shade of the sky lilac would turn a dark violet. So part of her colour is
+		// her own: as if there was some sunshine in her fur.
+		emission += albedo * vec3(0.46, 0.38, 0.16) * daylight;
+		albedo *= mix(vec3(1.0), vec3(0.75, 0.75, 0.68), daylight);
 	}
 }

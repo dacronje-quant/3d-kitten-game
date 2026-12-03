@@ -231,7 +231,7 @@ func _pop_in(c: Control, delay := 0.0) -> void:
 
 func _load_presets() -> void:
 	_presets.clear()
-	for path in MagicMirror.breed_paths():
+	for path in MagicMirror.choices():
 		var br := load(path) as KittenBreed
 		if br:
 			_presets.append({

@@ -235,7 +235,22 @@ func _sky_castle(mk: MeshKit, rng: RandomNumberGenerator) -> void:
 			mk.cylinder(Transform3D(Basis.IDENTITY, p), 2.4, 2.2, 15.0, 12, wall)
 			mk.cylinder(Transform3D(Basis.IDENTITY, p + Vector3.UP * 15.0), 3.0, 0.0, 6.0, 12, roof)
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 10, 0)), 3.5, 3.2, 12.0, 12, wall)
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 22, 0)), 4.2, 0.0, 8.0, 12, roof)
+	# Kittycorn's garden on top of it, with her rainbow (see KittycornGarden).
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 22, 0)), 5.2, 5.6, 1.0, 14, wall)
+	mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 22.7, 0)), 4.6, Color(0.55, 0.86, 0.5), 4, 12, 0.0, 0, 0.2)
+	var across := Vector3(-0.982, 0.0, 0.188)
+	for s: float in [-1.0, 1.0]:
+		var p := Vector3(0, 22.8, 0) + across * s * 2.4
+		mk.cylinder(Transform3D(Basis.IDENTITY, p), 0.8, 0.75, 4.6 + s * 0.5, 10, wall)
+		mk.cylinder(Transform3D(Basis.IDENTITY, p + Vector3.UP * (4.6 + s * 0.5)), 1.1, 0.0, 3.4, 10, Color(0.80, 0.66, 1.0) if s > 0.0 else Color(1.0, 0.68, 0.84))
+	for k in 5:
+		var line := PackedVector3Array()
+		for i in 25:
+			var a := PI * i / 24.0
+			line.append(Vector3(0, 23.5, 0) + (across * cos(a) + Vector3.UP * sin(a)) * (9.6 + k * 0.62))
+		mk.tube(line, 0.4, KittycornParts.rainbow(1.0 - k / 4.0).lerp(Color.WHITE, 0.25), 6)
+	for s: float in [-1.0, 1.0]:
+		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 23.2, 0) + across * s * 10.8), 2.6, Color(1, 1, 1), 5, 9, 0.1, 3, 0.6)
 	for k in 5:
 		var a := TAU * k / 5.0
 		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 22.0, -4.0 + k, sin(a) * 18.0)), 6.0, Color(1, 1, 1), 5, 9, 0.1, k, 0.55)

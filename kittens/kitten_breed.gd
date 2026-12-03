@@ -89,11 +89,22 @@ const MATERIAL_PROPS: PackedStringArray = [
 @export var inner_ear_color := Color(0.96, 0.66, 0.68)
 @export var whisker_color := Color(0.97, 0.97, 0.95)
 
+@export_group("Magic")
+## A unicorn kitten: horn, mane, hooves, a rainbow heart (see KittycornParts).
+@export var kittycorn := false
+
 @export_group("Special Skin")
 @export var skin: SkinType = SkinType.NATURAL
 ## Glow colour for the Glow skin and accent colour for the others.
 @export var skin_color := Color(0.55, 1.0, 0.75)
 @export_range(0.0, 2.0, 0.01) var skin_intensity := 1.0
+
+
+## The file of a breed by its short name: one of the kittens she can choose, or one only
+## a friend has (Kittycorn).
+static func path_of(slug: String) -> String:
+	var path := "res://kittens/breeds/%s.tres" % slug
+	return path if ResourceLoader.exists(path) else "res://kittens/npc/%s.tres" % slug
 
 
 func is_material_prop(prop: StringName) -> bool:

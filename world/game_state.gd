@@ -57,6 +57,8 @@ var player_breed := "res://kittens/breeds/ginger_tabby.tres"
 var custom_breed: Dictionary = {}
 ## Her saved Cat Creator kitten, never overwritten by Morph Pads.
 var saved_my_cat: Dictionary = {}
+## Her look and clothes from before Kittycorn's magic ({} = she isn't under it).
+var before_magic: Dictionary = {}
 var fresh := false
 var gamepad_mode := false
 var active_joypad := 0
@@ -75,8 +77,10 @@ func _ready() -> void:
 		UiPictures.open()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--breed="):
-			player_breed = "res://kittens/breeds/%s.tres" % a.substr(8)
+			player_breed = KittenBreed.path_of(a.substr(8))
 			_cli_breed = true
+			if a.ends_with("kittycorn"):
+				flags["kittycorn"] = true
 	if not fresh:
 		load_game()
 	if fresh and "--allitems" in OS.get_cmdline_user_args():
@@ -235,6 +239,7 @@ func spend_coins(amount: int) -> bool:
 
 
 func set_breed(path: String) -> void:
+	before_magic = {}
 	custom_breed = {}
 	player_breed = path
 	_mark_dirty(0.5)
@@ -243,6 +248,7 @@ func set_breed(path: String) -> void:
 func set_custom_breed(b: KittenBreed, save_as_my_cat := true) -> void:
 	if b == null:
 		return
+	before_magic = {}
 	custom_breed = b.to_dict()
 	if save_as_my_cat:
 		saved_my_cat = custom_breed.duplicate()
@@ -252,6 +258,7 @@ func set_custom_breed(b: KittenBreed, save_as_my_cat := true) -> void:
 func set_morph_breed(b: KittenBreed) -> void:
 	if b == null:
 		return
+	before_magic = {}
 	custom_breed = b.to_dict()
 	_mark_dirty(0.5)
 
@@ -260,6 +267,21 @@ func restore_my_cat() -> KittenBreed:
 	if saved_my_cat.is_empty():
 		return null
 	return KittenBreed.from_dict(saved_my_cat)
+
+
+## What she looks like without Kittycorn's magic.
+func look_before_magic() -> KittenBreed:
+	var old: Dictionary = before_magic.get("custom", {})
+	if old.is_empty() and not before_magic.has("breed") and not saved_my_cat.get("kittycorn", false):
+		old = saved_my_cat
+	if not old.is_empty():
+		return KittenBreed.from_dict(old)
+	for path: String in [str(before_magic.get("breed", "")), player_breed, "res://kittens/breeds/ginger_tabby.tres"]:
+		if path != "" and ResourceLoader.exists(path):
+			var b := load(path) as KittenBreed
+			if b and not b.kittycorn:
+				return b.duplicate() as KittenBreed
+	return KittenBreed.new()
 
 
 func load_player_breed() -> KittenBreed:
@@ -489,6 +511,7 @@ func save_game() -> void:
 		"player_breed": player_breed,
 		"custom_breed": custom_breed,
 		"saved_my_cat": saved_my_cat,
+		"before_magic": before_magic,
 		"settings": settings,
 	}
 	var tmp := SAVE_PATH + ".tmp"
@@ -540,6 +563,8 @@ func load_game() -> void:
 			custom_breed = cb if cb is Dictionary else {}
 			var smc: Variant = data.get("saved_my_cat", {})
 			saved_my_cat = smc if smc is Dictionary else {}
+			var bm: Variant = data.get("before_magic", {})
+			before_magic = bm if bm is Dictionary else {}
 			settings = DEFAULT_SETTINGS.duplicate()
 			var st: Variant = data.get("settings", {})
 			if st is Dictionary:

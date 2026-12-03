@@ -20,6 +20,10 @@ extends Node3D
 ## hugs the inner wall (`wall_radius`), the top deck is a balcony ring round
 ## the wall, and the camera looks out from the middle.
 @export var interior := false
+## An open roof to walk about on, so far out from the middle (0 = none): up there the camera
+## looks from this side (a yaw) instead of from wherever she is.
+var roof_radius := 0.0
+var roof_yaw := 0.0
 
 
 func _enter_tree() -> void:

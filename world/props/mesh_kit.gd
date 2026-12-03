@@ -302,6 +302,54 @@ func dome(xf: Transform3D, r: float, h: float, col: Color, rings := 6, segs := 1
 	_shape_done(base)
 
 
+## A ball of radius 1 put at `at`, squashed as that says, and smooth however much it is squashed.
+func ball(at: Transform3D, col: Color, rings := 4, segs := 8) -> void:
+	var from := verts.size()
+	sphere(at, 1.0, col, rings, segs, 0.0, 0.0, 1.0, col.darkened(0.06))
+	var back := at.affine_inverse()
+	var turn := at.basis.inverse().transposed()
+	for i in range(from, verts.size()):
+		normals[i] = (turn * (back * verts[i])).normalized()
+
+
+## A round tube along `line`.
+func tube(line: PackedVector3Array, r: float, col: Color, sides: int) -> void:
+	var up := HairMesh.ups(line, 0, Vector3.UP if absf(HairMesh.along(line, 0).y) < 0.9 else Vector3.BACK)
+	var base := verts.size()
+	for i in line.size():
+		var e := HairMesh.along(line, i).cross(up[i])
+		for j in sides + 1:
+			var a := TAU * (j % sides) / sides
+			var n := e * cos(a) + up[i] * sin(a)
+			add_vertex(line[i] + n * r, n, col)
+	for i in line.size() - 1:
+		for j in sides:
+			var a := base + i * (sides + 1) + j
+			var b := a + sides + 1
+			var n := normals[a] + normals[b + 1]
+			add_tri_idx(a, a + 1, b + 1, n)
+			add_tri_idx(a, b + 1, b, n)
+
+
+## Everything in another kit, put at `at`.
+func add(kit: MeshKit, at: Transform3D) -> void:
+	var base := verts.size()
+	var turn := at.basis.orthonormalized()
+	for i in kit.verts.size():
+		verts.append(at * kit.verts[i])
+		normals.append(turn * kit.normals[i])
+		colors.append(kit.colors[i])
+	for i in kit.indices:
+		indices.append(base + i)
+	_shape_done(base)
+
+
+## A basis whose +Z points to `out`, turned round it.
+static func facing(out: Vector3, turn := 0.0) -> Basis:
+	var x := (Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).cross(out).normalized()
+	return Basis(x, out.cross(x).normalized(), out) * Basis(Vector3.BACK, turn)
+
+
 ## Triangular prism (a roof): width along X, peak height Y, length along Z. Base at xf.origin.
 func prism(xf: Transform3D, size: Vector3, col: Color, end_col := Color(0, 0, 0, 0)) -> void:
 	var w := size.x * 0.5

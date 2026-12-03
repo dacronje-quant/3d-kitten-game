@@ -86,6 +86,9 @@ var _jump_stretch := 0.0
 var _bank := 0.0
 var _slope_pitch := 0.0
 var _last_step_half := -1
+var _rainbow: CPUParticles3D       # behind a galloping kittycorn
+## What Kittycorn's magic takes off.
+const MAGIC_SLOTS: Array[String] = ["hat", "coat", "neck", "paws"]
 var _skid_cd := 0.0
 var _yaw := 0.0
 var _shadow: MeshInstance3D
@@ -762,6 +765,44 @@ func set_morph_breed(b: KittenBreed) -> void:
 		kitten.breed = breed
 
 
+static func kittycorn_breed() -> KittenBreed:
+	return load("res://kittens/npc/kittycorn.tres") as KittenBreed
+
+
+func is_kittycorn() -> bool:
+	return breed != null and breed.kittycorn
+
+
+## Kittycorn's magic (see KittycornMagic): she is one now. Her old look and clothes are kept
+## for later; the hat makes room for her horn and the shoes for her hooves.
+func become_kittycorn() -> void:
+	var old := {"breed": Game.player_breed, "custom": Game.custom_breed.duplicate(), "clothes": Game.equipped.duplicate()}
+	for slot: String in MAGIC_SLOTS:
+		Game.equipped.erase(slot)
+	if Game.owned.has(KittycornMagic.GIFT):
+		Game.equipped["neck"] = KittycornMagic.GIFT
+	set_morph_breed(kittycorn_breed())
+	Game.before_magic = old
+	Game.set_flag("kittycorn")
+	Game.outfit_changed.emit()
+
+
+## ...and the way she was before.
+func turn_back() -> void:
+	var clothes: Dictionary = Game.before_magic.get("clothes", {})
+	for slot: String in MAGIC_SLOTS:
+		# (What she put on since then stays on.)
+		if not Game.equipped.has(slot) or Game.equipped[slot] == KittycornMagic.GIFT:
+			Game.equipped.erase(slot)
+			if clothes.has(slot):
+				Game.equipped[slot] = clothes[slot]
+	if Game.before_magic.get("custom", {}).is_empty() and Game.before_magic.has("breed"):
+		set_breed(str(Game.before_magic.breed))
+	else:
+		set_morph_breed(Game.look_before_magic())
+	Game.outfit_changed.emit()
+
+
 ## Her breed, with a special coat (galaxy, rainbow...) if she's wearing one.
 ## Returns true if `kitten.breed` changed (which already triggers `rebuilt` -> `_dress()`).
 func _apply_coat() -> bool:
@@ -848,7 +889,11 @@ func _animate(delta: float, wish: Vector3) -> void:
 			_last_step_half = step_half
 			var surf := _detect_surface()
 			var vol := -14.0 if speed > 3.6 else -19.0
-			Sfx.play("step_" + surf, global_position, randf_range(0.90, 1.14), vol)
+			if is_kittycorn():
+				# Clip, clop.
+				Sfx.play("step_wood", global_position, 1.72 if step_half % 2 == 0 else 1.46, vol + 2.0)
+			else:
+				Sfx.play("step_" + surf, global_position, randf_range(0.90, 1.14), vol)
 			if speed > 3.6:
 				_emit_dust(0.45, surf)
 		if speed > 3.2 and wish.length() > 0.35 and wish.normalized().dot(hv.normalized()) < -0.45 and _skid_cd <= 0.0:
@@ -859,6 +904,8 @@ func _animate(delta: float, wish: Vector3) -> void:
 	else:
 		_last_step_half = -1
 
+	if is_kittycorn() or _rainbow:
+		_trail_rainbow(is_kittycorn() and (speed > 4.2 or flight.on))
 	if flight.on:
 		kitten.anim = Kitten.Anim.FLY
 		_idle = 0.0
@@ -1101,6 +1148,24 @@ func _surface_dust_color(surf: String) -> Color:
 			return Color(0.88, 0.78, 0.62, 0.65)
 		_:
 			return Color(0.88, 0.94, 0.78, 0.65)
+
+
+## Stars in all colours come off her hooves.
+func _trail_rainbow(on: bool) -> void:
+	if _rainbow == null:
+		_rainbow = KittycornMagic.make_burst(34, 0.15)
+		_rainbow.one_shot = false
+		_rainbow.explosiveness = 0.0
+		_rainbow.lifetime = 0.95
+		_rainbow.emission_sphere_radius = 0.28
+		_rainbow.initial_velocity_min = 0.1
+		_rainbow.initial_velocity_max = 0.6
+		_rainbow.gravity = Vector3(0, 0.5, 0)
+		_rainbow.local_coords = false
+		_rainbow.position = Vector3.UP * 0.32
+		add_child(_rainbow)
+	if _rainbow.emitting != on:
+		_rainbow.emitting = on
 
 
 func _emit_dust(amount_scale := 1.0, surf := "") -> void:

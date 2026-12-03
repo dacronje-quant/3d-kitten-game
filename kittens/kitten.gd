@@ -27,6 +27,8 @@ const FUR_SHELL_SHADER := preload("res://kittens/shaders/kitten_fur_shell.gdshad
 const EYE_SHADER := preload("res://kittens/shaders/kitten_eye.gdshader")
 const NOSE_SHADER := preload("res://kittens/shaders/kitten_nose.gdshader")
 const WHISKER_SHADER := preload("res://kittens/shaders/kitten_whisker.gdshader")
+const HORN_SHADER := preload("res://kittens/shaders/kittycorn_horn.gdshader")
+const MANE_SHADER := preload("res://kittens/shaders/kittycorn_mane.gdshader")
 ## Fur shells per quality level: Off, Low (mobile), Medium, High.
 const SHELLS_BY_QUALITY: PackedInt32Array = [0, 8, 14, 22]
 const B := KittenBuilder.Bone
@@ -86,6 +88,19 @@ var _face_sleepy := 0.0
 var _eye_mat: ShaderMaterial
 var _nose_mat: ShaderMaterial
 var _whisker_mat: ShaderMaterial
+## Only a Kittycorn has these.
+var _horn_mat: ShaderMaterial
+var _mane_mat: ShaderMaterial
+## How bright her horn shines: 0 as always, 1 casting a spell.
+var horn_glow := 0.0
+## A Kittycorn's horn is tucked away under a hat with no room for it (see OutfitBuilder).
+var horn_tucked := false:
+	set(value):
+		horn_tucked = value
+		if _horn_mat:
+			_horn_mat.set_shader_parameter("tucked", value)
+var _head_was := Vector3.INF
+var _blown := Vector3.ZERO
 var _geo_hash := 0
 var _mat_hash := 0
 var _watch_timer := 0.0
@@ -255,6 +270,15 @@ func refresh_materials() -> void:
 		mesh_instance.set_surface_override_material(_surfaces.nose, _nose_mat)
 	if _surfaces.has("whiskers"):
 		mesh_instance.set_surface_override_material(_surfaces.whiskers, _whisker_mat)
+	if _surfaces.has("horn"):
+		if _horn_mat == null:
+			_horn_mat = ShaderMaterial.new()
+			_horn_mat.shader = HORN_SHADER
+			_horn_mat.set_shader_parameter("tucked", horn_tucked)
+			_mane_mat = ShaderMaterial.new()
+			_mane_mat.shader = MANE_SHADER
+		mesh_instance.set_surface_override_material(_surfaces.horn, _horn_mat)
+		mesh_instance.set_surface_override_material(_surfaces.mane, _mane_mat)
 
 	var seed_rng := RandomNumberGenerator.new()
 	seed_rng.seed = br.coat_seed
@@ -274,6 +298,7 @@ func refresh_materials() -> void:
 		"fur_density": br.fur_density, "fur_gravity": br.fur_softness,
 		"root_shade": 0.62 if shells > 0 else 1.0,
 		"mouth_open": _mouth,
+		"kittycorn": 1.0 if br.kittycorn else 0.0,
 	}
 	for m in _fur_mats:
 		for key in params:
@@ -281,9 +306,11 @@ func refresh_materials() -> void:
 	_eye_mat.set_shader_parameter("iris_left", br.eye_color_left)
 	_eye_mat.set_shader_parameter("iris_right", br.eye_color_right)
 	_eye_mat.set_shader_parameter("pupil", br.pupil_size)
+	_eye_mat.set_shader_parameter("round_pupil", 1.0 if br.kittycorn else 0.0)
 	_eye_mat.set_shader_parameter("almond", br.eye_almond)
 	_eye_mat.set_shader_parameter("lid_color", face_color())
 	_nose_mat.set_shader_parameter("nose_color", br.nose_color)
+	_nose_mat.set_shader_parameter("own", 1.0 if br.kittycorn else 0.0)
 	_whisker_mat.set_shader_parameter("whisker_color", br.whisker_color)
 	_mat_hash = br.material_hash()
 
@@ -420,6 +447,32 @@ func _process(delta: float) -> void:
 		skeleton.set_bone_pose_position(i, _rest_local[i] + out.off[i])
 		skeleton.set_bone_pose_rotation(i, out.rot[i].normalized())
 		skeleton.set_bone_pose_scale(i, out.scl[i])
+	if _surfaces.has("mane"):
+		_move_mane(delta)
+
+
+## The tip of her horn, in the world (her head, if she has none).
+func horn_tip() -> Vector3:
+	var at := skeleton.global_transform * skeleton.get_bone_global_pose(B.HEAD)
+	if not info.has("horn_tip"):
+		return at.origin
+	return at * (skeleton.get_bone_global_rest(B.HEAD).affine_inverse() * (info.horn_tip as Vector3))
+
+
+## Her hair streams behind her when she runs, and swings on when she stops.
+func _move_mane(delta: float) -> void:
+	var at := skeleton.global_transform * skeleton.get_bone_global_pose(B.HEAD)
+	if _head_was == Vector3.INF or _head_was.distance_to(at.origin) > 4.0:
+		_head_was = at.origin
+	var v := (at.origin - _head_was) / maxf(delta, 0.001)
+	_head_was = at.origin
+	# (As seen by the mesh, in its own small metres.)
+	var into := skeleton.global_basis.inverse()
+	var want := into * (v * -0.052).limit_length(0.34)
+	_blown = _blown.lerp(want, 1.0 - exp(-delta * 6.0))
+	_mane_mat.set_shader_parameter("blown", _blown)
+	_horn_mat.set_shader_parameter("glow", horn_glow)
+	_horn_mat.set_shader_parameter("head_down", (into * at.basis.y).normalized() * -float(info.get("eye_radius", 0.03)))
 
 
 func _editor_watch(delta: float) -> void:
@@ -561,6 +614,12 @@ func _pose_gait(p: Pose, run: bool) -> void:
 func _tail_flat(p: Pose, lift: float, curl: float) -> void:
 	var pitches: Array = info.get("tail_pitch", [])
 	if pitches.size() < KittenBuilder.TAIL_SEGMENTS:
+		return
+	if info.get("kittycorn", false):
+		# A fountain of hair, whatever she sits on.
+		p.rot[B.TAIL_0] = qy(curl * 1.1) * qx(lift - 0.12)
+		for i in range(1, KittenBuilder.TAIL_SEGMENTS):
+			p.rot[B.TAIL_0 + i] = qy(curl * 0.55)
 		return
 	p.rot[B.TAIL_0] = qy(curl * 0.6) * qx(lift - float(pitches[0]))
 	for i in range(1, KittenBuilder.TAIL_SEGMENTS):
@@ -980,3 +1039,5 @@ func _overlay(p: Pose, delta: float) -> void:
 		_eye_mat.set_shader_parameter("happy", _face_happy)
 		_eye_mat.set_shader_parameter("surprised", _face_surprised)
 		_eye_mat.set_shader_parameter("sleepy", _face_sleepy)
+	if _horn_mat:
+		_horn_mat.set_shader_parameter("shut", maxf(lids, _face_sleepy * 0.4))

@@ -163,7 +163,7 @@ func _process(delta: float) -> void:
 			_roam(delta)
 	if _tag:
 		var low := (mode == Mode.SPOT and pose != 3) or kitten.anim == Kitten.Anim.LOAF or kitten.anim == Kitten.Anim.SLEEP
-		_tag.position.y = (1.0 if low else 1.35) * size
+		_tag.position.y = ((1.0 if low else 1.35) + (0.5 if kitten.info.has("horn_tip") else 0.0)) * size
 	# Look at her when she comes close (or just meowed).
 	_look_timer = maxf(0.0, _look_timer - delta)
 	if _player:
@@ -378,7 +378,8 @@ func _move_to(goal: Vector3, speed: float, delta: float, following := false) -> 
 
 
 func _face(p: Vector3, k: float) -> void:
-	var d := p - global_position
+	# (Which way that is for her: what she lives on may be turned.)
+	var d := global_basis.inverse() * (p - global_position)
 	if Vector2(d.x, d.z).length() < 0.05:
 		return
 	_yaw = lerp_angle(_yaw, atan2(d.x, d.z), clampf(1.0 - exp(-k * 6.0), 0.0, 1.0))

@@ -23,6 +23,12 @@ const SKINNED_SHAPES := [
 	"scarf", "bandana",
 ]
 
+## Hats that go over a Kittycorn's horn. Out of the others it sticks, or they go round it.
+const OVER_HORN := [
+	"party_hat", "top_hat", "chef_hat", "cowboy_hat", "pirate_hat", "wizard_hat", "witch_hat", "santa_hat",
+	"pumpkin_hat", "ghost_hood", "unicorn_horn", "sushi_hat", "ducky_hat",
+]
+
 static var _cache: Dictionary = {}
 
 
@@ -39,6 +45,7 @@ static func dress(kitten: Kitten, equipped: Dictionary) -> void:
 			kitten.skeleton.remove_child(c)
 			c.queue_free()
 	var fit := _measure_kitten(kitten)
+	kitten.horn_tucked = str(OutfitCatalog.get_item(str(equipped.get("hat", ""))).get("shape", "")) in OVER_HORN
 	for slot in equipped:
 		var item := OutfitCatalog.get_item(str(equipped[slot]))
 		if item.is_empty() or int(item.slot) == OutfitCatalog.Slot.COAT:

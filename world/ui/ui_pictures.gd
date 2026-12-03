@@ -113,6 +113,7 @@ static func bake_all(tree: SceneTree) -> void:
 		UiStage.shot("ride:%s:classic" % k)
 	for f in ResourceLoader.list_directory("res://kittens/breeds"):
 		UiStage.shot("cat:" + f.get_basename())
+	UiStage.shot("cat:kittycorn")
 	for it in OutfitCatalog.items():
 		if not str(it.id).begins_with("coat_"):
 			OutfitIcons.request(str(it.id))

@@ -64,7 +64,7 @@ func _build_visuals() -> void:
 	lbl.modulate = Color.WHITE
 	lbl.outline_modulate = pad_color.darkened(0.45)
 	lbl.position = Vector3(0, 1.25, 0)
-	UiTheme.tag3d(lbl, 0.22, 34.0)
+	UiTheme.tag3d(lbl, 0.22, 15.0)  # (There are many of them close together.)
 	add_child(lbl, false, Node.INTERNAL_MODE_BACK)
 
 	var cs := CollisionShape3D.new()

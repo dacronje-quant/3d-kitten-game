@@ -180,6 +180,8 @@ func apply(t: float) -> void:
 	_sync_ocean(t, a, b, k)
 	# The world shaders fade their drifting cloud shadows out at night.
 	MeshKit.set_night(t)
+	# (How much a kittycorn's fur glows, see kitten_coat.gdshaderinc.)
+	RenderingServer.global_shader_parameter_set("daylight", lerpf(1.0, 0.16, smoothstep(0.1, 0.85, t)))
 	for n in get_tree().get_nodes_in_group("night_shader"):
 		if n.has_method("set_night_amount"):
 			n.set_night_amount(t)

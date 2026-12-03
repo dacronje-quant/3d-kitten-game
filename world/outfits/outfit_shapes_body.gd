@@ -172,6 +172,40 @@ static func build_neck(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, Color(0.12, 0.08, 0.05))
 			om.rounded_box(X.translated(bell_c + Vector3(0.0, -0.09, 0.13)), Vector3(0.16, 0.032, 0.08), 0.01, Color(0.10, 0.07, 0.04))
 
+		"rainbow_collar":
+			# Kittycorn's: a rainbow all the way round, with pearls on it and three silver bells.
+			var silver := Color(0.86, 0.89, 0.97)
+			var bits := 42
+			for k in bits:
+				var t := fposmod(float(k) / bits + 0.25, 1.0)
+				var band := KittycornParts.rainbow(1.0 - absf(t * 2.0 - 1.0))
+				var a0 := TAU * (k - 0.06) / bits
+				var a1 := TAU * (k + 1.06) / bits
+				var am := (a0 + a1) * 0.5
+				om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, band, 0.08)
+				var mid := Vector3(cos(am) * rx, 0.0, sin(am) * rz)
+				var out := Vector3(cos(am) * rz, 0.0, sin(am) * rx).normalized()
+				var across := out.cross(Vector3.UP)
+				om.rounded_box(X * Transform3D(Basis(across, Vector3.UP, out), mid), Vector3(absf(Vector2(cos(a1) * rx - cos(a0) * rx, sin(a1) * rz - sin(a0) * rz).length()), 0.22, 0.09), 0.02, band)
+			om.set_style(M.GEM_PEARL, P.NONE, 6.0, Color.WHITE, 0.18)
+			for k in 18:
+				var ang := TAU * k / 18.0 + 0.087
+				var out := Vector3(cos(ang) * rz, 0.0, sin(ang) * rx).normalized()
+				om.ellipsoid(X.translated(Vector3(cos(ang) * rx, 0.0, sin(ang) * rz) + out * 0.055), Vector3(0.042, 0.042, 0.042), Color(0.97, 0.9, 1.0), 6, 9)
+			om.set_style(M.METAL, P.NONE, 6.0, silver, 0.12)
+			om.rounded_box(X.translated(Vector3(0.0, 0.0, -rz - 0.03)), Vector3(0.2, 0.24, 0.06), 0.02, silver)
+			for k in 3:
+				var ang := PI * 0.5 + (k - 1) * 0.50
+				var big := 0.145 if k == 1 else 0.105
+				var at := Vector3(cos(ang) * (rx + 0.06), -0.13, sin(ang) * (rz + 0.06))
+				om.set_style(M.METAL, P.NONE, 6.0, silver, 0.12)
+				om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), at + Vector3(0.0, 0.02, 0.0)), 0.05, 0.016, 10, 6, silver)
+				var bell := at + Vector3(0.0, -0.05 - big, 0.02)
+				om.ellipsoid(X.translated(bell), Vector3(big, big, big), silver, 10, 16, 0.0, 0.0, 0.86, Color.WHITE)
+				om.torus(X.translated(bell), big * 1.03, 0.014, 16, 6, Color.WHITE)
+				om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, Color(0.16, 0.12, 0.22))
+				om.rounded_box(X.translated(bell + Vector3(0.0, -big * 0.5, big * 0.72)), Vector3(big * 0.85, big * 0.18, big * 0.42), 0.008, Color(0.16, 0.12, 0.22))
+
 		"pearls":
 			var n_p := 20
 			var wire_pts := PackedVector3Array()
