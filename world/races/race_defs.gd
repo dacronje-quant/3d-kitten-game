@@ -135,7 +135,7 @@ const COURSES: Array[Dictionary] = [
 		"star_rivals": ["Merlin"],
 		"duration": 60.0,
 		"target_points": 0,
-		"gate_ang": -22.0,
+		"gate_ang": -50.0,
 		"gate_frac": 0.62,
 		"tips": [["hex", "Tiles Vanish!"], ["layers", "5 Magic Decks"], ["trophy", "Stay Aloft!"]],
 	},

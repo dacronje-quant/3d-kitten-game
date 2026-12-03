@@ -247,6 +247,7 @@ func _show_trail() -> void:
 		sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		sm.billboard_keep_scale = true
 		sm.vertex_color_use_as_albedo = true
+		sm.vertex_color_is_srgb = true
 		FxMat.sprite(qm, sm, "sparkle")
 		_trail.mesh = qm
 		_trail.position = Vector3(0.0, 0.75, -0.3)
@@ -262,5 +263,5 @@ func _tint_trail() -> void:
 	var cols: Array = OutfitCatalog.get_item(_wings).colors
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
-	ramp.colors = PackedColorArray([(cols[0] as Color).lerp(Color.WHITE, 0.35), Color(1.0, 0.95, 0.72), (cols[1] as Color).lerp(Color.WHITE, 0.45), Color.WHITE])
+	ramp.colors = PackedColorArray([(cols[0] as Color).lerp(Color.WHITE, 0.1), Color(1.0, 0.88, 0.5), (cols[0] as Color).lerp(cols[1], 0.5).lerp(Color.WHITE, 0.25), (cols[1] as Color)])
 	_trail.color_initial_ramp = ramp

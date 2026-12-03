@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="KittenBreed" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://kittens/kitten_breed.gd" id="1_breed"]
+
+[resource]
+script = ExtResource("1_breed")
+display_name = "Rapunzel"
+sort_order = 200
+description = "Lives at the top of the Wizard's Tower, with the longest hair there is."
+base_color = Color(1, 0.945, 0.87, 1)
+secondary_color = Color(1, 0.86, 0.72, 1)
+pattern = 4
+pattern_contrast = 0.35
+belly_lighten = 0.35
+chubby = 0.35
+leg_length = 0.95
+cheeks = 0.8
+muzzle = 0.4
+head_size = 1.1
+head_width = 1.06
+face_flat = 0.25
+ear_size = 1.3
+ear_spread = 0.5
+ear_pointiness = 0.4
+eye_size = 1.32
+eye_almond = 0.12
+eye_color_left = Color(0.2, 0.78, 0.4, 1)
+eye_color_right = Color(0.2, 0.78, 0.4, 1)
+pupil_size = 0.62
+fur_length = 0.4
+fur_density = 1.1
+ruff = 0.2
+tail_fluff = 0.75
+nose_color = Color(0.98, 0.58, 0.66, 1)
+paw_pad_color = Color(0.98, 0.66, 0.74, 1)
+inner_ear_color = Color(1, 0.74, 0.8, 1)

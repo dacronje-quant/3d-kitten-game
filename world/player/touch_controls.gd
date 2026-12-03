@@ -875,6 +875,17 @@ func draw_icon(icon: int, c: Vector2, s: float) -> void:
 			for k in 3:
 				_ci.draw_line(_p(c, s, -40, -14 + k * 14), _p(c, s, -14, -14 + k * 14), w, 5.0 * s, true)
 			_draw_paw(c + Vector2(14, 4) * s, 0.6 * s)
+		I.BRAID:
+			# Rapunzel's plait with a bow, and up.
+			for k in 5:
+				var side := -1.0 if k % 2 == 0 else 1.0
+				_ci.draw_set_transform(_p(c, s, -15 + side * 7.0, 14.0 - k * 12.0), side * 0.62)
+				_ci.draw_colored_polygon(_ellipse(Vector2.ZERO, 15.0 * s, 8.4 * s), w if k % 2 == 0 else Color(0.93, 0.88, 1.0))
+			for side: float in [-1.0, 1.0]:
+				_ci.draw_set_transform(_p(c, s, -15 + side * 8.0, 29.0), side * 0.35)
+				_ci.draw_colored_polygon(_ellipse(Vector2.ZERO, 8.5 * s, 6.0 * s), Color(1.0, 0.42, 0.66))
+			_ci.draw_set_transform(Vector2.ZERO, 0.0)
+			_draw_up(c + Vector2(19, -2) * s, 1.0 * s)
 		I.TROPHY:
 			RaceUiArt.draw_trophy(_ci, c + Vector2(0, 2.0) * s, 1.18 * s, w)
 		_:

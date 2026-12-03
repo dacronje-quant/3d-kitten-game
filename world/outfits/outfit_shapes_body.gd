@@ -378,6 +378,8 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 		"fairy_wings":
 			if part in ["", "harness"]:
 				_add_wing_harness(om, brx, a, b, gold, straps)
+			# Her own colour all over (only the rainbow ones have two).
+			var tip := b if b.s > 0.5 else a.lerp(b, 0.3)
 			for sx: float in sides:
 				var up_grid: Array = []
 				for r_i in 7:
@@ -389,8 +391,8 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 						var chord := sin(u * PI * 0.90 + 0.15) * (0.68 + 0.25 * u)
 						row.append(Vector3(sx * (0.14 + span * 0.84), 0.10 + span * 0.62 + (v - 0.45) * chord, -0.10 - span * 0.56 - (1.0 - v) * 0.12 - sin(u * PI) * 0.12))
 					up_grid.append(row)
-				om.set_style(T.FAIRY_WING, P.NONE, 5.0, b, 0.45, 0.0, true)
-				om.wing_sheet(up_grid, a, b, false, 0.0, 0.95)
+				om.set_style(T.FAIRY_WING, P.NONE, 5.0, tip, 0.45, 0.0, true)
+				om.wing_sheet(up_grid, a, tip, false, 0.0, 0.95)
 				om.set_style(M.METAL, P.NONE, 6.0, b, 0.25)
 				om.tube_path(up_grid[6] as PackedVector3Array, PackedFloat32Array([0.036, 0.032, 0.028, 0.025, 0.022, 0.018, 0.014, 0.012]), 6, b.lightened(0.2))
 				var lo_grid: Array = []
@@ -404,7 +406,7 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 						row.append(Vector3(sx * (0.14 + span * 0.72), -0.02 - span * 0.18 + (v - 0.5) * chord, -0.18 - span * 0.68 - sin(u * PI) * 0.08))
 					lo_grid.append(row)
 				om.set_style(T.FAIRY_WING, P.NONE, 5.0, a.lightened(0.25), 0.35, 0.0, true)
-				om.wing_sheet(lo_grid, b, a.lightened(0.25), false, 0.0, 0.95)
+				om.wing_sheet(lo_grid, tip, a.lightened(0.15), false, 0.0, 0.95)
 
 		"butterfly_wings":
 			if part in ["", "harness"]:

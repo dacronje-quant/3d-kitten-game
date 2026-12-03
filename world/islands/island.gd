@@ -28,6 +28,7 @@ var _reef: Node3D
 var _planned := false
 var _gate_at := Transform3D.IDENTITY
 var _rescue_at := Vector3.ZERO
+var _foot := Vector3.INF          # where Rapunzel's hair lies, if she lives here
 var _taken: Array[Vector3] = []   # what stands on the ground: x, z and the room it takes
 ## The most of one frame that arriving may take.
 const FRAME_USEC := 3000
@@ -65,6 +66,15 @@ func _plan_ground() -> void:
 	_planned = true
 	terrain.set_up_noise()
 	_list_taken()
+	for r in find_children("*", "Rapunzel", true, false):
+		# (Her hair lies on the ground at the foot of her tower.)
+		var nook := ((r as Node3D).get_parent() as Node3D).transform * (r as Node3D).transform
+		_foot = nook * Rapunzel.COIL
+		for d in find_children("*", "MeadowDecor", true, false):
+			var front := nook * (Rapunzel.COIL + Vector3(0.0, 0.0, 6.5))
+			(d as MeadowDecor).open_view.append(Vector3(front.x, front.z, 7.5))
+		_make_level(terrain, _foot, Rapunzel.GROUND_RADIUS)
+		_taken.append(Vector3(_foot.x, _foot.z, Rapunzel.GROUND_RADIUS))
 	for c in get_children():
 		if c is Lighthouse:
 			_make_level(terrain, (c as Node3D).position, Lighthouse.GROUND_RADIUS)
@@ -148,7 +158,7 @@ func prepare() -> void:
 		parts.append(terrain)
 	var breeds: Array[KittenBreed] = []
 	for n in find_children("*", "Node3D", true, false):
-		if n is BuiltLandmark or n is MeadowDecor:
+		if n is BuiltLandmark or n is MeadowDecor or n is Rapunzel:
 			parts.append(n)
 		elif n is NpcKitten:
 			breeds.append((n as NpcKitten).breed)
@@ -244,6 +254,8 @@ func _set_up() -> void:
 		if c is KittenCrowd:
 			(c as KittenCrowd).avoid.append(Vector3(_rescue_at.x, _rescue_at.z, 2.0))
 			(c as KittenCrowd).avoid.append(Vector3(_gate_at.origin.x, _gate_at.origin.z, 4.0))
+			if _foot != Vector3.INF:
+				(c as KittenCrowd).avoid.append(Vector3(_foot.x, _foot.z, Rapunzel.GROUND_RADIUS + 0.5))
 	if staged:
 		await get_tree().process_frame
 	_spawn_rescue_kitten(terrain)

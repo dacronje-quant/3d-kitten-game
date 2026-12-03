@@ -8,6 +8,9 @@ const GROUND_RADIUS := 1.2
 
 var item_id := "fairy_wings_lavender"
 
+## The test cats walk on by (they would fly up wherever they should jump), but for FlyTest.
+static var for_bots := false
+
 var _wings: Node3D
 var _ring: Node3D
 var _glow: Node3D
@@ -130,7 +133,7 @@ func _process(delta: float) -> void:
 
 func _on_body(b: Node) -> void:
 	var p := b as KittenPlayer
-	if p == null or _taken:
+	if p == null or _taken or (p.ai_active and not for_bots):
 		return
 	_taken = true
 	RewardPop.spawn(get_parent(), global_position + Vector3.UP * 0.6, item_id, p)

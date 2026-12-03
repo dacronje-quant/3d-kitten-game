@@ -13,6 +13,8 @@ extends Node3D
 ## and can be petted (tap the heart): it purrs with hearts and, if it's a
 ## roaming kitten, follows her around for a while.
 
+signal was_petted(p: KittenPlayer)
+
 enum Mode { SPOT, WANDER, SWING, BOUNCE, DANCE, ROAM }
 enum Act { REST, WALK, ZOOM, CHASE, FLEE, COME, PET, HOP, FOLLOW, EMOTE }
 
@@ -101,6 +103,7 @@ func _ready() -> void:
 	if pettable and mode in [Mode.SPOT, Mode.WANDER, Mode.ROAM]:
 		var pet := PetSpot.new()
 		pet.npc = self
+		pet.prompt_height *= maxf(1.0, size)
 		add_child(pet, false, Node.INTERNAL_MODE_BACK)
 	# Kittens earlier in the scene than the player (Pip in the cottage) are
 	# ready before she joins the "player" group, so look again next frame.
@@ -408,6 +411,7 @@ func _show_hearts() -> void:
 func petted(p: KittenPlayer) -> void:
 	act = Act.PET
 	_act_t = 2.8
+	was_petted.emit(p)
 	kitten.slow_blink()
 	kitten.set_face(Kitten.Face.HAPPY, 3.2)
 	if p and p.kitten:

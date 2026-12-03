@@ -29,6 +29,14 @@ func _hands_off() -> void:
 	player.ai_move = Vector3.ZERO
 
 
+func _until_down(most: float) -> float:
+	var t := 0.0
+	while not player.is_on_floor() and t < most:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	return t
+
+
 func run() -> bool:
 	player.ai_active = true
 	var f := player.flight
@@ -173,6 +181,59 @@ func run() -> bool:
 	await _secs(9.0)
 	_note("off the rim", f.on and player.falls == falls and player.global_position.y < ground - 10.0, "at %.0f m, falls %d" % [player.global_position.y, player.falls - falls])
 	_hands_off()
+	# Down on top of every landmark, and off again: she comes to stand somewhere, always.
+	for far in streamer.distant:
+		var id := far.island_id()
+		var isle := streamer.ensure_loaded(id)
+		var mark := isle.main_climb().get_parent() as Landmark if isle.main_climb() else null
+		if mark == null:
+			continue
+		falls = player.falls
+		player.place_at(mark.global_position + Vector3(1.6, mark.climb_top + 26.0, 1.1))
+		var took := await _until_down(60.0)
+		await _secs(0.5)
+		var stood := player.is_on_floor()
+		var stand := mark.local_height(player.global_position)
+		# Off again, outwards.
+		player.ai_jump = true
+		player.ai_move = Vector3(1, 0, 0)
+		await _secs(2.5)
+		_hands_off()
+		var left := f.on and player.global_position.distance_to(mark.global_position) > 4.0
+		await _ticks(2)
+		_note("on " + id, stood and left and player.falls == falls, "stands at %.1f m of %.1f after %.0f s" % [stand, mark.climb_top, took])
+	# Inside the Wizard's Tower: up to the ceiling and no further, and down again.
+	var tower := streamer.ensure_loaded("wizards_tower").main_climb().get_parent() as WizardTower
+	falls = player.falls
+	player.place_at(tower.global_position + Vector3(0.0, 0.6, 6.0))
+	await _secs(0.6)
+	player.ai_jump = true
+	high = 0.0
+	var wide := 0.0
+	for i in 12 * 60:
+		player.ai_move = Vector3.RIGHT.rotated(Vector3.UP, i * 0.01)
+		await get_tree().physics_frame
+		high = maxf(high, tower.local_height(player.global_position))
+		wide = maxf(wide, Vector2(player.global_position.x - tower.global_position.x, player.global_position.z - tower.global_position.z).length())
+	_hands_off()
+	t = await _until_down(40.0)
+	_note("in the tower", wide < WizardTower.WALL and player.falls == falls and player.is_on_floor(), "up to %.1f m, %.1f m from the middle, down after %.1f s at %.1f m" % [high, wide, t, tower.local_height(player.global_position)])
+	# The gift by her house: she walks in, and has wings.
+	var gift := meadow.find_child("WingGift", true, false) as WingGift
+	if gift:
+		WingGift.for_bots = true
+		Game.unequip("back")
+		var from := gift.global_position + Vector3(0.0, 0.2, 3.0)
+		player.place_at(from)
+		await _secs(0.4)
+		player.ai_move = Vector3(0, 0, -1)
+		await _secs(0.8)
+		_hands_off()
+		await _secs(3.5)
+		_note("the gift", Game.owned.has("fairy_wings_lavender") and f.has_wings() and player.is_on_floor(), str(Game.equipped.get("back", "-")))
+		WingGift.for_bots = false
+	else:
+		_note("the gift", false, "not there")
 	# On paws in a race.
 	player.place_at(spot)
 	await _secs(0.4)
