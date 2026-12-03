@@ -8,6 +8,7 @@ An offline 3D kitten adventure built in **Godot 4** for the **Samsung Galaxy Tab
 - **Ocean Travel & Rides**: Hop onto a **Dolphin** automatically in deep water, launch from **Island Cannons**, and unlock the **Sea Turtle**, **Orca**, **Seahorse**, **Narwhal**, and **Giant Rubber Duck**.
 - **Fairy Flight**: Put on any pair of wings and hold the big button to fly; let go and she floats down and lands by herself. A first pair is waiting outside her house.
 - **Rapunzel**: A cat with golden hair from the top of the Wizard's Tower to the ground. She pulls you up by it, gives you golden wings, and you can slide back down.
+- **Kittycorn**: Half kitten, half unicorn, in a flower garden with a rainbow on top of the Sky Castle. Stand on the rainbow heart and tap the horn: her magic turns your cat into a kittycorn, and back again whenever you like.
 - **Paw Prix Races**: A Fall Guys-style race on every island (obstacle runs, a ring-hunting ski slope, Hex-A-Gone, a jump showdown) against 7 rival cats, plus the 3-round **Whisker Cup**, with medals and outfits to win.
 - **Made for a 5-Year-Old**: Menus are live 3D scenes and big picture buttons; hardly anything needs reading.
 - **Deep Kitten Maker & Dress-Up**: 12+ breeds, body & coat sliders, special skins, hats, wings, trails, pet companions, and an icon-only emote wheel.
@@ -20,7 +21,7 @@ Open this folder in **Godot 4.7+** and press Play to explore **Home Meadow**, th
 - **Cottage:** nap in your bed to turn day into a starry night; try coats at the magic mirror and outfits at the wardrobe.
 - **Island life:** a campfire, and friend kittens who meow back.
 - **The climb:** go up the giant oak to the treasure chest. Walk into the sea any time and a dolphin, sea turtle or whale carries you to the other eight islands.
-- **Outfits:** win 333 hats, glasses, mouth treats, scarves, wings, paw boots and coats along the way, and change your look any time with the hanger button.
+- **Outfits:** win 334 hats, glasses, mouth treats, scarves, wings, paw boots and coats along the way, and change your look any time with the hanger button.
 The kitten gallery and live **Kitten Maker** (17 procedural breeds, every slider editable, Save to `.tres`) are in `demo/kitten_showcase.tscn`.
 
 ## Documentation

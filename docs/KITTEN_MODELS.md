@@ -41,6 +41,18 @@ Open the project in Godot 4.7+, open `res://demo/kitten_showcase.tscn` and press
 | Munchkin | Short legs, blue-cream tortie | `leg_length` |
 | Galaxy Kitty | Starlight skin | special skins |
 
+One more is not in `kittens/breeds/` but in `kittens/npc/`, because she has to be met first:
+
+| | | |
+|---|---|---|
+| Kittycorn | Lilac, with a rainbow horn and heart, hooves, a long pastel mane and tail | `kittycorn` |
+
+`kittycorn = true` on any breed adds the horn, hooves, lashes, mane and tail
+(`KittycornParts`, two more surfaces of the same skinned mesh), round pupils, and the heart,
+cheeks and brows in the coat shader. Part of her colour is her own light, so that lilac stays
+lilac in the blue shade; the global shader parameter `daylight` (see `DayNight`) turns that
+down at night. Hats in `OutfitBuilder.OVER_HORN` tuck the horn away.
+
 The special skins are Galaxy, Rainbow, Golden, Glow, Candy, Snowflake and Sparkle.
 Any skin works on any breed (`skin` in the Special Skin group).
 
@@ -50,6 +62,7 @@ Any skin works on any breed (`skin` in the Special Skin group).
 kittens/
   kitten_breed.gd       KittenBreed (Resource): all the knobs. Data only.
   kitten_builder.gd     KittenBuilder: breed -> 28-bone rig + skinned ArrayMesh (about 20 ms)
+  kittycorn_parts.gd    KittycornParts: horn, hooves, lashes, mane and tail of a Kittycorn
   kitten.gd             Kitten (Node3D): builds itself, shell fur, procedural animation
   shaders/
     kitten_coat.gdshaderinc   coat patterns, white spotting, skins, mouth, toe beans
@@ -57,6 +70,7 @@ kittens/
     kitten_fur_shell.gdshader one fur shell (chained N times via next_pass)
     kitten_eye.gdshader       iris, slit pupil, catch-lights, eyelids and blink
     kitten_nose.gdshader, kitten_whisker.gdshader
+    kittycorn_horn.gdshader, kittycorn_mane.gdshader
   breeds/*.tres         17 ready-made breeds
 demo/kitten_showcase.*  gallery + Kitten Maker
 tools/test_kitten_build.gd  headless smoke test for every breed

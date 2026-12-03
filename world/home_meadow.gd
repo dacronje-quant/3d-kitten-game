@@ -28,7 +28,7 @@ extends Node3D
 ##   --picturemiss           list, on quitting, the icons that aren't in the picture book (see UiPictures)
 ##   --menutaptest           tap through every menu with real touches (PASS/FAIL)
 ##   --race=ID --racegate --racecard=ID --racepodium=ID --racecup=ROUNDS   open a race / its menus (screenshots)
-##   --night / --day         start at night or by day
+##   --night / --sunset / --day   start at that time
 ##   --outfit=crown_golden,eye_patch_coal   wear these outfit items
 ##   --activitytest          try every playground activity and the cottage, print PASS/FAIL
 ##   --island=beach_bay      start on that island (with --bot: climb its landmark;
@@ -717,6 +717,8 @@ func _setup_environment() -> void:
 	add_child(day_night)
 	if args.has("night"):
 		day_night.set_night(true, 0.01)
+	elif args.has("sunset"):
+		day_night.set_phase(DayNight.Phase.SUNSET, 0.01)
 	elif args.has("day"):
 		day_night.set_night(false, 0.01)
 

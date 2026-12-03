@@ -321,6 +321,8 @@ func finish(p: KittenPlayer) -> void:
 	_ribbons.visible = false
 	_light.visible = false
 	p.kitten.horn_glow = 0.0
+	if p.camera and _t < END:
+		p.camera.vista(_front(), 0.0)
 	get_ready(p)
 	if _changed and _into:
 		home.wave_hello(2.2)

@@ -54,7 +54,7 @@ plus a landmark script.
 | 5 | **Wizard's Tower** | Five-floor stone tower: **the obby** (below) | Magic portals, pick-one-of-three chests | Merlin (wizard hat, glasses) | Wizard outfit |
 | 6 | **Fairy Ballet Isle** | Giant music box in pink, lilac and gold with heart windows; Prima the ballerina kitten twirls on top. Rose-petal pads, tutu-flower bouncers | Dance stage (pirouette + music-box tune), carousel, swings | Prima (tiara, tutu) | Fairy flutter |
 | 7 | **Jungle Forest** | Stepped jungle temple swallowed by vines, with a giant tree growing from the top shrine. Big leaves, vine-wrapped logs, jungle-flower bouncers, bamboo balconies | Zip line from the temple to the beach, vine swings, flower trampoline | Mango (bandana, lei) | Vine swing |
-| 8 | **Sky Castle** (finale) | White-and-gold keep on a floating rock 70 m up. Cloud pads, golden beams, cloud bouncers. The hardest climb (up to 84% comfort) | Cloud trampoline, rainbow slide | Aurum (crown, cape) | Golden crown |
+| 8 | **Sky Castle** (finale) | White-and-gold keep on a floating rock 70 m up. Cloud pads, golden beams, cloud bouncers. The hardest climb (up to 84% comfort). On top: **Kittycorn's garden** under a rainbow | Cloud trampoline, rainbow slide, Kittycorn's magic heart | Aurum (crown, cape), Kittycorn | Golden crown |
 
 Falling off the Sky Castle sparkles her back onto the island, not into the sea.
 
@@ -107,13 +107,13 @@ The tower is **climbed on the inside**. It's a wide, hollow stone tower (26 m ac
   - A magic portal further round the balcony takes her back down to the front door. Climb again for another pick, on a new tower.
 - Coins on the tower don't save, so they're there to collect again on every new layout.
 
-## Outfits (333 items)
+## Outfits (334 items)
 
 | Slot | Items |
 |---|---|
 | Hats (70) | Beanie, cap, party hat, beret, bow, flower crown, top hat, chef hat, cowboy hat, sun hat, pirate hat, wizard hat, witch hat, crown, tiara, bunny ears, antlers, halo, propeller cap, viking helmet, headphones, Santa hat |
 | Face (22) | Round, star and heart glasses, sunglasses, monocle, **pirate eye patch**, goggles, hero mask |
-| Neck (23) | Scarf, bow tie, bell collar, bandana, pearl necklace, fancy ruff, flower lei |
+| Neck (24) | Scarf, bow tie, bell collar, bandana, pearl necklace, fancy ruff, flower lei |
 | Back (25) | Fairy, angel, bat and butterfly wings, cape, backpack, tutu, toy jetpack, turtle shell |
 | Coats (7) | Galaxy, Rainbow, Golden, Glow, Candy, Snowflake, Magic Sparkle |
 
