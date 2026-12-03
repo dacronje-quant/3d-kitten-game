@@ -20,7 +20,7 @@ const RAIL := 0.7
 const HAIR := Vector2(-1.25, 3.72)
 ## ...and lies on the ground in a coil round here.
 const COIL := Vector3(-0.6, 0.0, 3.75)
-const GROUND_RADIUS := 3.0
+const GROUND_RADIUS := 4.0
 const RAIL_TOP := DECK + 1.2
 const COIL_TOP := 1.4
 const WIDTH := 1.26

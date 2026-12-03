@@ -54,7 +54,8 @@ func scan(root: Node3D, ground: IslandTerrain, skip: Callable = Callable()) -> v
 		if n is Kitten and (n as Kitten).is_visible_in_tree():
 			_check_paws(n as Kitten)
 		# (The yarn in a chest is in there on purpose, and a kitten may go through a bush.)
-		var fine := n.get_parent() is TreasureChest or (n is NpcKitten and (n as NpcKitten).crowd and ((n as NpcKitten).act != NpcKitten.Act.REST or (n as NpcKitten)._act_t < 1.6))
+		# (And Rapunzel sits in her own hair.)
+		var fine := n.get_parent() is TreasureChest or n.get_parent() is Rapunzel or (n is NpcKitten and (n as NpcKitten).crowd and ((n as NpcKitten).act != NpcKitten.Act.REST or (n as NpcKitten)._act_t < 1.6))
 		if not fine and n.get_script() != null and ROOM.has((n.get_script() as Script).get_global_name()):
 			_spots.append(n as Node3D)
 		if n == terrain or n is Kitten or n is KittenPlayer or (skip.is_valid() and skip.call(n)):
