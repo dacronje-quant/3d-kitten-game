@@ -126,7 +126,7 @@ ISLANDS = {
         minis=[(CLOUD, 7.0, 0.9, 115, 0.55, 17), (STATUE, 8.0, 0.9, -120, 0.55, 18)],
         decor=dict(kind=SKY, trees=12, bushes=30, rocks=4, flowers=160, tufts=260,
                    flowers_c=[(1.0, 0.85, 0.35), (1, 1, 1), (0.75, 0.85, 1.0)]),
-        friend=("Aurum", "galaxy_kitty", 3, 30, 0.4),
+        friend=("Aurum", "galaxy_kitty", 3, 15, 0.4),
         acts=[("CloudBounce", "trampoline", 35, 0.45, 0, dict(frame_color=(1.0, 0.85, 0.35), pad_color=(1, 1, 1), mat_color=(0.85, 0.9, 1.0))),
               ("RainbowSlide", "slide", -40, 0.48, 0, dict(chute_color=(1.0, 0.85, 0.35), chute_color_2=(0.7, 0.8, 1.0), tower_color=(1, 1, 1), roof_color=(1.0, 0.82, 0.35), turn=0.5))],
     ),

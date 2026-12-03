@@ -41,7 +41,7 @@ const GAME_META := {
 		"reward_item": "backpack_cherry",
 	},
 	"copy_teacher": {
-		"title": "Copy Teacher!",
+		"title": "Copy Cat!",
 		"star_flag": "school_star_copy_teacher",
 		"badge_title": "Star Student",
 		"reward_item": "round_glasses_golden",
@@ -84,8 +84,14 @@ var _teacher_root: Node3D
 var _teacher_kitten: Kitten
 var _teacher_yaw := 0.0
 var _teacher_target_yaw := 0.0
-var _teacher_cue_label: Label3D
+## What Miss Whiskers says, in balloon letters over her head.
+var _cue_root: Node3D
+var _cues: Dictionary = {}
+var _cue_text := ""
+var _saved_far := 1400.0
 var _board_emblem_mat: StandardMaterial3D
+var _board_pic: MeshInstance3D
+var _teacher_tag: Label3D
 var _confetti: CPUParticles3D
 var _classmates: Array[Dictionary] = []
 
@@ -150,12 +156,20 @@ func _ready() -> void:
 	# Moved or animated in _process, so not physics-interpolated (that would lag a tick).
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.randomize()
+	_hold_islands(true)
+	var clouds := CloudSea.new()
+	clouds.position = Vector3(0, -26.0, 0)
+	add_child(clouds)
 	_build_courtyard()
 	_build_teacher()
 	_build_classmates()
 	_build_confetti()
 	_build_hud()
 	if player:
+		if player.camera and player.camera.camera:
+			_saved_far = player.camera.camera.far
+			player.camera.camera.far = 5200.0
+			player.camera.open_air = true
 		player.return_offer = 0.0
 		player.void_level = ARENA_ORIGIN.y - 6.0
 		player.close_emote_wheel()
@@ -170,11 +184,21 @@ func _ready() -> void:
 	Sfx.play("sparkle", null, 1.1, -4.0)
 
 
+func _hold_islands(on: bool) -> void:
+	var st := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer if is_inside_tree() else null
+	if st:
+		st.hold = on
+
+
 func _exit_tree() -> void:
 	if active == self:
 		active = null
+	_hold_islands(false)
 	if player and is_instance_valid(player):
 		player.void_level = _saved_void_level
+		if player.camera and is_instance_valid(player.camera) and player.camera.camera:
+			player.camera.camera.far = _saved_far
+			player.camera.open_air = false
 		if player.emoted.is_connected(_on_player_emoted):
 			player.emoted.disconnect(_on_player_emoted)
 		if player.controls:
@@ -264,18 +288,27 @@ func _build_courtyard() -> void:
 	# Glowing emblem panel on the Arena Chalkboard (used by Color Dash / Copy Teacher).
 	var emb := MeshInstance3D.new()
 	emb.name = "BoardEmblem"
-	var bm := BoxMesh.new()
-	bm.size = Vector3(2.4, 1.8, 0.08)
+	var bm := CylinderMesh.new()
+	bm.top_radius = 1.12
+	bm.bottom_radius = 1.20
+	bm.height = 0.18
+	bm.radial_segments = 48
 	emb.mesh = bm
+	emb.rotation.x = PI * 0.5
 	_board_emblem_mat = StandardMaterial3D.new()
 	_board_emblem_mat.albedo_color = Color(0.95, 0.85, 0.35)
 	_board_emblem_mat.emission_enabled = true
 	_board_emblem_mat.emission = Color(0.95, 0.85, 0.35)
 	_board_emblem_mat.emission_energy_multiplier = 0.9
 	emb.material_override = _board_emblem_mat
-	emb.position = Vector3(0, 2.35, -14.16)
+	emb.position = Vector3(-1.75, 2.45, -14.14)
 	emb.visible = false
 	add_child(emb)
+	_board_pic = MeshInstance3D.new()
+	_board_pic.position = Vector3(0, 0.10, 0)
+	_board_pic.scale = Vector3(1.7, 1.3, 1.7)
+	_board_pic.material_override = Text3D.toy(0.25, 0.35)
+	emb.add_child(_board_pic)
 
 	# Solid floor + perimeter safety walls (so the player can never jump off into the sky).
 	var body := StaticBody3D.new()
@@ -303,6 +336,17 @@ func _build_courtyard() -> void:
 		lp.position = lp_pos
 		add_child(lp)
 
+	# And a stage light, so Miss Whiskers and her board are never a dark shape.
+	var spot := OmniLight3D.new()
+	spot.light_color = Color(1.0, 0.90, 0.74)
+	spot.light_energy = 2.6
+	spot.omni_range = 11.0
+	spot.omni_attenuation = 0.8
+	spot.position = Vector3(0, 4.4, -7.8)
+	spot.visible = false
+	spot.add_to_group("night_lights")
+	add_child(spot)
+
 	_game_props = Node3D.new()
 	_game_props.name = "GameProps"
 	add_child(_game_props)
@@ -329,24 +373,40 @@ func _build_teacher() -> void:
 	var tag := Label3D.new()
 	tag.text = "Miss Whiskers"
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.font_size = 44
-	tag.outline_size = 12
 	tag.modulate = Color(1.0, 0.96, 0.80)
 	tag.outline_modulate = Color(0.32, 0.20, 0.42)
-	tag.pixel_size = 0.0065
+	UiTheme.tag3d(tag, 0.28, 60.0)
 	tag.position = Vector3(0, 1.65, 0)
 	_teacher_root.add_child(tag)
+	_teacher_tag = tag
 
-	_teacher_cue_label = Label3D.new()
-	_teacher_cue_label.text = ""
-	_teacher_cue_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_teacher_cue_label.font_size = 64
-	_teacher_cue_label.outline_size = 16
-	_teacher_cue_label.modulate = Color(1.0, 0.98, 0.85)
-	_teacher_cue_label.outline_modulate = Color(0.24, 0.14, 0.36)
-	_teacher_cue_label.pixel_size = 0.008
-	_teacher_cue_label.position = Vector3(0, 2.35, 0)
-	_teacher_root.add_child(_teacher_cue_label)
+	_cue_root = Node3D.new()
+	_cue_root.name = "Cue"
+	_teacher_root.add_child(_cue_root)
+
+
+## Shows `text` over her head ("" = nothing). Each one is built once.
+func _cue(text: String, col := UiTheme.GOLD) -> void:
+	if text == _cue_text or _cue_root == null:
+		return
+	_cue_text = text
+	_teacher_tag.visible = game_id != "color_dash"
+	for k in _cues:
+		(_cues[k] as Node3D).visible = k == text
+	if text == "":
+		return
+	if not _cues.has(text):
+		var holder := Node3D.new()
+		holder.add_child(Text3D.make(text, 0.86, col.lerp(Color.WHITE, 0.12), Color(0.36, 0.18, 0.52), 0.15, 6.0, 0.30))
+		_cue_root.add_child(holder)
+		_cues[text] = holder
+	# Up close on her little stage in Copy Teacher, far off by the board otherwise.
+	# (In Color Dash it's written on the board, beside the picture.)
+	_cue_root.position = {"copy_teacher": Vector3(0, 2.15, 0.3), "color_dash": Vector3(1.35, 2.45, -0.9)}.get(game_id, Vector3(0, 2.65, 0.3))
+	var n: Node3D = _cues[text]
+	var full: float = {"copy_teacher": 0.52, "color_dash": 0.66}.get(game_id, 1.15)
+	n.scale = Vector3.ONE * 0.05
+	n.create_tween().tween_property(n, "scale", Vector3.ONE * full, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _build_classmates() -> void:
@@ -371,11 +431,9 @@ func _build_classmates() -> void:
 		var tag := Label3D.new()
 		tag.text = str(r.name)
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.font_size = 38
-		tag.outline_size = 10
 		tag.modulate = Color(1, 1, 1)
 		tag.outline_modulate = Color(0.28, 0.22, 0.42)
-		tag.pixel_size = 0.0055
+		UiTheme.tag3d(tag, 0.24, 40.0)
 		tag.position = Vector3(0, 1.32, 0)
 		root.add_child(tag)
 		var hearts := Seat.make_hearts()
@@ -468,8 +526,7 @@ func start_game(id: String) -> void:
 	_clear_game_props()
 	if _board_emblem_mat and has_node("BoardEmblem"):
 		$BoardEmblem.visible = false
-	if _teacher_cue_label:
-		_teacher_cue_label.text = ""
+	_cue("")
 	if player:
 		player.clear_emote()
 		player.close_emote_wheel()
@@ -522,7 +579,7 @@ func _wait_for_intro(status: String) -> void:
 	phase = "intro"
 	_phase_t = 0.0
 	_teacher_kitten.anim = Kitten.Anim.WAVE
-	_teacher_cue_label.text = "Hello, class!"
+	_cue("Hello, class!")
 	hud.status_text = status
 	hud.banner_accent = UiTheme.GOLD
 	hud.target_move = ""
@@ -588,48 +645,25 @@ func _setup_stop_go() -> void:
 	var mk := MeshKit.new()
 	mk.jitter = 0.0
 	# Painted flush with the grass (tops at most ~1.5 cm up), so paws stay on top.
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, 0.5)), Vector3(14.0, 0.012, 24.0), Color(0.96, 0.92, 0.82))
-	# Lane dividers
+	# Five pastel lanes and their dividers
+	var lanes := [[-5.75, 2.5, Color(1.0, 0.72, 0.76)], [-3.0, 3.0, Color(1.0, 0.88, 0.62)], [0.0, 3.0, Color(0.74, 0.94, 0.78)], [3.0, 3.0, Color(0.70, 0.90, 1.0)], [5.75, 2.5, Color(0.84, 0.78, 1.0)]]
+	for l in lanes:
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(l[0], -0.002, 0.5)), Vector3(l[1], 0.016, 24.0), l[2])
 	for lx in [-4.5, -1.5, 1.5, 4.5]:
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(lx, 0.006, 0.5)), Vector3(0.12, 0.008, 22.0), Color(1, 1, 1))
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(lx, 0.005, 0.5)), Vector3(0.12, 0.014, 22.0), Color(1, 1, 1))
 	# Start line (sky blue)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, START_Z)), Vector3(14.0, 0.01, 0.7), Color(0.42, 0.76, 1.0))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.010, START_Z)), Vector3(14.0, 0.016, 0.7), Color(0.42, 0.76, 1.0))
 	# Two gentle checkpoint stripes (mint & gold)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, 4.0)), Vector3(14.0, 0.01, 0.55), Color(0.45, 0.88, 0.62))
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.008, -3.5)), Vector3(14.0, 0.01, 0.55), Color(1.0, 0.82, 0.34))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.010, 4.0)), Vector3(14.0, 0.016, 0.55), Color(0.45, 0.88, 0.62))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 0.010, -3.5)), Vector3(14.0, 0.016, 0.55), Color(1.0, 0.82, 0.34))
 	# Checkered finish line at FINISH_Z
 	for i in 14:
 		var col := Color(0.18, 0.16, 0.24) if i % 2 == 0 else Color(1, 1, 1)
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(-6.5 + i * 1.0, 0.009, FINISH_Z)), Vector3(1.0, 0.012, 0.9), col)
-	# Traffic light pole next to Teacher's Podium.
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(3.4, 0.0, -12.4)), 0.16, 0.14, 4.4, 8, Color(0.28, 0.30, 0.38))
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(3.4, 3.4, -12.4)), Vector3(1.15, 2.75, 0.75), Color(0.20, 0.22, 0.30))
-	mk.make_instance(_game_props, "StopGoTrack")
-
-	# 3 glowing traffic light bulbs (Red top, Yellow mid, Green bottom).
-	var bulbs := [
-		["red", 4.15, Color(0.98, 0.22, 0.26)],
-		["yellow", 3.40, Color(1.0, 0.82, 0.18)],
-		["green", 2.65, Color(0.22, 0.92, 0.46)],
-	]
-	for b in bulbs:
-		var mi := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 0.36
-		sp.height = 0.72
-		sp.radial_segments = 16
-		sp.rings = 8
-		mi.mesh = sp
-		var mat := StandardMaterial3D.new()
-		var col: Color = b[2]
-		mat.albedo_color = col.darkened(0.6)
-		mat.emission_enabled = true
-		mat.emission = col
-		mat.emission_energy_multiplier = 0.1
-		mi.material_override = mat
-		mi.position = Vector3(3.4, float(b[1]), -12.05)
-		_game_props.add_child(mi)
-		_lamp_mats[str(b[0])] = mat
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(-6.5 + i * 1.0, 0.012, FINISH_Z)), Vector3(1.0, 0.016, 0.9), col)
+	mk.make_instance(_game_props, "StopGoTrack").material_override = Text3D.toy(0.06, 0.85)
+	# The big traffic light beside Teacher's podium.
+	var lamps := SchoolDiorama.traffic_light(_game_props, Vector3(4.1, 0.0, -12.2), 1.35)
+	_lamp_mats = {"red": lamps[0], "yellow": lamps[1], "green": lamps[2]}
 
 	_place_player_arena(Vector3(0, 0.15, START_Z), PI, -0.28)
 	for cm in _classmates:
@@ -650,37 +684,37 @@ func _set_stop_go_phase(p: String, dur: float) -> void:
 	match p:
 		"countdown":
 			_teacher_target_yaw = 0.0
-			_teacher_cue_label.text = "Ready...!"
+			_cue("Ready...!")
 			hud.light_state = "yellow"
-			hud.status_text = "Get Ready!"
+			hud.status_text = "Ready?"
 			hud.banner_accent = UiTheme.GOLD
 			Sfx.note(0)
 		"green":
 			_teacher_target_yaw = PI
 			_teacher_kitten.anim = Kitten.Anim.IDLE
-			_teacher_cue_label.text = "GO!"
+			_cue("GO!", UiTheme.MINT)
 			hud.light_state = "green"
-			hud.status_text = "GREEN LIGHT · GO!"
+			hud.status_text = "GO!"
 			hud.banner_accent = UiTheme.MINT
 			Sfx.note(4)
 			if _red_bonus_given:
 				_red_bonus_given = false
 				Game.add_coins(1)
-				hud.show_flash("Super Statue! +1 Coin", UiTheme.MINT, 1.1)
+				hud.show_flash("Super statue!", UiTheme.MINT, 1.1)
 		"yellow":
 			_teacher_target_yaw = PI * 0.55
-			_teacher_cue_label.text = "Slow..."
+			_cue("Slow...")
 			hud.light_state = "yellow"
-			hud.status_text = "GET READY TO FREEZE..."
+			hud.status_text = "Slow..."
 			hud.banner_accent = UiTheme.GOLD
 			Sfx.play("click", null, 1.35)
 		"red":
 			_teacher_target_yaw = 0.0
 			_teacher_kitten.anim = Kitten.Anim.IDLE
 			_teacher_kitten.meow()
-			_teacher_cue_label.text = "STOP!"
+			_cue("STOP!", UiTheme.CORAL)
 			hud.light_state = "red"
-			hud.status_text = "RED LIGHT · FREEZE!"
+			hud.status_text = "STOP!"
 			hud.banner_accent = UiTheme.CORAL
 			Sfx.play("whistle", null, 1.0, -3.0)
 			_red_grace = 0.32
@@ -693,17 +727,9 @@ func _set_stop_go_phase(p: String, dur: float) -> void:
 
 
 func _set_traffic_light(active_light: String) -> void:
-	var cols := {
-		"red": Color(0.98, 0.22, 0.26),
-		"yellow": Color(1.0, 0.82, 0.18),
-		"green": Color(0.22, 0.92, 0.46),
-	}
+	var cols := {"red": SchoolDiorama.RED, "yellow": SchoolDiorama.AMBER, "green": SchoolDiorama.GREEN}
 	for k in _lamp_mats:
-		var mat: StandardMaterial3D = _lamp_mats[k]
-		var on: bool = (k == active_light)
-		var col: Color = cols[k]
-		mat.albedo_color = col if on else col.darkened(0.65)
-		mat.emission_energy_multiplier = 2.4 if on else 0.05
+		SchoolDiorama.light_lamp(_lamp_mats[k], cols[k], k == active_light)
 
 
 func _tick_stop_go(delta: float) -> void:
@@ -720,7 +746,7 @@ func _tick_stop_go(delta: float) -> void:
 	elif local_z <= -3.5 and _stop_go_cp_z > -3.5:
 		_stop_go_cp_z = -3.5
 		Sfx.play("pop", player.global_position, 1.35)
-		hud.show_flash("Almost There!", UiTheme.GOLD, 0.9)
+		hud.show_flash("Nearly there!", UiTheme.GOLD, 0.9)
 
 	# Check finish line!
 	if local_z <= FINISH_Z and phase != "countdown":
@@ -796,7 +822,7 @@ func _on_stop_go_caught() -> void:
 	player.clear_emote()
 	player.place_at(global_position + Vector3(local_p.x, 0.15, back_z), PI)
 	_red_anchor = player.global_position
-	hud.show_flash("Oops! Freeze on Red!", UiTheme.CORAL, 1.2)
+	hud.show_flash("Oops!", UiTheme.CORAL, 1.2)
 
 
 func _move_stop_go_classmates(delta: float, running: bool) -> void:
@@ -861,12 +887,12 @@ func _setup_copy_teacher() -> void:
 		(cm.kitten as Kitten).anim = Kitten.Anim.SIT
 	# Teacher's stage: cream top, coral skirt, gold trim and stars around it.
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0.0, STAGE_Z)), 1.75, 1.6, STAGE_H, 28, Color(0.94, 0.46, 0.50), true, 1, Color(0.96, 0.58, 0.60))
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H - 0.06, STAGE_Z)), 1.66, 1.66, 0.08, 28, Color(1.0, 0.82, 0.30))
-	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H, STAGE_Z)), 1.5, 1.5, 0.02, 28, Color(1.0, 0.96, 0.88))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H - 0.06, STAGE_Z)), 1.66, 1.66, 0.07, 28, Color(1.0, 0.82, 0.30))
+	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, STAGE_H, STAGE_Z)), 1.5, 1.5, 0.024, 28, Color(1.0, 0.96, 0.88))
 	for k in 8:
 		var a := TAU * k / 8.0
 		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 1.72, STAGE_H * 0.5, STAGE_Z + sin(a) * 1.72)), 0.09, Color(1.0, 0.86, 0.32), 4, 8)
-	mk.make_instance(_game_props, "CopyMats")
+	mk.make_instance(_game_props, "CopyMats").material_override = Text3D.toy(0.06, 0.8)
 
 	var stage_body := StaticBody3D.new()
 	stage_body.name = "TeacherStage"
@@ -886,7 +912,7 @@ func _setup_copy_teacher() -> void:
 	hud.stars = 0
 	hud.round_max = 5
 	if _intro_left > 0.0:
-		_wait_for_intro("Get ready for class!")
+		_wait_for_intro("Ready?")
 	else:
 		_start_copy_round()
 
@@ -906,14 +932,14 @@ func _start_copy_round() -> void:
 	_copy_turn_t = 0.0
 	_teacher_kitten.anim = m.anim as Kitten.Anim
 	_teacher_kitten.meow()
-	_teacher_cue_label.text = str(m.label) + "!"
+	_cue(str(m.label) + "!", UiTheme.AQUA)
 	Sfx.note(int(m.note))
 	hud.target_move = copy_target_id
 	hud.copy_buttons_active = false
 	hud.copy_phase = "show"
 	hud.hint_on = false
 	hud.round_idx = _round
-	hud.status_text = "Miss Whiskers does: %s!" % str(m.label)
+	hud.status_text = "%s!" % str(m.label)
 	hud.banner_accent = UiTheme.LAVENDER
 	hud.timer_frac = 0.0
 	for cm in _classmates:
@@ -930,7 +956,7 @@ func _tick_copy_teacher(delta: float) -> void:
 				_copy_turn_t = 0.0
 				hud.copy_buttons_active = true
 				hud.copy_phase = "turn"
-				hud.status_text = "Your turn! Do %s too!" % _copy_label(copy_target_id)
+				hud.status_text = "%s!" % _copy_label(copy_target_id)
 				hud.banner_accent = UiTheme.MINT
 				Sfx.play("pop", null, 1.3, -6.0)
 		"turn":
@@ -940,7 +966,7 @@ func _tick_copy_teacher(delta: float) -> void:
 			if _phase_t <= 0.0:
 				hud.copy_buttons_active = false
 				hud.copy_phase = "pause"
-				hud.show_flash("Nice try! Next move!", UiTheme.GOLD, 1.0)
+				hud.show_flash("Nice try!", UiTheme.GOLD, 1.0)
 				_round += 1
 				phase = "pause"
 				_phase_t = 1.0
@@ -980,9 +1006,9 @@ func _evaluate_copy_move(move_id: String) -> void:
 		hud.copy_buttons_active = false
 		hud.copy_phase = "pause"
 		hud.burst_button(move_id)
-		hud.status_text = "Purr-fect match!"
+		hud.status_text = "Purr-fect!"
 		hud.banner_accent = UiTheme.GOLD
-		hud.show_flash("Awesome! ★", UiTheme.GOLD, 1.0)
+		hud.show_flash("Awesome!", UiTheme.GOLD, 1.0)
 		Sfx.play("chime", null, 1.15, -3.0)
 		var anim := KittenPlayer._anim_for_emote(move_id)
 		for cm in _classmates:
@@ -1000,7 +1026,7 @@ func _evaluate_copy_move(move_id: String) -> void:
 		hud.shake_button(move_id)
 		# Show which one she did straight away.
 		hud.hint_on = true
-		hud.show_flash("Oops! Try %s!" % _copy_label(copy_target_id), UiTheme.CORAL, 1.0)
+		hud.show_flash("Oops! %s!" % _copy_label(copy_target_id), UiTheme.CORAL, 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -1019,8 +1045,10 @@ func _setup_color_dash() -> void:
 
 	# 4x4 grid of 16 glossy colored playground pads.
 	# Tiles sit almost flush with the grass (top 1.5 cm up) so paws stay on top.
-	var bm := BoxMesh.new()
-	bm.size = Vector3(2.8, 0.06, 2.8)
+	var cushion := MeshKit.new()
+	cushion.jitter = 0.0
+	SchoolDiorama.pad(cushion, Transform3D(Basis.IDENTITY, Vector3(0, -0.13, 0)), Vector2(1.45, 1.45), 0.16, 0.10, Color.WHITE, Color(0.72, 0.72, 0.78))
+	var bm := cushion.commit()
 	for row in 4:
 		for col in 4:
 			var pos := Vector3((col - 1.5) * 3.1, -0.015, -1.0 + (row - 1.5) * 3.1)
@@ -1028,12 +1056,21 @@ func _setup_color_dash() -> void:
 			mi.mesh = bm
 			var mat := StandardMaterial3D.new()
 			mat.roughness = 0.45
+			mat.vertex_color_use_as_albedo = true
+			mat.vertex_color_is_srgb = true
 			mat.emission_enabled = true
 			mat.emission_energy_multiplier = 0.25
 			mi.material_override = mat
 			mi.position = pos
 			_game_props.add_child(mi)
-			_dash_tiles.append({"mesh": mi, "mat": mat, "pos": pos, "color_idx": (row * 4 + col) % 4})
+			# A low white relief of the thing she calls (2 cm: paws still stand on top).
+			var pic := MeshInstance3D.new()
+			pic.position = Vector3(0, 0.03, 0)
+			pic.scale = Vector3(1.75, 0.22, 1.75)
+			pic.material_override = Text3D.toy(0.14, 0.6)
+			pic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.add_child(pic)
+			_dash_tiles.append({"mesh": mi, "mat": mat, "pic": pic, "pos": pos, "color_idx": (row * 4 + col) % 4})
 
 	_shuffle_dash_tiles()
 	_place_player_arena(Vector3(0, 0.16, 0.5), PI, -0.35)
@@ -1046,7 +1083,7 @@ func _setup_color_dash() -> void:
 	hud.stars = 0
 	hud.round_max = 5
 	if _intro_left > 0.0:
-		_wait_for_intro("Get ready to dash!")
+		_wait_for_intro("Ready?")
 	else:
 		_start_dash_round()
 
@@ -1062,6 +1099,8 @@ func _shuffle_dash_tiles() -> void:
 		var t: Dictionary = _dash_tiles[i]
 		t.color_idx = bag[i]
 		var col: Color = DASH_COLORS[bag[i]].color
+		(t.pic as MeshInstance3D).mesh = SchoolDiorama.emblem_mesh(bag[i])
+		(t.pic as MeshInstance3D).visible = true
 		var mat: StandardMaterial3D = t.mat
 		mat.albedo_color = col
 		mat.emission = col
@@ -1088,15 +1127,16 @@ func _start_dash_round() -> void:
 	_dash_time_max = maxf(3.2, 4.3 - _round * 0.22)
 	_teacher_kitten.anim = Kitten.Anim.WAVE
 	_teacher_kitten.meow()
-	_teacher_cue_label.text = str(info.label)
+	_cue(str(info.label), col)
 	if has_node("BoardEmblem"):
 		$BoardEmblem.visible = true
 		_board_emblem_mat.albedo_color = col
 		_board_emblem_mat.emission = col
-		_board_emblem_mat.emission_energy_multiplier = 1.4
+		_board_emblem_mat.emission_energy_multiplier = 0.8
+		_board_pic.mesh = SchoolDiorama.emblem_mesh(c)
 	hud.target_color_idx = c
 	hud.round_idx = _round
-	hud.status_text = "Run to " + str(info.label)
+	hud.status_text = str(info.label)
 	hud.banner_accent = col
 	hud.timer_frac = 1.0
 	Sfx.note(c * 2)
@@ -1178,15 +1218,16 @@ func _resolve_dash_round() -> void:
 			mat.albedo_color = (DASH_COLORS[int(t.color_idx)].color as Color).darkened(0.55)
 			mat.emission_energy_multiplier = 0.0
 			mesh.position.y = -0.026
+			(t.pic as MeshInstance3D).visible = false
 	if on_right:
 		_stars += 1
 		hud.stars = _stars
-		hud.show_flash("Great Catch! ★", UiTheme.MINT, 1.1)
+		hud.show_flash("Great catch!", UiTheme.MINT, 1.1)
 		Sfx.play("coin", player.global_position, 1.15)
 		if player:
 			player.celebrate()
 	else:
-		hud.show_flash("Boing! Try the next color!", UiTheme.CORAL, 1.1)
+		hud.show_flash("Boing!", UiTheme.CORAL, 1.1)
 		Sfx.play("boing", player.global_position, 1.05)
 		if player and player.is_on_floor():
 			player.velocity.y = 5.5
@@ -1207,7 +1248,7 @@ func _complete_class(earned_stars: int, max_s: int, coins_won: int, xp_won: int,
 	Game.add_xp(xp_won)
 	if unlock_star and not Game.has_flag(str(meta.star_flag)):
 		Game.set_flag(str(meta.star_flag), true)
-		badge_text = "★ School Star Earned: %s!" % str(meta.badge_title)
+		badge_text = str(meta.badge_title) + "!"
 		Game.toast.emit("badge", "School Star · " + str(meta.badge_title))
 		var reward_id := str(meta.reward_item)
 		if reward_id != "" and not Game.owned.has(reward_id):
@@ -1218,19 +1259,25 @@ func _complete_class(earned_stars: int, max_s: int, coins_won: int, xp_won: int,
 	Sfx.play("badge", null, 1.05, -2.0)
 	_teacher_kitten.anim = Kitten.Anim.DANCE
 	_teacher_target_yaw = 0.0
-	_teacher_cue_label.text = "Hooray!"
+	_cue("Hooray!")
 	for cm in _classmates:
 		(cm.kitten as Kitten).anim = Kitten.Anim.DANCE
 	if player:
 		player.celebrate()
 	if hud:
-		hud.show_victory(str(meta.title) + " Complete!", earned_stars, max_s, coins_won, xp_won, badge_text)
+		hud.show_victory("Hooray!", earned_stars, max_s, coins_won, xp_won, badge_text)
 
 
 func _process(delta: float) -> void:
 	if _teacher_kitten:
 		_teacher_yaw = lerp_angle(_teacher_yaw, _teacher_target_yaw, 1.0 - exp(-delta * 11.0))
 		_teacher_kitten.rotation.y = _teacher_yaw
+	if _cue_text != "":
+		# The letters turn to face whoever is looking.
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			var to := cam.global_position - _cue_root.global_position
+			_cue_root.global_rotation = Vector3(0, atan2(to.x, to.z), sin(Time.get_ticks_msec() * 0.0022) * 0.03)
 	if _victory:
 		return
 	if _intro_left > 0.0:

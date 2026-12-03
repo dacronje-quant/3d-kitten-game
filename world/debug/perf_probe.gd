@@ -8,8 +8,10 @@ extends Node
 ## Run windowed with `--disable-vsync` so frames are not capped.
 
 var frames := 300
-var warmup := 120
+## Seconds before it starts to count.
+var warmup := 2.5
 var _n := 0
+var _wait := 0.0
 var _cpu := 0.0
 var _gpu := 0.0
 var _rcpu := 0.0
@@ -26,11 +28,13 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_wait += delta
+	if _wait < warmup:
+		return
 	_n += 1
-	if _n == warmup:
+	if _n == 1:
 		_t0 = Time.get_ticks_usec()
-	if _n <= warmup:
 		return
 	var vp := get_viewport().get_viewport_rid()
 	var cpu := (Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
@@ -41,7 +45,7 @@ func _process(_delta: float) -> void:
 	_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 	_prims += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 	_objs += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
-	if _n == warmup + frames:
+	if _n == frames + 1:
 		var k := 1.0 / frames
 		var fps := frames / ((Time.get_ticks_usec() - _t0) / 1000000.0)
 		print("PERF frame %.2f ms (worst %.2f)  render-cpu %.2f ms  gpu %.2f ms  draws %d  prims %dk  objects %d  fps %.0f" % [

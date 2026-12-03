@@ -141,7 +141,7 @@ func _exterior(mk: MeshKit, glow: MeshKit, body: StaticBody3D) -> void:
 			mk.box(Transform3D(Basis.IDENTITY, Vector3(sx * w * 0.5, yc, sz * d * 0.5)), Vector3(0.30, h, 0.30), trim)
 	var fz := d * 0.5 + 0.02
 	for sx: float in [-1.0, 1.0]:
-		mk.box(Transform3D(Basis.IDENTITY, Vector3(sx * (DOOR_W * 0.5 + 0.08), y0 + DOOR_H * 0.5, fz)), Vector3(0.16, DOOR_H + 0.1, 0.12), trim)
+		mk.box(Transform3D(Basis.IDENTITY, Vector3(sx * (DOOR_W * 0.5 + 0.07), y0 + DOOR_H * 0.5, fz)), Vector3(0.16, DOOR_H + 0.1, 0.12), trim)
 	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, y0 + DOOR_H + 0.08, fz)), Vector3(DOOR_W + 0.32, 0.16, 0.12), trim)
 
 	# Gable ends & pitched slate-blue roof.
@@ -155,7 +155,7 @@ func _exterior(mk: MeshKit, glow: MeshKit, body: StaticBody3D) -> void:
 		var b := Basis(Vector3(0, 0, 1), atan2(run.y * side, run.x * side))
 		var xf := Transform3D(b, (ridge + eave) * 0.5 + b.y * 0.11)
 		mk.box(xf, Vector3(run.length() + 0.12, 0.22, d + over * 2.0), roof_color.darkened(0.12), roof_color)
-	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, roof_y + 2.52, 0)), Vector3(0.36, 0.24, d + over * 2.0), roof_color.darkened(0.22))
+	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, roof_y + 2.52, 0)), Vector3(0.36, 0.24, d + over * 2.0 + 0.04), roof_color.darkened(0.22))
 	var rcs := CollisionShape3D.new()
 	var roof := ConvexPolygonShape3D.new()
 	roof.points = PackedVector3Array([
@@ -369,15 +369,9 @@ func _build_bell_tower() -> void:
 func _build_sign_and_lights() -> void:
 	var roof_y := 0.5 + size.y
 	var fz := size.z * 0.5 + 0.02
-	var sign_lbl := Label3D.new()
+	var sign_lbl := Text3D.make("CAT SCHOOL", 0.40, Color(1.0, 0.90, 0.46), Color(0.20, 0.10, 0.22), 0.12, 3.4, 0.25)
 	sign_lbl.name = "SchoolSignLabel"
-	sign_lbl.text = "CAT SCHOOL"
-	sign_lbl.font_size = 56
-	sign_lbl.outline_size = 10
-	sign_lbl.modulate = Color(1.0, 0.96, 0.78)
-	sign_lbl.outline_modulate = Color(0.16, 0.24, 0.20)
-	sign_lbl.pixel_size = 0.0055
-	sign_lbl.position = Vector3(0, roof_y + 0.45, fz + 0.26)
+	sign_lbl.position = Vector3(0, roof_y + 0.45, fz + 0.30)
 	sign_lbl.set_meta("_built", true)
 	add_child(sign_lbl, false, Node.INTERNAL_MODE_BACK)
 
@@ -385,6 +379,7 @@ func _build_sign_and_lights() -> void:
 	var chalk_lbl := Label3D.new()
 	chalk_lbl.name = "ChalkboardLabel"
 	chalk_lbl.text = "★  CAT SCHOOL  ★\nTalk to Miss Whiskers!"
+	chalk_lbl.font = UiTheme.font_bold()
 	chalk_lbl.font_size = 44
 	chalk_lbl.outline_size = 6
 	chalk_lbl.modulate = Color(0.98, 0.98, 0.92)
@@ -411,7 +406,7 @@ func _build_star_board() -> void:
 	var ix := size.x * 0.5 - T
 	_star_board = Node3D.new()
 	_star_board.name = "SchoolStarBoard"
-	_star_board.position = Vector3(ix - 0.06, 0.5 + 1.95, -1.2)
+	_star_board.position = Vector3(ix - 0.13, 0.5 + 1.95, -1.2)
 	_star_board.rotation.y = -PI * 0.5
 	_star_board.set_meta("_built", true)
 	add_child(_star_board, false, Node.INTERNAL_MODE_BACK)

@@ -124,4 +124,4 @@ func _process(delta: float) -> void:
 		var f := _flames.get_child(i) as Node3D
 		var s := 1.0 + 0.18 * sin(_t * (9.0 + i * 2.3) + i) + 0.08 * sin(_t * 23.0 + i * 4.0)
 		f.scale = Vector3(1.0, s, 1.0)
-	_light.light_energy = 1.6 + 0.35 * sin(_t * 11.0) + 0.2 * sin(_t * 27.0)
+	_light.light_energy = 1.6 + 0.13 * sin(_t * 2.9) + 0.07 * sin(_t * 5.3)

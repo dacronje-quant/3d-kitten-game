@@ -40,7 +40,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	add_to_group("night_shader")
-	_ensure_shared_assets()
+	ensure_shared_assets()
 	var terrain := get_parent().get_node_or_null("Terrain") as IslandTerrain
 	if terrain:
 		_build_hub_reef_and_kelp(terrain)
@@ -65,7 +65,7 @@ func set_night_amount(amount: float) -> void:
 static func build_island_reef(island: Island, terrain: IslandTerrain) -> Node3D:
 	if island == null or terrain == null or island.floating:
 		return null
-	_ensure_shared_assets()
+	ensure_shared_assets()
 	var root := Node3D.new()
 	root.name = "IslandSeaLife"
 	island.add_child(root)
@@ -139,9 +139,10 @@ static func _populate_reef_and_kelp(parent: Node3D, terrain: IslandTerrain, radi
 			1:
 				# Bright 5-arm starfish on the sandbar.
 				var sc := Color(1.0, 0.45, 0.35) if rng.randf() < 0.5 else Color(1.0, 0.62, 0.78)
+				var lie := Basis(Quaternion(Vector3.UP, Vector3(terrain.height_at(x - 0.4, z) - terrain.height_at(x + 0.4, z), 0.8, terrain.height_at(x, z - 0.4) - terrain.height_at(x, z + 0.4)).normalized()))
 				for k in 5:
 					var a := TAU * k / 5.0 + rng.randf() * 0.2
-					mk.sphere(Transform3D(Basis(Vector3.UP, -a).scaled(Vector3(1.0, 0.24, 0.32)), p + Vector3(cos(a) * 0.26, 0.06, sin(a) * 0.26)), 0.26, sc, 3, 5)
+					mk.sphere(Transform3D(lie * Basis(Vector3.UP, -a).scaled(Vector3(1.0, 0.24, 0.32)), p + lie * Vector3(cos(a) * 0.26, 0.06, sin(a) * 0.26)), 0.26, sc, 3, 5)
 			2:
 				# Giant pastel clam with glowing pearl.
 				var shell_c := Color(0.82, 0.74, 0.96) if rng.randf() < 0.5 else Color(0.98, 0.82, 0.86)
@@ -567,7 +568,7 @@ func _process(delta: float) -> void:
 # Shared procedural meshes & lightweight shaders (built once)
 # ---------------------------------------------------------------------------
 
-static func _ensure_shared_assets() -> void:
+static func ensure_shared_assets() -> void:
 	if _fish_mesh != null:
 		return
 	# Tropical fish mesh (white vertex colors so instance_color tints cleanly).

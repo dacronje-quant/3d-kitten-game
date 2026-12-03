@@ -76,7 +76,9 @@ func _physics_process(delta: float) -> void:
 	var ph := phase()
 	var state := 0 if ph < OFF_UNTIL else (1 if ph < WARN_UNTIL else 2)
 	if _beams:
-		_beams.visible = state == 2 or (state == 1 and fmod(ph * 14.0, 2.0) < 1.0)
+		# Charging up, the beams grow out of the middle; nothing in the game strobes.
+		_beams.visible = state > 0
+		_beams.scale.x = 1.0 if state == 2 else lerpf(0.04, 0.80, smoothstep(OFF_UNTIL, WARN_UNTIL, ph))
 	if state != _state:
 		_state = state
 		var p := get_tree().get_first_node_in_group("player") as Node3D

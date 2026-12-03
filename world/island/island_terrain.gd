@@ -23,10 +23,17 @@ var _coast := FastNoiseLite.new()
 var _mesh_instance: MeshInstance3D
 var _body: StaticBody3D
 var _pending := false
+## The heights of the mesh's corners, once it is built.
+var _hs := PackedFloat32Array()
+## Set when a worker thread already built it (see Island.prepare).
+var prebuilt := false
+## Level spots for things that stand on the ground (see make_level).
+var _level: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	build()
+	if not prebuilt:
+		build()
 
 
 func _queue_build() -> void:
@@ -44,7 +51,7 @@ func _prof() -> IslandProfile:
 	return profile
 
 
-func _setup_noise() -> void:
+func set_up_noise() -> void:
 	var p := _prof()
 	_noise.seed = p.seed
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -56,8 +63,97 @@ func _setup_noise() -> void:
 	_coast.fractal_octaves = 2
 
 
-## Ground height at a local (x, z), matching the mesh.
+## Ground height at a local (x, z): that of the mesh itself once it is built, so what
+## stands there neither sinks in nor floats.
 func height_at(x: float, z: float) -> float:
+	var n := resolution
+	var e := extent()
+	var fx := (x + e) / (2.0 * e) * n
+	var fz := (z + e) / (2.0 * e) * n
+	if _hs.size() != (n + 1) * (n + 1) or fx < 0.0 or fz < 0.0 or fx >= n or fz >= n:
+		return _shape_at(x, z)
+	var i := int(fx)
+	var j := int(fz)
+	fx -= i
+	fz -= j
+	# (Two triangles a cell, split from its first corner to the one across.)
+	var a := _hs[j * (n + 1) + i]
+	var d := _hs[(j + 1) * (n + 1) + i + 1]
+	if fx >= fz:
+		var b := _hs[j * (n + 1) + i + 1]
+		return a + (b - a) * fx + (d - b) * fz
+	var c := _hs[(j + 1) * (n + 1) + i]
+	return a + (c - a) * fz + (d - c) * fx
+
+
+## Levels the ground for something that needs `radius` metres of it round (x, z), so that
+## no part of it ends up under the ground or in the air. Call it before the ground is built
+## (from _enter_tree of what the terrain belongs to); then stand the thing at height_at.
+## Trees, flowers and grass keep off such a spot by themselves.
+func make_level(x: float, z: float, radius: float) -> void:
+	set_up_noise()
+	var at := Vector2(x, z)
+	# Every corner of every triangle under it has to be level.
+	var flat := radius + 1.45 * 2.0 * extent() / resolution
+	var h := 0.0
+	var mix := 0.0
+	var steep := 0.0
+	for ring: float in [0.0, 0.35, 0.7, 1.0]:
+		for k in 12:
+			var q := at + Vector2.from_angle(TAU * k / 12.0) * ring * radius
+			h += _shape_at(q.x, q.y) * (ring + 0.1)
+			mix += ring + 0.1
+	h /= mix
+	# (On a beach it stays clear of the waves.)
+	h = maxf(h, 0.4)
+	# So close to another one that they share ground: then they are equally high.
+	for l in _level:
+		if at.distance_to(l.at) < flat + float(l.flat):
+			h = l.height
+	for z4 in _prof().flat_zones:
+		if at.distance_to(Vector2(z4.x, z4.y)) < flat + z4.z * 0.75:
+			h = _prof().plateau_height + z4.w
+	for k in 16:
+		var q := at + Vector2.from_angle(TAU * k / 16.0) * (flat + 1.5)
+		steep = maxf(steep, absf(_shape_at(q.x, q.y) - h))
+	_level.append({"at": at, "radius": radius, "flat": flat, "height": h, "soft": clampf(steep * 2.2, 1.2, 5.0)})
+
+
+## Where something growing at (x, z) has to go to keep `room` metres off whatever stands
+## on the level spots: past their edge.
+func clear_of_level(x: float, z: float, room: float) -> Vector2:
+	var q := Vector2(x, z)
+	for l in _level:
+		var r: float = float(l.radius) + room
+		var off := q - (l.at as Vector2)
+		if off.length() < r:
+			q = (l.at as Vector2) + (off.normalized() if off.length() > 0.01 else Vector2.RIGHT) * sqrt(r * r + off.length_squared() * 0.5)
+	return q
+
+
+func _shape_at(x: float, z: float) -> float:
+	var natural := wild_height_at(x, z)
+	if _level.is_empty():
+		return natural
+	# The flat zones hold their own against the edge of a level spot, and the other way round.
+	var hold := 1.0
+	for z4 in _prof().flat_zones:
+		hold += _pull(1.0 - smoothstep(z4.z * 0.75, z4.z * 1.35, Vector2(x - z4.x, z - z4.y).length()))
+	var sum := natural * hold
+	for l in _level:
+		var w := _pull(1.0 - smoothstep(float(l.flat), float(l.flat) + float(l.soft), Vector2(x, z).distance_to(l.at)))
+		sum += float(l.height) * w
+		hold += w
+	return sum / hold
+
+
+## 0 at the far edge, endless in the middle: whoever is at home somewhere decides there.
+func _pull(w: float) -> float:
+	return w / (1.0 - w + 0.0001)
+
+
+## The height it would have without the level spots.
+func wild_height_at(x: float, z: float) -> float:
 	var p := _prof()
 	var q := Vector2(x / p.stretch.x, z / p.stretch.y) / p.radius
 	var r := q.length()
@@ -97,7 +193,7 @@ func extent() -> float:
 
 
 func build() -> void:
-	_setup_noise()
+	set_up_noise()
 	var p := _prof()
 	var n := resolution
 	var e := extent()
@@ -106,7 +202,8 @@ func build() -> void:
 	hs.resize((n + 1) * (n + 1))
 	for j in n + 1:
 		for i in n + 1:
-			hs[j * (n + 1) + i] = height_at(-e + i * step, -e + j * step)
+			hs[j * (n + 1) + i] = _shape_at(-e + i * step, -e + j * step)
+	_hs = hs
 
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()

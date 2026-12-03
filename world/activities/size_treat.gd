@@ -47,12 +47,10 @@ func _build_visuals() -> void:
 	var lbl := Label3D.new()
 	lbl.text = "Magic Milk!" if kind == Kind.MILK else "Tiny Berries!"
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 38
-	lbl.outline_size = 10
 	lbl.modulate = Color(0.95, 0.98, 1.0) if kind == Kind.MILK else Color(1.0, 0.82, 0.96)
 	lbl.outline_modulate = Color(0.28, 0.22, 0.38)
-	lbl.pixel_size = 0.005
 	lbl.position = Vector3(0, 1.65, 0)
+	UiTheme.tag3d(lbl, 0.22, 34.0)
 	add_child(lbl, false, Node.INTERNAL_MODE_BACK)
 
 

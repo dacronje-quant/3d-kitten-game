@@ -24,14 +24,17 @@ void fragment() {
 	vec3 cell = floor(q);
 	vec3 rnd = k_hash3(cell);
 	vec3 fp = fract(q) - 0.5 - (rnd - 0.5) * 0.45;
-	float strand_len = 0.45 + 0.55 * rnd.x;
-	float hh = shell_h / strand_len;
 	// Derivatives must be taken before any discard (undefined on mobile GPUs).
 	float footprint = clamp(length(fwidth(q)) * 0.7 - 0.3, 0.0, 1.0);
+	// Strands finer than a pixel would sparkle along her outline with every step. From
+	// there on the fur closes into a soft solid coat, whose edge is smoothed properly.
+	float close_up = 1.0 - smoothstep(0.35, 0.85, footprint);
+	float strand_len = mix(0.70, 0.45 + 0.55 * rnd.x, close_up);
+	float hh = shell_h / strand_len;
 	if (hh > 1.0) {
 		discard;
 	}
-	float radius = mix(mix(0.78, 0.08, hh), mix(1.2, 0.5, hh), footprint);
+	float radius = mix(2.0, mix(mix(0.78, 0.08, hh), mix(1.2, 0.5, hh), footprint), close_up);
 	if (length(fp) > radius) {
 		discard;
 	}
@@ -47,7 +50,7 @@ void fragment() {
 	float mt;
 	kitten_coat(v_rest, v_mask, v_region, COLOR, UV, UV2, shell_h, TIME, alb, emi, r, mt);
 	// Self-shadowing: dark roots and light, airy tips.
-	alb *= mix(root_shade, 1.06, shell_h) * (0.94 + 0.12 * rnd.y);
+	alb *= mix(root_shade, 1.06, shell_h) * (0.94 + 0.12 * mix(0.5, rnd.y, close_up));
 	ALBEDO = alb;
 	EMISSION = emi * (0.6 + 0.4 * shell_h);
 	ROUGHNESS = r;

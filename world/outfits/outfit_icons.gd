@@ -67,6 +67,11 @@ static func icon(id: String) -> Texture2D:
 	if id.begins_with("coat_"):
 		_check_coats()
 	var t: Texture2D = _icons.get(id)
+	if t == null and enabled() and not _icons.has(id) and not _queue.has(id):
+		t = UiPictures.take("outfit_" + id)
+		if t:
+			_icons[id] = t
+			return t
 	if t == null:
 		request(id, true)
 	return t
@@ -86,6 +91,8 @@ static func fading() -> bool:
 static func request(id: String, soon := false) -> void:
 	if id == "" or _icons.has(id) or not enabled():
 		return
+	if not _queue.has(id) and UiPictures.has("outfit_" + id):
+		return   # (icon() gets it from there the moment it is shown.)
 	var at := _queue.find(id)
 	if at >= 0:
 		if soon and at > 0:
@@ -286,6 +293,9 @@ func _shoot() -> void:
 	var n := batch.size()
 	if n < COLS * ROWS:
 		img = img.get_region(Rect2i(0, 0, mini(n, COLS) * CELL, ceili(float(n) / COLS) * CELL))
+	for k in n:
+		if not batch[k].begins_with("coat_"):
+			UiPictures.made("outfit_" + batch[k], img.get_region(Rect2i(Vector2i((k % COLS) * CELL, (k / COLS) * CELL), Vector2i(CELL, CELL))))
 	img.fix_alpha_edges()
 	img.generate_mipmaps()
 	var sheet := ImageTexture.create_from_image(img)

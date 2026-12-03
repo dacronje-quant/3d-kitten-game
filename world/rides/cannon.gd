@@ -8,6 +8,8 @@ extends Interactable
 ## beach. The Sky Castle shows up once she has SKY_GATE Golden Yarn Balls.
 
 const SKY_GATE := 20
+## The level ground it needs.
+const GROUND_RADIUS := 1.4
 const ISLANDS := ["home_meadow", "beach_bay", "mushroom_forest", "candy_clouds", "snowy_peaks",
 	"wizards_tower", "fairy_ballet", "jungle_forest", "sky_castle"]
 const TITLES := {"home_meadow": "Home Meadow", "beach_bay": "Beach Bay", "mushroom_forest": "Mushroom Forest",
@@ -88,11 +90,9 @@ func _ready() -> void:
 		return
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.font_size = 56
-	_label.outline_size = 14
-	_label.pixel_size = 0.006
 	_label.position = Vector3(0, 3.2, 0)
 	_label.visible = false
+	UiTheme.tag3d(_label, 0.36, 60.0)
 	add_child(_label, false, Node.INTERNAL_MODE_BACK)
 
 
@@ -149,11 +149,11 @@ func _target(id: String) -> Transform3D:
 		var hub := get_tree().get_first_node_in_group("hub_landing") as Node3D
 		return hub.global_transform if hub else Transform3D.IDENTITY
 	var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
-	var isl := streamer.ensure_loaded(id) if streamer else null
-	if isl:
-		return isl.landing_transform()
-	var d := streamer.find(id) if streamer else null
-	return d.global_transform if d else global_transform
+	if streamer and streamer.find(id):
+		# It builds itself while she flies: loading it here would freeze the shot.
+		streamer.preload_island(id)
+		return streamer.landing_of(id)
+	return global_transform
 
 
 ## Keeps the island she's flying to loaded until she lands ("" releases).
@@ -260,6 +260,10 @@ func _fly(p: KittenPlayer, delta: float) -> void:
 	p.kitten.anim = Kitten.Anim.LOAF
 	p.kitten.rotation.x = -_ft * 9.0
 	if u >= 1.0:
+		var streamer := get_tree().get_first_node_in_group("island_streamer") as IslandStreamer
+		if streamer and _choices[_choice] != "home_meadow":
+			# (It's there by now; but never drop her on nothing.)
+			streamer.ensure_loaded(_choices[_choice])
 		var dir := Vector3(hz.x, 0, hz.z).normalized()
 		p.kitten.rotation.x = 0.0
 		p.end_activity(dir * 2.0 + Vector3.UP * 3.0)

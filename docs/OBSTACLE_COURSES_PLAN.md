@@ -201,6 +201,25 @@ Every outer island places `Landing` at `d_ang`, `Cannon` at `d_ang + 9°`, `Ligh
 
 ---
 
+## As built (what differs from the plan above)
+
+- **Every course is played by a bot.** `--racebot=all` runs all nine with the real player
+  physics, once perfectly and once like a small child (`--racebot-kid`). It also checks that
+  every start spot and checkpoint has ground under it. Run it after touching a course.
+- **Checkpoints** are arches on their own slab. Passing the line counts at any height, so a
+  bounce can't skip one.
+- **Rivals** (`race_kitten_ai.gd`) feel for the ground ahead: they jump gaps, use bounce pads,
+  wait at gates, dodge or get bonked, fall and come back at checkpoints. Their pace leans on
+  hers, so there is always someone to race.
+- **Hex-A-Gone** has 5 layers of 61 tiles (305). **Toadstool Bounce-Off** shows the hidden
+  path after two splashes. **Ski Fall**: whoever reaches 15 first wins, by time.
+- **Jump Showdown**: the ribbon bars hit exactly where they're drawn, and rest during the
+  countdown.
+- Courses float over a sea of cloud (`world/fx/cloud_sea.gd`, also under the Cat School).
+- Menus use a live toy slice of each course (`race_diorama.gd`), built from the same pieces.
+
+---
+
 ## 5. Recommended Build Order
 
 1. **Phase 1 — Core Engine + 3-Format Vertical Slice**: Build `race_arena.gd`, `race_gate.gd`, `race_hud.gd`, `race_kitten_ai.gd`, `race_obstacles.gd`, plus **Home Meadow** (*Acorn Dash* — Obstacle Run), **Wizard's Tower** (5-Layer *Arcane Hex-A-Gone* — Survival), and **Snowy Peaks** (*Avalanche Ski Fall* — Points).

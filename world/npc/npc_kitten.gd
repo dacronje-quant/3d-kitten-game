@@ -55,7 +55,6 @@ var _friend: NpcKitten
 var _probe_t := 0.0
 var _lod_t := 0.0
 var _far := false
-var _near_fur := true
 var _player: KittenPlayer
 var _copy_anim: Kitten.Anim = Kitten.Anim.SIT
 
@@ -83,13 +82,11 @@ func _ready() -> void:
 		_tag = Label3D.new()
 		_tag.text = display_name
 		_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_tag.font_size = 44
-		_tag.outline_size = 12
 		_tag.modulate = Color(1, 1, 1)
 		_tag.outline_modulate = Color(0.35, 0.25, 0.45)
-		_tag.pixel_size = 0.006
 		_tag.position = Vector3(0, 1.35 * size, 0)
 		_tag.no_depth_test = false
+		UiTheme.tag3d(_tag, 0.24, 34.0)
 		add_child(_tag, false, Node.INTERNAL_MODE_BACK)
 	if Engine.is_editor_hint():
 		kitten.anim = pose as Kitten.Anim
@@ -182,7 +179,7 @@ func _process(delta: float) -> void:
 				_show_hearts()
 
 
-## Far away: hidden and frozen. Medium: no fur shells. Returns true when frozen.
+## Far away: hidden and frozen. Returns true when frozen.
 func _update_lod(delta: float) -> bool:
 	_lod_t -= delta
 	if _lod_t <= 0.0:
@@ -195,10 +192,6 @@ func _update_lod(delta: float) -> bool:
 				_far = far
 				visible = not far
 				kitten.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
-			var near_fur := d < (20.0 if _near_fur else 16.0)
-			if near_fur != _near_fur:
-				_near_fur = near_fur
-				kitten.fur_quality = _full_fur() if near_fur else 0
 			if _tag:
 				_tag.visible = d < 26.0
 	return _far
@@ -285,6 +278,9 @@ func _choose_next() -> void:
 	if crowd == null:
 		_rest(_pick_rest(), 5.0)
 		return
+	if crowd.in_a_bush(global_position):
+		_go(Act.WALK, crowd.random_point(global_position, 10.0), 1.8, 14.0)
+		return
 	var r := randf()
 	if r < 0.42:
 		_go(Act.WALK, crowd.random_point(global_position, 10.0), randf_range(1.2, 1.8), 14.0)
@@ -324,7 +320,8 @@ func _go(a: Act, goal: Vector3, speed: float, max_time: float) -> void:
 func _rest(anim: Kitten.Anim, seconds: float) -> void:
 	act = Act.REST
 	_rest_anim = anim
-	_act_t = seconds
+	# (She can't be seen in a bush: she walks on.)
+	_act_t = minf(seconds, 0.4) if crowd and crowd.in_a_bush(global_position) else seconds
 	kitten.position.y = 0.0
 
 

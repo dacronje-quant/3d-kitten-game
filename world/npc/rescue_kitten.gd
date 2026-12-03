@@ -5,6 +5,9 @@ extends Interactable
 ## secret rescues). Tapping frees them with sparkles, pops a Roblox-style Badge
 ## banner, awards XP & coins, and invites them to live at Home Meadow.
 
+## The level ground it needs.
+const GROUND_RADIUS := 1.2
+
 const CATALOG := {
 	"home_meadow": {"id": "home_pebble", "name": "Pebble", "badge": "curiosity", "title": "Curiosity", "breed": "patches", "trap": "box", "angle": -145.0, "frac": 0.45},
 	"beach_bay": {"id": "beach_coral", "name": "Coral", "badge": "sandcastle_saver", "title": "Sandcastle Saver", "breed": "calico", "trap": "bubble", "angle": 155.0, "frac": 0.62},
@@ -134,12 +137,10 @@ func _build_visuals() -> void:
 	_tag = Label3D.new()
 	_tag.text = "Rescue " + kitten_name + "!"
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_tag.font_size = 44
-	_tag.outline_size = 12
 	_tag.modulate = Color(1.0, 0.95, 0.72)
 	_tag.outline_modulate = Color(0.35, 0.2, 0.42)
-	_tag.pixel_size = 0.006
 	_tag.position = Vector3(0, 1.65, 0)
+	UiTheme.tag3d(_tag, 0.28, 46.0)
 	add_child(_tag, false, Node.INTERNAL_MODE_BACK)
 
 	if not Engine.is_editor_hint():

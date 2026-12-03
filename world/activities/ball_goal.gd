@@ -7,6 +7,9 @@ extends Node3D
 
 signal scored
 
+## The level ground it needs.
+const GROUND_RADIUS := 2.0
+
 @export var width := 3.2
 @export var height := 1.7
 @export var depth := 1.2

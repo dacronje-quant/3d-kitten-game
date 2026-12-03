@@ -188,9 +188,13 @@ func _door(solid: MeshKit, deco: MeshKit) -> void:
 	var b := Basis(Vector3.UP, -DOOR_ANGLE + PI * 0.5)
 	var tan := Vector3(-sin(DOOR_ANGLE), 0, cos(DOOR_ANGLE))
 	for s: float in [-1.0, 1.0]:
+		var post := deco.verts.size()
 		deco.box(Transform3D(b, out * (OUTER + 0.12) + tan * s * (DOOR_W * 0.5 + 0.25) + Vector3.UP * DOOR_H * 0.5), Vector3(0.5, DOOR_H + 0.2, 0.3), STONE.lightened(0.12))
+		deco.make_room(post)
+		var door := deco.verts.size()
 		var hinge := out * (OUTER + 0.05) + tan * s * (DOOR_W * 0.5 + 0.55)
 		deco.box(Transform3D(b, hinge + tan * s * 0.6 + out * 0.1 + Vector3.UP * (DOOR_H - 0.4) * 0.5), Vector3(1.25, DOOR_H - 0.4, 0.12), Color(0.45, 0.3, 0.2))
+		deco.make_room(door)
 		deco.sphere(Transform3D(Basis.IDENTITY, hinge + tan * s * 1.0 + out * 0.2 + Vector3.UP * 1.3), 0.08, Color(1.0, 0.82, 0.35), 3, 6)
 	deco.box(Transform3D(b, out * (OUTER + 0.12) + Vector3.UP * (DOOR_H + 0.25)), Vector3(DOOR_W + 1.0, 0.5, 0.3), STONE.lightened(0.12))
 	deco.sphere(Transform3D(Basis.IDENTITY, out * (OUTER + 0.3) + Vector3.UP * (DOOR_H + 0.3)), 0.25, Color(1.0, 0.82, 0.35), 3, 8)

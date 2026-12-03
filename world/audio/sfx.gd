@@ -297,6 +297,18 @@ func _build_all() -> void:
 		var env := smoothstep(0.0, 0.006, t) * exp(-t * 32.0)
 		var thump := _osc(140.0 - t * 820.0, 0) * 0.58
 		return (thump + _soft_noise(rng, 0.15) * 0.24) * env)
+	# Paw Prix countdown beep, start horn & ring-score chime.
+	_streams.race_beep = _synth(0.18, func(t: float, d: float) -> float:
+		return (_osc(660.0, 0) * 0.68 + _osc(1320.0, 1) * 0.22) * smoothstep(0.0, 0.01, t) * exp(-t * 16.0))
+	_streams.race_go = _synth(0.52, func(t: float, d: float) -> float:
+		var f := 784.0 if t < 0.14 else 1046.5
+		var env := smoothstep(0.0, 0.015, t) * (1.0 - smoothstep(0.34, 0.52, t))
+		return (_osc(f, 0) * 0.52 + _osc(f * 2.0, 1) * 0.28 + _osc(f * 3.0, 2) * 0.12) * env * 0.78)
+	_streams.ring_score = _synth(0.38, func(t: float, d: float) -> float:
+		var v := _bell(1046.5, t) * 0.45
+		if t > 0.06:
+			v += _bell(1568.0, t - 0.06) * 0.45
+		return v)
 	# One marimba note, pitched up for the others (halves startup synthesis).
 	var base_note := _synth(0.9, func(t: float, d: float) -> float: return _marimba(SCALE[0], t))
 	for f in SCALE:

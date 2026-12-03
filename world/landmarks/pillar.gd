@@ -37,7 +37,9 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 		Kind.PALM:
 			for k in 10:
 				var y0 := h * k / 10.0
-				solid.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, y0 - 0.5, 0)), r * (1.0 - k * 0.02), r * (0.96 - k * 0.02), h / 10.0 + 0.5, 10, Color(0.62, 0.48, 0.32).lerp(Color(0.7, 0.55, 0.38), float(k % 2)), false)
+				# (Each ring tucks just inside the next: more overlap and they shimmer.)
+				var under := 0.5 if k == 0 else 0.03
+				solid.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, y0 - under, 0)), r * (1.0 - k * 0.02), r * (0.96 - k * 0.02), h / 10.0 + under, 10, Color(0.62, 0.48, 0.32).lerp(Color(0.7, 0.55, 0.38), float(k % 2)), false)
 			deco.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, h - 0.1, 0)), r * 0.62, r * 0.5, 2.5, 10, Color(0.66, 0.52, 0.35), false)
 			for k in 7:
 				var a := TAU * k / 7.0
