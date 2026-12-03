@@ -8,7 +8,8 @@ extends RefCounted
 ## Frame: +Y is up, the kitten faces +Z (Vector3.MODEL_FRONT), and paws rest on y = 0.
 ## Units are metres at breed.size = 1. The [Kitten] node applies size as a uniform scale.
 ##
-## Mesh surfaces: 0 = fur/skin, 1 = eyes, 2 = nose, 3 = whiskers.
+## Mesh surfaces: 0 = fur/skin, 1 = eyes, 2 = nose, 3 = whiskers (a Kittycorn also has a
+## horn and a mane, see KittycornParts).
 ## Vertex data the coat shaders read:
 ##   CUSTOM0.xyz  rest-pose position (patterns stick to the body while it animates)
 ##   CUSTOM0.w    Region id
@@ -67,6 +68,8 @@ class Part:
 	var bi := PackedInt32Array()
 	var bw := PackedFloat32Array()
 	var idx := PackedInt32Array()
+	## Only for hair: which way the strands run. Parts that fill in `n` themselves keep it.
+	var tan := PackedFloat32Array()
 
 	## [param w] is a flat list [bone, weight, bone, weight, ...] with up to 4 influences.
 	func add(p: Vector3, h: Vector3, region: int, m: Vector4, t_uv: Vector2, t_uv2: Vector2,
@@ -182,10 +185,22 @@ func build() -> Result:
 	_build_head(fur)
 	_build_ear(fur, 1.0)
 	_build_ear(fur, -1.0)
+	var horn := Part.new()
+	var mane := Part.new()
+	var magic := KittycornParts.new(self) if b.kittycorn else null
 	for leg in 4:
 		_build_leg(fur, leg)
-		_build_paw(fur, leg)
-	_build_tail(fur)
+		if magic:
+			magic.hoof(horn, leg)
+		else:
+			_build_paw(fur, leg)
+	if magic:
+		magic.horn(horn)
+		magic.lashes(horn)
+		magic.mane(mane)
+		magic.tail(mane)
+	else:
+		_build_tail(fur)
 	var eyes := Part.new()
 	_build_eye(eyes, 1.0)
 	_build_eye(eyes, -1.0)
@@ -196,12 +211,13 @@ func build() -> Result:
 
 	var res := Result.new()
 	res.mesh = ArrayMesh.new()
-	var named := [["fur", fur], ["eyes", eyes], ["nose", nose], ["whiskers", whiskers]]
+	var named := [["fur", fur], ["eyes", eyes], ["nose", nose], ["whiskers", whiskers], ["horn", horn], ["mane", mane]]
 	for entry in named:
 		var part: Part = entry[1]
 		if part.is_empty():
 			continue
-		part.compute_normals()
+		if part.n.size() != part.v.size():
+			part.compute_normals()
 		res.surfaces[entry[0]] = res.mesh.get_surface_count()
 		_commit(res.mesh, part)
 	res.bone_names = BONE_NAMES
@@ -283,7 +299,11 @@ func build() -> Result:
 		"chest_front_z": L * 0.5 + ry * 0.78,
 		"mouth_pos": mouth_pos,
 		"paws": paws_info,
+		"kittycorn": b.kittycorn,
 	}
+	if magic:
+		var hf := magic.horn_frame()
+		res.info["horn_tip"] = (hf.base as Vector3) + (hf.up as Vector3) * float(hf.height)
 	return res
 
 
@@ -349,7 +369,7 @@ func _layout() -> void:
 	tail_pitch = []
 	for i in TAIL_SEGMENTS:
 		var t := (i + 0.5) / TAIL_SEGMENTS
-		var pitch := deg_to_rad(12.0 + 62.0 * pow(t, 1.4))
+		var pitch := deg_to_rad(KittycornParts.TAIL_PITCH[i] if b.kittycorn else 12.0 + 62.0 * pow(t, 1.4))
 		tail_pitch.append(pitch)
 		tail_pts.append(tail_pts[i] + Vector3(0.0, sin(pitch), -cos(pitch)) * seg)
 	for i in TAIL_SEGMENTS:
@@ -379,6 +399,11 @@ func _leg_layout(leg: int) -> Dictionary:
 			Vector3(x, maxf(0.045 * ll, 0.032), z - 0.02 * ll), Vector3(x, 0.014, z - 0.004)])
 		radii = PackedVector2Array([Vector2(0.033, 0.044) * lt * (1.0 + 0.3 * ch),
 			Vector2(0.026, 0.03) * lt, Vector2(0.017, 0.019) * lt, Vector2(0.02, 0.02) * lt])
+	if b.kittycorn:
+		# (Her legs end in hooves, which begin higher up.)
+		pts[3].y = 0.026
+		radii[2] *= 1.12
+		radii[3] *= 1.10
 	var paw_r := Vector3(0.024 * lt, 0.016, 0.03 * lt)
 	return {
 		"pts": pts, "radii": radii, "side": side,
@@ -604,6 +629,8 @@ func _commit(mesh: ArrayMesh, part: Part) -> void:
 	arrays[Mesh.ARRAY_BONES] = part.bi
 	arrays[Mesh.ARRAY_WEIGHTS] = part.bw
 	arrays[Mesh.ARRAY_INDEX] = part.idx
+	if not part.tan.is_empty():
+		arrays[Mesh.ARRAY_TANGENT] = part.tan
 	var flags := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
@@ -789,6 +816,9 @@ func _build_leg(part: Part, leg: int) -> void:
 			+ (0.15 * maxf(0.0, nrm.z) if front else 0.0), 0.0, 1.0)
 		var point := 0.15 + 0.85 * smoothstep(0.1, 0.9, t)
 		var fur := (0.7 - 0.35 * t) if front else (0.95 - 0.5 * t + 0.5 * ruff * (1.0 - t))
+		if b.kittycorn:
+			# Fluffy feathers over her hooves.
+			fur = lerpf(fur, 1.0, smoothstep(0.45, 0.85, t))
 		var ao := 0.75 + 0.25 * smoothstep(0.0, 0.25, t)
 		return pt.add(p, nrm, Region.FRONT_LEG if front else Region.REAR_LEG,
 			Vector4(under, point, fur, p.y), Vector2(ang / TAU, t), Vector2.ZERO,

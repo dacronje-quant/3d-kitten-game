@@ -89,6 +89,10 @@ const MATERIAL_PROPS: PackedStringArray = [
 @export var inner_ear_color := Color(0.96, 0.66, 0.68)
 @export var whisker_color := Color(0.97, 0.97, 0.95)
 
+@export_group("Magic")
+## A unicorn kitten: horn, mane, hooves, a rainbow heart (see KittycornParts).
+@export var kittycorn := false
+
 @export_group("Special Skin")
 @export var skin: SkinType = SkinType.NATURAL
 ## Glow colour for the Glow skin and accent colour for the others.
