@@ -74,11 +74,11 @@ static func breed_paths() -> Array[String]:
 	return _breeds
 
 
-## The ones she can choose: all of them, and a kittycorn once she has been one.
+## The ones she can choose: a kittycorn once she has been one, and all the others.
 static func choices() -> Array[String]:
 	var list := breed_paths().duplicate()
 	if Game.has_flag("kittycorn"):
-		list.append("res://kittens/npc/kittycorn.tres")
+		list.push_front("res://kittens/npc/kittycorn.tres")
 	return list
 
 

@@ -19,14 +19,23 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
+// In whole numbers: two cells must agree to the last bit on the corner they share, or there is
+// a hard edge through the clouds.
+float corner(ivec2 p) {
+	uvec2 q = uvec2(p + 4096);
+	uint h = q.x * 374761393u + q.y * 668265263u;
+	h = (h ^ (h >> 13u)) * 1274126177u;
+	return float((h ^ (h >> 16u)) & 65535u) / 65535.0;
+}
+
 float vnoise(vec2 p) {
-	vec2 i = floor(p);
+	ivec2 i = ivec2(floor(p));
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	float a = hash(i);
-	float b = hash(i + vec2(1.0, 0.0));
-	float c = hash(i + vec2(0.0, 1.0));
-	float d = hash(i + vec2(1.0, 1.0));
+	float a = corner(i);
+	float b = corner(i + ivec2(1, 0));
+	float c = corner(i + ivec2(0, 1));
+	float d = corner(i + ivec2(1, 1));
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
@@ -76,7 +85,7 @@ void sky() {
 		float band = exp(-abs(d.y - wave_y) * 18.0);
 		float curtain = 0.55 + 0.45 * sin(d.x * 16.0 + sin(d.y * 12.0));
 		vec3 aur_col = mix(vec3(0.26, 0.95, 0.78), vec3(0.62, 0.48, 1.0), smoothstep(0.14, 0.38, d.y));
-		col += aur_col * band * curtain * north * smoothstep(0.25, 0.95, stars) * 0.24;
+		col += aur_col * band * curtain * north * smoothstep(0.25, 0.95, stars) * smoothstep(0.05, 0.14, d.y) * 0.24;
 	}
 
 	// Stars: skipped when baking the radiance map, seamless round the sky.

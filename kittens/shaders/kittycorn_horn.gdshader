@@ -6,6 +6,7 @@ render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_back;
 
 global uniform float daylight;             // 1 by day, hardly any at night (see DayNight)
 uniform float glow = 0.0;                  // casting a spell
+uniform bool tucked = false;               // no horn: it is under her hat
 uniform float shut = 0.0;                  // her eyes: the lashes go down with the lids
 uniform vec3 head_down = vec3(0.0);        // down along her face, as far as an eye is wide
 
@@ -28,6 +29,8 @@ void vertex() {
 	v_up = CUSTOM1.x;
 	if (v_kind == 2) {
 		VERTEX += head_down * shut * v_up;
+	} else if (v_kind == 0 && tucked) {
+		VERTEX = vec3(0.0);
 	}
 }
 

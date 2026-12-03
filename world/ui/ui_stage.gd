@@ -225,7 +225,7 @@ static func build_prop(what: String, live := false) -> Node3D:
 	if what.begins_with("cat:"):
 		var root := Node3D.new()
 		var k := Kitten.new()
-		k.breed = _her_breed() if what.begins_with("cat:me:") else load("res://kittens/breeds/%s.tres" % what.substr(4)) as KittenBreed
+		k.breed = _her_breed() if what.begins_with("cat:me:") else load(KittenBreed.path_of(what.substr(4))) as KittenBreed
 		k.alive = false
 		k.fur_quality = 1
 		k.anim = Kitten.Anim.SIT
@@ -505,8 +505,10 @@ void fragment() {
 				await get_tree().process_frame
 			var k := piv.get_child(0).get_child(0) as Kitten
 			var rh := float(k.info.get("head_radius", 0.08)) * k.get_breed().size
-			var at := Vector3(0.0, k.get_head_height() + rh * 0.22, rh * 0.8)
-			_cam.position = at + Vector3(0.28, 0.06, 1.0).normalized() * rh * 8.4
+			# (A Kittycorn's horn and hair want to be in the picture too.)
+			var more := 1.0 if k.info.has("horn_tip") else 0.0
+			var at := Vector3(rh * 0.1 * more, k.get_head_height() + rh * (0.22 + 0.28 * more), rh * 0.8)
+			_cam.position = at + Vector3(0.28, 0.06, 1.0).normalized() * rh * (8.4 + 1.7 * more)
 			_cam.look_at(at)
 		else:
 			if what.begins_with("class:"):

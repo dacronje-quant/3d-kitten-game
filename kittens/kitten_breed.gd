@@ -100,6 +100,13 @@ const MATERIAL_PROPS: PackedStringArray = [
 @export_range(0.0, 2.0, 0.01) var skin_intensity := 1.0
 
 
+## The file of a breed by its short name: one of the kittens she can choose, or one only
+## a friend has (Kittycorn).
+static func path_of(slug: String) -> String:
+	var path := "res://kittens/breeds/%s.tres" % slug
+	return path if ResourceLoader.exists(path) else "res://kittens/npc/%s.tres" % slug
+
+
 func is_material_prop(prop: StringName) -> bool:
 	return MATERIAL_PROPS.has(String(prop))
 

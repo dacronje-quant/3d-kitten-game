@@ -93,6 +93,12 @@ var _horn_mat: ShaderMaterial
 var _mane_mat: ShaderMaterial
 ## How bright her horn shines: 0 as always, 1 casting a spell.
 var horn_glow := 0.0
+## A Kittycorn's horn is tucked away under a hat with no room for it (see OutfitBuilder).
+var horn_tucked := false:
+	set(value):
+		horn_tucked = value
+		if _horn_mat:
+			_horn_mat.set_shader_parameter("tucked", value)
 var _head_was := Vector3.INF
 var _blown := Vector3.ZERO
 var _geo_hash := 0
@@ -268,6 +274,7 @@ func refresh_materials() -> void:
 		if _horn_mat == null:
 			_horn_mat = ShaderMaterial.new()
 			_horn_mat.shader = HORN_SHADER
+			_horn_mat.set_shader_parameter("tucked", horn_tucked)
 			_mane_mat = ShaderMaterial.new()
 			_mane_mat.shader = MANE_SHADER
 		mesh_instance.set_surface_override_material(_surfaces.horn, _horn_mat)
@@ -303,6 +310,7 @@ func refresh_materials() -> void:
 	_eye_mat.set_shader_parameter("almond", br.eye_almond)
 	_eye_mat.set_shader_parameter("lid_color", face_color())
 	_nose_mat.set_shader_parameter("nose_color", br.nose_color)
+	_nose_mat.set_shader_parameter("own", 1.0 if br.kittycorn else 0.0)
 	_whisker_mat.set_shader_parameter("whisker_color", br.whisker_color)
 	_mat_hash = br.material_hash()
 

@@ -41,6 +41,9 @@ var fov_boost := 0.0
 var showcase := false:
 	set(v):
 		showcase = v
+		# (No name tags behind her on that stage.)
+		if camera:
+			camera.set_cull_mask_value(UiTheme.TAG_LAYER, not v)
 		_showcase_free = false
 var showcase_distance := 3.8
 var showcase_h_offset := -0.75

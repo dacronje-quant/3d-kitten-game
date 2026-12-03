@@ -77,8 +77,10 @@ func _ready() -> void:
 		UiPictures.open()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--breed="):
-			player_breed = "res://kittens/breeds/%s.tres" % a.substr(8)
+			player_breed = KittenBreed.path_of(a.substr(8))
 			_cli_breed = true
+			if a.ends_with("kittycorn"):
+				flags["kittycorn"] = true
 	if not fresh:
 		load_game()
 	if fresh and "--allitems" in OS.get_cmdline_user_args():

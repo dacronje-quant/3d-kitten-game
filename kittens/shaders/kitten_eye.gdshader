@@ -74,6 +74,7 @@ void fragment() {
 	// Her lids have some of their own colour, like her fur (kitten_coat.gdshaderinc).
 	float own = round_pupil * lid * (1.0 - liner * step(0.0, q.z));
 	emission += lid_color * vec3(0.46, 0.38, 0.16) * (daylight * own);
+	emission += col * vec3(0.5, 0.46, 0.3) * (round_pupil * daylight * (1.0 - max(lid, liner)));
 	col *= mix(vec3(1.0), vec3(0.75, 0.75, 0.68), daylight * own);
 
 	ALBEDO = col;
