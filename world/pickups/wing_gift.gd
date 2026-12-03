@@ -4,7 +4,7 @@ extends Area3D
 ## fly onto her back, and off she goes (see FairyFlight). Gone once she has them.
 
 ## The level ground it needs.
-const GROUND_RADIUS := 1.2
+const GROUND_RADIUS := 1.5
 
 var item_id := "fairy_wings_lavender"
 
