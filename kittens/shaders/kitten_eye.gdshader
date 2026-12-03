@@ -7,7 +7,8 @@ uniform vec3 iris_left : source_color = vec3(0.35, 0.75, 0.95);
 uniform vec3 iris_right : source_color = vec3(0.35, 0.75, 0.95);
 uniform vec3 lid_color : source_color = vec3(0.9, 0.6, 0.3);
 uniform float pupil = 0.45;        // 0 = slit, 1 = round and dilated
-uniform float round_pupil = 0.0;   // 1 = always round, like a pony's
+uniform float round_pupil = 0.0;   // 1 = always round: a kittycorn's
+global uniform float daylight;     // 1 by day, hardly any at night (see DayNight)
 uniform float blink = 0.0;         // 0 = open, 1 = closed
 uniform float almond = 0.15;       // 0 = round, 1 = slanted almond (Siamese)
 uniform float iris_angle = 1.05;   // angular radius of the iris
@@ -70,6 +71,10 @@ void fragment() {
 	col = mix(col, vec3(0.06, 0.045, 0.045), liner * step(0.0, q.z));
 	col = mix(col, lid_color, lid * (1.0 - liner * step(0.0, q.z)));
 	emission *= 1.0 - max(lid, liner);
+	// Her lids have some of their own colour, like her fur (kitten_coat.gdshaderinc).
+	float own = round_pupil * lid * (1.0 - liner * step(0.0, q.z));
+	emission += lid_color * vec3(0.46, 0.38, 0.16) * (daylight * own);
+	col *= mix(vec3(1.0), vec3(0.75, 0.75, 0.68), daylight * own);
 
 	ALBEDO = col;
 	EMISSION = emission;

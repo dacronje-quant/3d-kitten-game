@@ -507,7 +507,9 @@ func _draw() -> void:
 				_ci.draw_texture_rect(UiStage.shot("trophy"), Rect2(ac - Vector2(side, side) * 0.5 + Vector2(0, side * 0.04), Vector2(side, side)), false, Color(0.10, 0.05, 0.22, 0.30))
 				_ci.draw_texture_rect(UiStage.shot("trophy"), Rect2(ac - Vector2(side, side) * 0.5, Vector2(side, side)), false)
 			else:
-				_icon3d("act%d" % ic, ac, 92.0 * ar / 72.0, 84.0, func(at: Vector2, s: float) -> void: draw_icon(ic, at, s), func() -> void: draw_icon(ic, ac, ar / 72.0))
+				_icon3d("act%d" % ic, ac, 92.0 * ar / 72.0, 84.0, func(at: Vector2, s: float) -> void: draw_icon(ic, at, s), func() -> void:
+					if ar > 14.0:  # (while it springs in: too small to see, and too small for Godot to fill)
+						draw_icon(ic, ac, ar / 72.0))
 
 
 
@@ -886,6 +888,30 @@ func draw_icon(icon: int, c: Vector2, s: float) -> void:
 				_ci.draw_colored_polygon(_ellipse(Vector2.ZERO, 8.5 * s, 6.0 * s), Color(1.0, 0.42, 0.66))
 			_ci.draw_set_transform(Vector2.ZERO, 0.0)
 			_draw_up(c + Vector2(19, -2) * s, 1.0 * s)
+		I.HORN:
+			# Kittycorn's horn in all its colours, with stars round it.
+			var rows := 6
+			for k in rows:
+				var y0 := 31.0 - k * 11.0
+				var h0 := 17.5 * (1.0 - float(k) / rows) + 1.0
+				var h1 := 17.5 * (1.0 - float(k + 1) / rows) + 1.0
+				_ci.draw_colored_polygon(PackedVector2Array([_p(c, s, -h0 - 3.0, y0), _p(c, s, h0 + 3.0, y0 - 8.0), _p(c, s, h1 + 4.0, y0 - 17.0), _p(c, s, -h1 - 2.0, y0 - 10.0)]),
+					KittycornParts.rainbow(k / (rows - 1.0)).lerp(w, 0.12))
+			_star(_p(c, s, 27, -14), 12.0 * s, w)
+			_star(_p(c, s, -27, -4), 9.0 * s, w)
+			_star(_p(c, s, 29, 17), 7.0 * s, w)
+		I.CAT:
+			# A cat as it was: ears, eyes and whiskers.
+			for side: float in [-1.0, 1.0]:
+				_ci.draw_colored_polygon(PackedVector2Array([_p(c, s, side * 30, 0), _p(c, s, side * 27, -33), _p(c, s, side * 4, -17)]), w)
+			_ci.draw_colored_polygon(_ellipse(_p(c, s, 0, 6), 31.0 * s, 26.0 * s), w)
+			var ink := Color(0.42, 0.28, 0.56)
+			for side: float in [-1.0, 1.0]:
+				_ci.draw_colored_polygon(_ellipse(_p(c, s, side * 13, 1), 5.0 * s, 7.0 * s), ink)
+				_ci.draw_line(_p(c, s, side * 19, 13), _p(c, s, side * 38, 9), ink, 2.6 * s, true)
+				_ci.draw_line(_p(c, s, side * 19, 18), _p(c, s, side * 37, 21), ink, 2.6 * s, true)
+				_ci.draw_arc(_p(c, s, side * 4.5, 15), 4.5 * s, 0.1, PI - 0.1, 8, ink, 2.8 * s, true)
+			_ci.draw_colored_polygon(PackedVector2Array([_p(c, s, -5, 9), _p(c, s, 5, 9), _p(c, s, 0, 14)]), Color(1.0, 0.45, 0.62))
 		I.TROPHY:
 			RaceUiArt.draw_trophy(_ci, c + Vector2(0, 2.0) * s, 1.18 * s, w)
 		_:

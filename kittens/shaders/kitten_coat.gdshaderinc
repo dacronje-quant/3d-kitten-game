@@ -23,6 +23,7 @@ uniform float mouth_open = 0.0;
 uniform float fur_length = 0.01;     // metres
 uniform float fur_density = 1.0;
 uniform float fur_gravity = 0.35;
+global uniform float daylight;       // 1 by day, hardly any at night (see DayNight)
 uniform float kittycorn = 0.0;       // 1 = a rainbow heart on her brow and rosy cheeks
 uniform float root_shade = 0.62;     // darkening at the fur roots (1.0 when there are no shells)
 
@@ -302,5 +303,11 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 	}
 	if (kittycorn > 0.5 && region == 1) {
 		kittycorn_marks(uv, uv2.x, k_noise(P * vec3(420.0, 150.0, 300.0)), albedo, emission);
+	}
+	if (kittycorn > 0.5 && (skin == 0 || skin == 7)) {
+		// In the blue shade of the sky lilac would turn a dark violet. So part of her colour is
+		// her own: as if there was some sunshine in her fur.
+		emission += albedo * vec3(0.46, 0.38, 0.16) * daylight;
+		albedo *= mix(vec3(1.0), vec3(0.75, 0.75, 0.68), daylight);
 	}
 }

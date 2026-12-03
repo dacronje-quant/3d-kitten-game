@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_back;
 
+global uniform float daylight;             // 1 by day, hardly any at night (see DayNight)
 uniform float glow = 0.0;                  // casting a spell
 uniform float shut = 0.0;                  // her eyes: the lashes go down with the lids
 uniform vec3 head_down = vec3(0.0);        // down along her face, as far as an eye is wide
@@ -51,12 +52,13 @@ void fragment() {
 		EMISSION = col * (0.16 + 0.30 * pow(1.0 - nv, 2.0) + 0.45 * run + glow * 1.5)
 				+ mix(vec3(1.0), col, 0.25) * (grain * step(0.72, r.z) * (0.25 + 1.5 * tw) + glow * 0.5);
 	} else if (v_kind == 1) {
-		ALBEDO = col;
+		// (Part of it is their own colour, as in kitten_coat.gdshaderinc.)
+		ALBEDO = col * mix(vec3(1.0), vec3(0.8, 0.8, 0.74), daylight);
 		ROUGHNESS = 0.34;
 		SPECULAR = 0.5;
 		RIM = 0.4;
 		RIM_TINT = 0.5;
-		EMISSION = col * 0.08;
+		EMISSION = col * mix(vec3(0.08), vec3(0.40, 0.34, 0.20), daylight);
 	} else {
 		ALBEDO = col;
 		ROUGHNESS = 0.6;

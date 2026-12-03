@@ -343,7 +343,7 @@ func _build_flowers(line: PackedVector3Array, up: PackedVector3Array, rng: Rando
 		k += 1
 		var off := (1.0 if k % 2 == 0 else -1.0) * rng.randf_range(0.1, 0.42)
 		var size := rng.randf_range(0.24, 0.4) * lerpf(0.5, 1.0, w / WIDTH)
-		posy.add(kinds[(k * 3 + rng.randi() % 2) % kinds.size()], Transform3D(_facing((up[i] + side * off * 1.7).normalized(), rng.randf() * TAU).scaled_local(Vector3.ONE * size),
+		posy.add(kinds[(k * 3 + rng.randi() % 2) % kinds.size()], Transform3D(MeshKit.facing((up[i] + side * off * 1.7).normalized(), rng.randf() * TAU).scaled_local(Vector3.ONE * size),
 			line[i] + (up[i] * sqrt(1.0 - off * off) * 0.36 + side * off) * w))
 	# A great big bow near its end.
 	posy.tied = Vector4.ZERO
@@ -363,7 +363,7 @@ func _build_flowers(line: PackedVector3Array, up: PackedVector3Array, rng: Rando
 		posy.paint = Color(0.42, 0.72, 0.38)
 		posy.lock(stem, HairMesh.ups(stem, 0, Vector3.BACK), thin, thin, 5)
 		posy.paint = Color(0, 0, 0, 0)
-		posy.add(kinds[j % kinds.size()], Transform3D(_facing(Vector3(cos(a) * 0.35, 1.0, sin(a) * 0.35 + 0.3).normalized(), rng.randf() * TAU).scaled_local(Vector3.ONE * rng.randf_range(0.13, 0.2)), at + Vector3.UP * h))
+		posy.add(kinds[j % kinds.size()], Transform3D(MeshKit.facing(Vector3(cos(a) * 0.35, 1.0, sin(a) * 0.35 + 0.3).normalized(), rng.randf() * TAU).scaled_local(Vector3.ONE * rng.randf_range(0.13, 0.2)), at + Vector3.UP * h))
 	# ...and along the railing.
 	for j in 31:
 		var u := (j + 0.5) / 31.0
@@ -372,23 +372,8 @@ func _build_flowers(line: PackedVector3Array, up: PackedVector3Array, rng: Rando
 			continue
 		var f := (rim(u, 1.1) - rim(u, 1.0)).normalized()
 		var dip := 0.16 * sin(fmod(u * 6.0, 1.0) * PI)
-		posy.add(kinds[(j * 2) % kinds.size()], Transform3D(_facing((f + Vector3.UP * 0.25).normalized(), j * 1.3).scaled_local(Vector3.ONE * rng.randf_range(0.15, 0.22)), q + f * 0.12 + Vector3.UP * (DECK + RAIL - 0.02 - dip)))
+		posy.add(kinds[(j * 2) % kinds.size()], Transform3D(MeshKit.facing((f + Vector3.UP * 0.25).normalized(), j * 1.3).scaled_local(Vector3.ONE * rng.randf_range(0.15, 0.22)), q + f * 0.12 + Vector3.UP * (DECK + RAIL - 0.02 - dip)))
 	_show(posy.commit(_flower_mat), "Posies", false).extra_cull_margin = 1.0
-
-
-static func _facing(out: Vector3, turn: float) -> Basis:
-	var x := (Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).cross(out).normalized()
-	return Basis(x, out.cross(x).normalized(), out) * Basis(Vector3.BACK, turn)
-
-
-## A squashed ball, smooth whichever way it is squashed.
-static func _ball(mk: MeshKit, at: Transform3D, col: Color, rings := 4, segs := 8) -> void:
-	var from := mk.verts.size()
-	mk.sphere(at, 1.0, col, rings, segs, 0.0, 0.0, 1.0, col.darkened(0.06))
-	var back := at.affine_inverse()
-	var turn := at.basis.inverse().transposed()
-	for i in range(from, mk.verts.size()):
-		mk.normals[i] = (turn * (back * mk.verts[i])).normalized()
 
 
 ## A puffy flower of radius 1 that faces +Z, with two leaves.
@@ -397,11 +382,11 @@ static func flower(col: Color) -> MeshKit:
 	mk.jitter = 0.0
 	for k in 2:
 		var b := Basis(Vector3.BACK, 0.6 + k * 2.5)
-		_ball(mk, Transform3D(b * Basis.from_scale(Vector3(0.62, 0.26, 0.08)), b * Vector3(0.85, 0.0, -0.12)), Color(0.45, 0.78, 0.42), 3, 7)
+		mk.ball(Transform3D(b * Basis.from_scale(Vector3(0.62, 0.26, 0.08)), b * Vector3(0.85, 0.0, -0.12)), Color(0.45, 0.78, 0.42), 3, 7)
 	for k in 5:
 		var b := Basis(Vector3.BACK, TAU * k / 5.0) * Basis(Vector3.UP, -0.32)
-		_ball(mk, Transform3D(b * Basis.from_scale(Vector3(0.48, 0.42, 0.17)), b * Vector3(0.52, 0.0, 0.0)), col, 4, 9)
-	_ball(mk, Transform3D(Basis.from_scale(Vector3(0.3, 0.3, 0.2)), Vector3(0, 0, 0.14)), Color(1.0, 0.84, 0.36), 4, 9)
+		mk.ball(Transform3D(b * Basis.from_scale(Vector3(0.48, 0.42, 0.17)), b * Vector3(0.52, 0.0, 0.0)), col, 4, 9)
+	mk.ball(Transform3D(Basis.from_scale(Vector3(0.3, 0.3, 0.2)), Vector3(0, 0, 0.14)), Color(1.0, 0.84, 0.36), 4, 9)
 	return mk
 
 
@@ -424,7 +409,7 @@ static func ribbon_bow(into: HairMesh, at: Transform3D, size: float, col: Color)
 	into.paint = Color(0, 0, 0, 0)
 	var knot := MeshKit.new()
 	knot.jitter = 0.0
-	_ball(knot, Transform3D(Basis.from_scale(Vector3(0.11, 0.13, 0.1)), Vector3(0, 0, 0.05)), col.lightened(0.15), 6, 10)
+	knot.ball(Transform3D(Basis.from_scale(Vector3(0.11, 0.13, 0.1)), Vector3(0, 0, 0.05)), col.lightened(0.15), 6, 10)
 	into.add(knot, Transform3D(at.basis.scaled_local(Vector3.ONE * size), at.origin))
 
 
@@ -513,13 +498,13 @@ func _build_balcony(rng: RandomNumberGenerator) -> void:
 	for i in 19:
 		deco.sphere(Transform3D(Basis.IDENTITY, rim((i + 0.5) / 19.0) + y + Vector3.DOWN * 0.48), 0.13, GOLD, 7, 12)
 	deco.sphere(Transform3D(Basis.IDENTITY, Vector3(0, DECK - 3.1, 0.12)), 0.3, GOLD, 10, 16)
-	_ball(deco, Transform3D(Basis.from_scale(Vector3(0.14, 0.21, 0.14)), Vector3(0, DECK - 3.5, 0.12)), PINK, 7, 12)
+	deco.ball(Transform3D(Basis.from_scale(Vector3(0.14, 0.21, 0.14)), Vector3(0, DECK - 3.5, 0.12)), PINK, 7, 12)
 	_railing(deco)
 	_window(deco)
 	# Her cushion.
 	var seat := Vector3(SEAT.x, DECK, SEAT.z)
-	_ball(deco, Transform3D(Basis.from_scale(Vector3(0.76, 0.27, 0.76)), seat + Vector3.UP * 0.25), Color(0.74, 0.58, 0.96), 10, 26)
-	_ball(deco, Transform3D(Basis.from_scale(Vector3(0.63, 0.16, 0.63)), seat + Vector3.UP * 0.4), Color(0.98, 0.7, 0.84), 8, 26)
+	deco.ball(Transform3D(Basis.from_scale(Vector3(0.76, 0.27, 0.76)), seat + Vector3.UP * 0.25), Color(0.74, 0.58, 0.96), 10, 26)
+	deco.ball(Transform3D(Basis.from_scale(Vector3(0.63, 0.16, 0.63)), seat + Vector3.UP * 0.4), Color(0.98, 0.7, 0.84), 8, 26)
 	for k in 10:
 		var a := TAU * k / 10.0
 		deco.sphere(Transform3D(Basis.IDENTITY, seat + Vector3(cos(a) * 0.73, 0.25, sin(a) * 0.73)), 0.055, GOLD, 6, 9)
@@ -576,20 +561,20 @@ func _railing(deco: MeshKit) -> void:
 		# (Plump little pillars.)
 		var q := rim(lerpf(0.035, 0.965, i / 16.0), 0.95) + y
 		deco.cylinder(Transform3D(Basis.IDENTITY, q), 0.085, 0.06, RAIL, 8, CREAM)
-		_ball(deco, Transform3D(Basis.from_scale(Vector3(0.115, 0.17, 0.115)), q + Vector3.UP * 0.28), CREAM, 6, 10)
+		deco.ball(Transform3D(Basis.from_scale(Vector3(0.115, 0.17, 0.115)), q + Vector3.UP * 0.28), CREAM, 6, 10)
 		deco.sphere(Transform3D(Basis.IDENTITY, q + Vector3.UP * 0.53), 0.075, GOLD, 6, 10)
 	var top := PackedVector3Array()
 	for i in 45:
 		top.append(rim(lerpf(0.02, 0.98, i / 44.0), 0.95) + y + Vector3.UP * RAIL)
-	_tube(deco, top, 0.1, PINK, 12)
+	deco.tube(top, 0.1, PINK, 12)
 	# Lamps on four posts, with strings of little lights between them.
 	var posts: Array[float] = [0.03, 0.31, 0.69, 0.97]
 	for u in posts:
 		var q := rim(u, 0.95) + y
 		deco.cylinder(Transform3D(Basis.IDENTITY, q), 0.07, 0.05, 1.95, 8, GOLD)
-		_ball(deco, Transform3D(Basis.from_scale(Vector3(0.14, 0.063, 0.14)), q + Vector3.UP * 1.97), GOLD, 6, 12)
+		deco.ball(Transform3D(Basis.from_scale(Vector3(0.14, 0.063, 0.14)), q + Vector3.UP * 1.97), GOLD, 6, 12)
 		deco.sphere(Transform3D(Basis.IDENTITY, q + Vector3.UP * 2.16), 0.2, Color(1.0, 0.88, 0.62, 0.0), 10, 16)
-		_ball(deco, Transform3D(Basis.from_scale(Vector3(0.09, 0.05, 0.09)), q + Vector3.UP * 2.36), GOLD, 6, 10)
+		deco.ball(Transform3D(Basis.from_scale(Vector3(0.09, 0.05, 0.09)), q + Vector3.UP * 2.36), GOLD, 6, 10)
 	var cols: Array[Color] = [Color(1.0, 0.72, 0.85), Color(1.0, 0.92, 0.6), Color(0.78, 0.8, 1.0), Color(0.72, 1.0, 0.85)]
 	# (None across the front: she looks out there, and cats hop in.)
 	for s: int in [0, 2]:
@@ -600,7 +585,7 @@ func _railing(deco: MeshKit) -> void:
 			string.append(q)
 			if i % 2 == 1:
 				deco.sphere(Transform3D(Basis.IDENTITY, q + Vector3.DOWN * 0.09), 0.075, Color(cols[(i / 2 + s) % 4], 0.0), 6, 9)
-		_tube(deco, string, 0.014, Color(0.5, 0.42, 0.55), 4)
+		deco.tube(string, 0.014, Color(0.5, 0.42, 0.55), 4)
 
 
 func _window(deco: MeshKit) -> void:
@@ -618,7 +603,7 @@ func _window(deco: MeshKit) -> void:
 		deco.add_vertex(line[i] + Vector3(0, 0, 0.03), Vector3.BACK, Color(1.0, 0.72, 0.5, 0.0))
 		deco.add_vertex(line[i + 1] + Vector3(0, 0, 0.03), Vector3.BACK, Color(1.0, 0.72, 0.5, 0.0))
 		deco.add_tri_idx(b, b + 1, b + 2, Vector3.BACK)
-	_tube(deco, line, 0.17, CREAM, 14)
+	deco.tube(line, 0.17, CREAM, 14)
 	for i in range(0, line.size(), 3):
 		deco.sphere(Transform3D(Basis.IDENTITY, line[i] + Vector3(0, 0, 0.16)), 0.065, GOLD, 6, 9)
 	# Bars, and curtains tied back.
@@ -629,11 +614,7 @@ func _window(deco: MeshKit) -> void:
 		_curtain(deco, side, half, spring)
 	# A flower at the top, like a keystone.
 	var big := flower(PETALS[0])
-	var b0 := deco.verts.size()
-	for i in big.verts.size():
-		deco.add_vertex(big.verts[i] * 0.48 + Vector3(0, DECK + spring + half * 1.06 + 0.12, 0.26), big.normals[i], big.colors[i])
-	for i in big.indices:
-		deco.indices.append(b0 + i)
+	deco.add(big, Transform3D(Basis.from_scale(Vector3.ONE * 0.48), Vector3(0, DECK + spring + half * 1.06 + 0.12, 0.26)))
 
 
 func _curtain(mk: MeshKit, side: float, half: float, spring: float) -> void:
@@ -665,25 +646,7 @@ func _curtain(mk: MeshKit, side: float, half: float, spring: float) -> void:
 			var c := a + cols + 1
 			mk.add_tri_idx(a, a + 1, c + 1, Vector3.BACK)
 			mk.add_tri_idx(a, c + 1, c, Vector3.BACK)
-	_ball(mk, Transform3D(Basis.from_scale(Vector3(0.2, 0.07, 0.08)), Vector3(side * (half - 0.2), DECK + 1.32, 0.2)), GOLD, 8, 14)
-
-
-static func _tube(mk: MeshKit, line: PackedVector3Array, r: float, col: Color, sides: int) -> void:
-	var up := HairMesh.ups(line, 0, Vector3.UP if absf(HairMesh.along(line, 0).y) < 0.9 else Vector3.BACK)
-	var base := mk.verts.size()
-	for i in line.size():
-		var e := HairMesh.along(line, i).cross(up[i])
-		for j in sides + 1:
-			var a := TAU * (j % sides) / sides
-			var n := e * cos(a) + up[i] * sin(a)
-			mk.add_vertex(line[i] + n * r, n, col)
-	for i in line.size() - 1:
-		for j in sides:
-			var a := base + i * (sides + 1) + j
-			var b := a + sides + 1
-			var n := mk.normals[a] + mk.normals[b + 1]
-			mk.add_tri_idx(a, a + 1, b + 1, n)
-			mk.add_tri_idx(a, b + 1, b, n)
+	mk.ball(Transform3D(Basis.from_scale(Vector3(0.2, 0.07, 0.08)), Vector3(side * (half - 0.2), DECK + 1.32, 0.2)), GOLD, 8, 14)
 
 
 ## What she can stand on and bump into.
@@ -798,7 +761,7 @@ func _build_curls() -> void:
 	for k in 7:
 		var x := (k - 3) / 3.0
 		var d := Vector3(x * 0.78, 0.92 - 0.1 * x * x, 0.62).normalized()
-		posy.add(flower(PETALS[[1, 0, 2, 0, 2, 0, 1][k]]), Transform3D(_facing((d + Vector3(0, 0, 0.35)).normalized(), k * 1.1).scaled_local(Vector3.ONE * HR * lerpf(0.3, 0.22, absf(x))), _on_head(d, 1.2)))
+		posy.add(flower(PETALS[[1, 0, 2, 0, 2, 0, 1][k]]), Transform3D(MeshKit.facing((d + Vector3(0, 0, 0.35)).normalized(), k * 1.1).scaled_local(Vector3.ONE * HR * lerpf(0.3, 0.22, absf(x))), _on_head(d, 1.2)))
 	ribbon_bow(posy, Transform3D(Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD), nape + Vector3(0, -0.02, -0.14)), 0.5, PINK)
 	_posies = posy.commit(soft)
 

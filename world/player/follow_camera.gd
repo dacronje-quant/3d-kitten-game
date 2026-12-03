@@ -96,6 +96,8 @@ var _floor_y := 0.0
 var _manual_timer := 0.0
 var _vista_timer := 0.0
 var _vista_yaw := 0.0
+var _vista_back := 2.5
+var _vista_look := Vector3.INF
 ## Inside a hollow tower: which way round she's been heading (+1 / -1).
 var _spin := 0.0
 
@@ -169,10 +171,13 @@ func recenter() -> void:
 	_manual_timer = 0.0
 
 
-## Swing round to look out over the sea for a few seconds (after a treasure chest).
-func vista(look_yaw: float, seconds := 4.0) -> void:
+## Swing round to look out over the sea for a few seconds (after a treasure chest). `back`:
+## how much further away than usual; `look`: what to look at instead of her.
+func vista(look_yaw: float, seconds := 4.0, back := 2.5, look := Vector3.INF) -> void:
 	_vista_yaw = look_yaw
 	_vista_timer = seconds
+	_vista_back = back
+	_vista_look = look
 
 
 func _process(delta: float) -> void:
@@ -200,6 +205,10 @@ func _process(delta: float) -> void:
 	var goal := Vector3(p.x, _floor_y, p.z) + Vector3.UP * height + _lead
 	var kh := 1.0 - exp(-delta * 10.0)
 	var kv := 1.0 - exp(-delta * lerpf(4.0, 8.0, _fly))
+	if _vista_timer > 0.0 and _vista_look != Vector3.INF:
+		goal = _vista_look
+		kh = 1.0 - exp(-delta * 2.5)
+		kv = kh
 	_focus = Vector3(lerpf(_focus.x, goal.x, kh), lerpf(_focus.y, goal.y, kv), lerpf(_focus.z, goal.z, kh))
 
 	_manual_timer = maxf(0.0, _manual_timer - delta)
@@ -229,7 +238,7 @@ func _process(delta: float) -> void:
 	elif _vista_timer > 0.0:
 		yaw = lerp_angle(yaw, _vista_yaw, 1.0 - exp(-delta * 1.5))
 		pitch = lerpf(pitch, -0.2, 1.0 - exp(-delta * 1.5))
-		_want_len = lerpf(_want_len, distance + 2.5, 1.0 - exp(-delta * 1.5))
+		_want_len = lerpf(_want_len, distance + _vista_back, 1.0 - exp(-delta * 1.5))
 	elif indoor > 0:
 		if _manual_timer <= 0.0:
 			pitch = lerpf(pitch, -0.42, 1.0 - exp(-delta * 2.0))
@@ -397,6 +406,8 @@ func _landmark_yaw(p: Vector3, hv: Vector3) -> float:
 			best_d = o.length()
 			best = l
 			off = o
+	if best and off.length() < best.roof_radius and _floor_y > best.global_position.y + best.climb_top:
+		return best.roof_yaw
 	if best:
 		var out := off.normalized()
 		var tangent := Vector3.UP.cross(out)

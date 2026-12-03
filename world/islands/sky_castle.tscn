@@ -21,6 +21,8 @@
 [ext_resource type="Script" path="res://world/props/meadow_decor.gd" id="14_meadow"]
 [ext_resource type="Script" path="res://world/island/island_profile.gd" id="15_island"]
 [ext_resource type="Script" path="res://world/npc/kitten_crowd.gd" id="16_crowd"]
+[ext_resource type="Script" path="res://world/landmarks/kittycorn_garden.gd" id="17_garden"]
+[ext_resource type="Resource" path="res://kittens/npc/kittycorn.tres" id="18_kittycorn"]
 
 [sub_resource type="Resource" id="Profile"]
 script = ExtResource("15_island")
@@ -659,6 +661,16 @@ transform = Transform3D(0.22439614, 0, -0.97449803, 0, 1, 0, 0.97449803, 0, 0.22
 script = ExtResource("12_81nbi")
 flag = "sky_castle_chest"
 metadata/climb_generated = true
+
+[node name="Garden" type="Node3D" parent="Landmark" unique_id=1508812207]
+transform = Transform3D(-0.98208, 0, -0.188463, 0, 1, 0, 0.188463, 0, -0.98208, 0, 22, 0)
+script = ExtResource("17_garden")
+
+[node name="Cat" type="Node3D" parent="Landmark/Garden" unique_id=1164920838]
+script = ExtResource("10_npc_ki")
+breed = ExtResource("18_kittycorn")
+display_name = "Kittycorn"
+outfit = PackedStringArray("rainbow_collar_rainbow")
 
 [node name="MiniA" type="Node3D" parent="." unique_id=1414308978]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.029, 72, -13.823)

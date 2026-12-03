@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_back;
 
 uniform vec3 blown = vec3(0.0);
+global uniform float daylight;  // 1 by day, hardly any at night (see DayNight)
 
 varying vec3 v_rest;
 
@@ -64,10 +65,11 @@ void fragment() {
 	float star = step(0.955, r) * (1.0 - smoothstep(0.05, 0.22, length(fract(p) - 0.5)));
 	star *= pow(0.5 + 0.5 * sin(TIME * 2.2 + r * 900.0), 4.0) * (1.0 - smoothstep(0.3, 0.8, length(fwidth(p))));
 
-	ALBEDO = col;
+	// (Part of her colour is her own, as in kitten_coat.gdshaderinc.)
+	ALBEDO = col * mix(vec3(1.0), vec3(0.78, 0.78, 0.72), daylight);
 	ROUGHNESS = 0.5;
 	SPECULAR = 0.25;
 	RIM = 0.25;
 	RIM_TINT = 0.6;
-	EMISSION = col * 0.04 + mix(col, vec3(1.0), 0.6) * sheen + vec3(1.0, 0.97, 1.0) * star * 2.2;
+	EMISSION = col * vec3(0.42, 0.36, 0.18) * daylight + mix(col, vec3(1.0), 0.6) * sheen + vec3(1.0, 0.97, 1.0) * star * 2.2;
 }

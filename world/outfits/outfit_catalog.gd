@@ -107,6 +107,7 @@ const SHAPES := [
 	["bat_collar", "Spooky Collar", Slot.NECK, Rarity.RARE, ["Spooky", "Coal", "Cherry"]],
 	["gold_chain", "Bling Chain", Slot.NECK, Rarity.EPIC, ["Golden", "Silver"]],
 	["easter_collar", "Egg Garland", Slot.NECK, Rarity.RARE, ["Pastel", "Sunny", "Mint"]],
+	["rainbow_collar", "Rainbow Collar", Slot.NECK, Rarity.LEGENDARY, ["Rainbow"]],
 	["fairy_wings", "Fairy Wings", Slot.BACK, Rarity.EPIC, ["Bubblegum", "Sky", "Mint", "Lavender", "Golden", "Rainbow"]],
 	["angel_wings", "Angel Wings", Slot.BACK, Rarity.LEGENDARY, ["Silver", "Golden"]],
 	["bat_wings", "Bat Wings", Slot.BACK, Rarity.EPIC, ["Midnight", "Lavender"]],

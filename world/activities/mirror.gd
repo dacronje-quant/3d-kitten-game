@@ -74,8 +74,16 @@ static func breed_paths() -> Array[String]:
 	return _breeds
 
 
+## The ones she can choose: all of them, and a kittycorn once she has been one.
+static func choices() -> Array[String]:
+	var list := breed_paths().duplicate()
+	if Game.has_flag("kittycorn"):
+		list.append("res://kittens/npc/kittycorn.tres")
+	return list
+
+
 func begin(p: KittenPlayer) -> void:
-	var list := breed_paths()
+	var list := choices()
 	if not list.is_empty():
 		var i := list.find(Game.player_breed)
 		var next := list[(i + 1) % list.size()]

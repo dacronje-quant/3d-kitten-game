@@ -443,6 +443,14 @@ func _process(delta: float) -> void:
 		_move_mane(delta)
 
 
+## The tip of her horn, in the world (her head, if she has none).
+func horn_tip() -> Vector3:
+	var at := skeleton.global_transform * skeleton.get_bone_global_pose(B.HEAD)
+	if not info.has("horn_tip"):
+		return at.origin
+	return at * (skeleton.get_bone_global_rest(B.HEAD).affine_inverse() * (info.horn_tip as Vector3))
+
+
 ## Her hair streams behind her when she runs, and swings on when she stops.
 func _move_mane(delta: float) -> void:
 	var at := skeleton.global_transform * skeleton.get_bone_global_pose(B.HEAD)
