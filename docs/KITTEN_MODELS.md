@@ -72,8 +72,10 @@ kittens/
     kitten_nose.gdshader, kitten_whisker.gdshader
     kittycorn_horn.gdshader, kittycorn_mane.gdshader
   breeds/*.tres         17 ready-made breeds
+  npc/*.tres            friends there is only one of: Rapunzel and Kittycorn
 demo/kitten_showcase.*  gallery + Kitten Maker
-tools/test_kitten_build.gd  headless smoke test for every breed
+tools/test_kitten_build.gd  headless smoke test for every breed and friend
+tools/cat_studio.gd     a sheet of pictures of one cat
 ```
 
 ### How it looks this good without art
@@ -140,6 +142,9 @@ Positions depend on proportions, so read `kitten.info["head_radius"]` to size ha
 
 ## Extending
 
+- **New character** (a friend on an island, or someone special like Kittycorn): follow
+  [`.claude/skills/add-character/SKILL.md`](../.claude/skills/add-character/SKILL.md), step by
+  step and with what went wrong before. Claude Code uses it by itself.
 - **New breed:** duplicate any `.tres` in `kittens/breeds/` and tweak it in the
   inspector. A `Kitten` in an editor scene rebuilds live as you drag the values (`@tool`).
   You can also design one in the Kitten Maker and save it.
@@ -163,6 +168,13 @@ Smoke test:
 
 ```powershell
 godot --headless --path . --script res://tools/test_kitten_build.gd
+```
+
+One cat from all sides and in her poses, on one sheet (`--cells=all`, `--looks=` for clothes,
+`--fur=1` as on the tablet):
+
+```powershell
+godot --path . --resolution 400x300 -s res://tools/cat_studio.gd -- --breed=kittycorn --shot=cat.png
 ```
 
 Screenshots (as used for this page):

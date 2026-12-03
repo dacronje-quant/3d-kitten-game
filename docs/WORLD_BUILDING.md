@@ -591,6 +591,9 @@ godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --hairtest
 # --kittycornfilm=DIR takes a series of pictures instead (windowed)
 godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --kittycorntest
 
+# Put the pictures of such a film on one sheet (--every=4, --pick=f08,f12, --cols=3, --width=640)
+godot --headless --path . -s res://tools/film_sheet.gd -- --dir=FILM --shot=film.png --every=4
+
 # Fairy Flutter, Pounce Dash and Leaf Glide
 godot --headless --path . --fixed-fps 60 -- --fresh --abilitytest
 

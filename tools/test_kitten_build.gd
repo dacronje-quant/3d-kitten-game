@@ -1,15 +1,18 @@
 extends SceneTree
-## Headless smoke test: builds every breed and reports mesh size and build time.
+## Headless smoke test: builds every cat (the breeds she can choose and the friends in
+## kittens/npc) and reports mesh size and build time.
 ## godot --headless --path . --script res://tools/test_kitten_build.gd
 
 func _init() -> void:
-	var dir := DirAccess.open("res://kittens/breeds")
+	var files: Array[String] = []
+	for dir: String in ["res://kittens/breeds", "res://kittens/npc"]:
+		for f in DirAccess.get_files_at(dir):
+			files.append(dir.path_join(f.trim_suffix(".remap")))
 	var failures := 0
-	for f in dir.get_files():
-		var file := f.trim_suffix(".remap")
+	for file in files:
 		if not file.ends_with(".tres"):
 			continue
-		var breed: KittenBreed = load("res://kittens/breeds/" + file)
+		var breed: KittenBreed = load(file)
 		var t0 := Time.get_ticks_usec()
 		var res := KittenBuilder.new(breed).build()
 		var ms := (Time.get_ticks_usec() - t0) / 1000.0
