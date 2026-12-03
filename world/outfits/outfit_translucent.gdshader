@@ -84,11 +84,13 @@ void fragment() {
 		float sp_r = hash21(sp_cell);
 		float spark = step(0.90, sp_r) * (1.0 - smoothstep(0.08, 0.32, length(fract(uv * 22.0) - 0.5)))
 			* (0.5 + 0.5 * sin(TIME * 3.5 + sp_r * 30.0));
-		vec3 base_c = mix(alb, sec, smoothstep(0.25, 0.85, uv.x));
-		alb = mix(base_c, irid, 0.32 + fresnel * 0.35);
-		alb = mix(alb, mix(sec, vec3(1.0), 0.6), clamp(vein * 0.75 + edge * 0.55, 0.0, 1.0));
-		alpha = clamp(0.36 + vein * 0.38 + edge * 0.32 + fresnel * 0.22, 0.28, 0.88);
-		emi = alb * (0.28 + vein * 0.55 + edge * 0.35 + glow * 0.3) + vec3(1.0, 0.98, 0.92) * spark * 1.4;
+		// (Its own colour first: the pink ones are pink and the golden ones golden.)
+		vec3 base_c = mix(alb, sec, 0.22 * smoothstep(0.35, 0.95, uv.x));
+		vec3 pale = mix(alb, vec3(1.0), 0.42);
+		alb = mix(base_c, irid, 0.12 + fresnel * 0.22);
+		alb = mix(alb, pale, clamp(vein * 0.7 + edge * 0.45, 0.0, 1.0));
+		alpha = clamp(0.62 + vein * 0.26 + edge * 0.22 + fresnel * 0.12, 0.5, 0.92);
+		emi = alb * (0.2 + vein * 0.3 + edge * 0.2 + glow * 0.22) + vec3(1.0, 0.98, 0.92) * spark * 1.2;
 		rough = 0.14;
 		spec = 0.92;
 	} else if (style == 3) {

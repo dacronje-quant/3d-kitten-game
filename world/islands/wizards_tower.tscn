@@ -22,6 +22,8 @@
 [ext_resource type="Script" path="res://world/island/island_profile.gd" id="13_island"]
 [ext_resource type="Script" path="res://world/npc/kitten_crowd.gd" id="14_crowd"]
 [ext_resource type="Script" path="res://world/landmarks/tower_wizard.gd" id="15_twiz"]
+[ext_resource type="Script" path="res://world/landmarks/rapunzel.gd" id="16_rap"]
+[ext_resource type="Resource" path="res://kittens/npc/rapunzel.tres" id="17_rapb"]
 
 [sub_resource type="Resource" id="Profile"]
 script = ExtResource("13_island")
@@ -1173,6 +1175,17 @@ pose = 0
 wander_points = PackedVector3Array()
 outfit = PackedStringArray("wizard_hat_lavender", "round_glasses_golden")
 pettable = false
+
+[node name="Rapunzel" type="Node3D" parent="Landmark" unique_id=1731945021]
+transform = Transform3D(0.9234591, 0, 0.3836969, 0, 1, 0, -0.3836969, 0, 0.9234591, 5.333387, 0, 12.83608)
+script = ExtResource("16_rap")
+
+[node name="Cat" type="Node3D" parent="Landmark/Rapunzel" unique_id=1208843377]
+script = ExtResource("8_npc_ki")
+breed = ExtResource("17_rapb")
+display_name = "Rapunzel"
+size = 1.3
+outfit = PackedStringArray("tutu_bubblegum")
 
 [node name="MiniA" type="Node3D" parent="." unique_id=204889765]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.046, 3, -10.149)

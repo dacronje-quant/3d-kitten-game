@@ -13,6 +13,7 @@ play --schooltest
 play --racetest
 play --creatortest
 play --wave1test
+play --hairtest --skip-creator
 for v in "--wardrobe --allitems" "--wardrobe" --settings --emotewheel --worldmap --ridepicker --teacher --racegate "--racegate-tab=1" 	"--racecard=home_meadow" "--creator --creator-tab=0" "--creator --creator-tab=1" "--creator --creator-tab=2" "--creator --creator-tab=3" 	"--creator --welcome" "--racepodium=home_meadow" "--racecup=3" "--race=beach_bay" "--race=snowy_peaks" "--race=wizards_tower" 	"--school=stop_go" "--school=copy_teacher" "--school=color_dash"; do
 	play $v --frames=240 --shot="$DIR/last.png"
 done

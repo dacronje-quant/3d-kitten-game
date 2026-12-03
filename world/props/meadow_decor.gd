@@ -26,6 +26,8 @@ const LEAF: Array[Color] = [Color(0.36, 0.64, 0.3), Color(0.44, 0.72, 0.32), Col
 
 ## Set when a worker thread already built it (see Island.prepare).
 var prebuilt := false
+## No trees here (they would stand in front of something you should see): x, z, radius.
+var open_view: Array[Vector3] = []
 ## Where trees, bushes and rocks fill the first metre above the ground: x, z, radius.
 var thick: Array[Vector3] = []
 
@@ -59,7 +61,7 @@ func build() -> void:
 
 	for i in trees:
 		var p := _spot(rng, 2.5, placed, 4.0, false, 1.6)
-		if p == Vector3.INF:
+		if p == Vector3.INF or open_view.any(func(v: Vector3) -> bool: return Vector2(p.x - v.x, p.z - v.y).length() < v.z):
 			continue
 		placed.append(p)
 		var from := mk.verts.size()

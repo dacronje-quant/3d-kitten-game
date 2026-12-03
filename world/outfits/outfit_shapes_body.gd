@@ -363,11 +363,24 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 	var brx: float = float(p.body_rx)
 	var gold := Color(1.0, 0.84, 0.32)
 	var straps := not bool(p.get("icon", false))
+	# Wings she wears are made in three pieces, so that they can move (see WingPair).
+	var part := str(p.get("part", ""))
+	var sides: Array[float] = [-1.0, 1.0]
+	match part:
+		"left":
+			sides = [-1.0]
+		"right":
+			sides = [1.0]
+		"harness":
+			sides = []
 
 	match shape:
 		"fairy_wings":
-			_add_wing_harness(om, brx, a, b, gold, straps)
-			for sx: float in [-1.0, 1.0]:
+			if part in ["", "harness"]:
+				_add_wing_harness(om, brx, a, b, gold, straps)
+			# Her own colour all over (only the rainbow ones have two).
+			var tip := b if b.s > 0.5 else a.lerp(b, 0.3)
+			for sx: float in sides:
 				var up_grid: Array = []
 				for r_i in 7:
 					var v := float(r_i) / 6.0
@@ -378,8 +391,8 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 						var chord := sin(u * PI * 0.90 + 0.15) * (0.68 + 0.25 * u)
 						row.append(Vector3(sx * (0.14 + span * 0.84), 0.10 + span * 0.62 + (v - 0.45) * chord, -0.10 - span * 0.56 - (1.0 - v) * 0.12 - sin(u * PI) * 0.12))
 					up_grid.append(row)
-				om.set_style(T.FAIRY_WING, P.NONE, 5.0, b, 0.45, 0.0, true)
-				om.wing_sheet(up_grid, a, b, false, 0.0, 0.95)
+				om.set_style(T.FAIRY_WING, P.NONE, 5.0, tip, 0.45, 0.0, true)
+				om.wing_sheet(up_grid, a, tip, false, 0.0, 0.95)
 				om.set_style(M.METAL, P.NONE, 6.0, b, 0.25)
 				om.tube_path(up_grid[6] as PackedVector3Array, PackedFloat32Array([0.036, 0.032, 0.028, 0.025, 0.022, 0.018, 0.014, 0.012]), 6, b.lightened(0.2))
 				var lo_grid: Array = []
@@ -393,12 +406,13 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 						row.append(Vector3(sx * (0.14 + span * 0.72), -0.02 - span * 0.18 + (v - 0.5) * chord, -0.18 - span * 0.68 - sin(u * PI) * 0.08))
 					lo_grid.append(row)
 				om.set_style(T.FAIRY_WING, P.NONE, 5.0, a.lightened(0.25), 0.35, 0.0, true)
-				om.wing_sheet(lo_grid, b, a.lightened(0.25), false, 0.0, 0.95)
+				om.wing_sheet(lo_grid, tip, a.lightened(0.15), false, 0.0, 0.95)
 
 		"butterfly_wings":
-			_add_wing_harness(om, brx, a.darkened(0.45), b, gold, straps)
+			if part in ["", "harness"]:
+				_add_wing_harness(om, brx, a.darkened(0.45), b, gold, straps)
 			var dark_edge := a.darkened(0.65)
-			for sx: float in [-1.0, 1.0]:
+			for sx: float in sides:
 				var fg: Array = []
 				for r_i in 7:
 					var v := float(r_i) / 6.0
@@ -431,9 +445,10 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 				om.tube_path(hg[0] as PackedVector3Array, _const_radii(7, 0.040), 6, dark_edge)
 
 		"angel_wings":
-			_add_wing_harness(om, brx, a, b, gold, straps)
+			if part in ["", "harness"]:
+				_add_wing_harness(om, brx, a, b, gold, straps)
 			om.set_style(M.FEATHER_HORN, P.NONE, 7.0, b.lightened(0.2), 0.06)
-			for sx: float in [-1.0, 1.0]:
+			for sx: float in sides:
 				var tiers := [
 					{"n": 6, "len": 1.38, "w": 0.22, "y0": 0.14, "z0": -0.14, "col": a.lightened(0.12)},
 					{"n": 5, "len": 1.02, "w": 0.20, "y0": 0.18, "z0": -0.08, "col": a},
@@ -463,8 +478,9 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 
 		"bat_wings", "dragon_wings":
 			var is_drg := shape == "dragon_wings"
-			_add_wing_harness(om, brx, a, b, gold if is_drg else a.lightened(0.15), straps)
-			for sx: float in [-1.0, 1.0]:
+			if part in ["", "harness"]:
+				_add_wing_harness(om, brx, a, b, gold if is_drg else a.lightened(0.15), straps)
+			for sx: float in sides:
 				var sh := Vector3(sx * 0.16, 0.08, -0.08)
 				var elbow := Vector3(sx * 0.78, 0.48, -0.18)
 				var wrist := Vector3(sx * (1.32 if is_drg else 1.18), 0.86 if is_drg else 0.76, -0.26)

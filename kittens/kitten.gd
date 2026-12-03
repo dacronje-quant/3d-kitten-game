@@ -19,7 +19,7 @@ extends Node3D
 
 signal rebuilt
 
-enum Anim { IDLE, WALK, RUN, SIT, LOAF, SLEEP, JUMP, STRETCH, WAVE, ROLL, GROOM, DANCE, TRUMPET, MAGIC_SPELL, ROYAL_BOW }
+enum Anim { IDLE, WALK, RUN, SIT, LOAF, SLEEP, JUMP, STRETCH, WAVE, ROLL, GROOM, DANCE, TRUMPET, MAGIC_SPELL, ROYAL_BOW, FLY }
 enum Face { NORMAL, HAPPY, SURPRISED, SLEEPY }
 
 const FUR_BASE_SHADER := preload("res://kittens/shaders/kitten_fur_base.gdshader")
@@ -64,6 +64,12 @@ var face: Face = Face.NORMAL
 var air_vy := 0.0
 var air_gliding := false
 var air_dashing := false
+## Flying on wings: how hard they beat (0 = she floats, 1 = going up) and how fast she
+## goes forward (0 = on the spot, 1 = flat out). WingPair tells where in a beat they are.
+var air_flying := false
+var fly_up := 0.0
+var fly_speed := 0.0
+var wing_phase := 0.0
 var skeleton: Skeleton3D
 var mesh_instance: MeshInstance3D
 var model: Node3D
@@ -500,6 +506,8 @@ func _pose(state: int, p: Pose) -> void:
 			_pose_trumpet(p)
 		Anim.MAGIC_SPELL:
 			_pose_magic_spell(p)
+		Anim.FLY:
+			_pose_fly(p)
 		Anim.ROYAL_BOW:
 			_pose_royal_bow(p)
 
@@ -668,6 +676,35 @@ func _pose_jump(p: Pose) -> void:
 	p.off[B.ROOT] = Vector3(0.0, 0.02, 0.0)
 	p.rot[B.EAR_L] = qx(lerpf(-0.08, 0.28, fall_k))
 	p.rot[B.EAR_R] = qx(lerpf(-0.08, 0.28, fall_k))
+
+
+## Flying: stretched out like a superhero when she goes somewhere, sitting in the air with
+## paddling paws when she doesn't.
+func _pose_fly(p: Pose) -> void:
+	var go := smoothstep(0.1, 0.75, fly_speed)
+	var kick := sin(_t * 5.2) * lerpf(0.26, 0.07, go)
+	var kick2 := sin(_t * 5.2 + 1.9) * lerpf(0.22, 0.07, go)
+	p.rot[B.HIPS] = qx(lerpf(-0.62, -0.06, go))
+	p.rot[B.SPINE] = qx(lerpf(-0.10, 0.03, go))
+	p.rot[B.FL_UPPER] = qx(lerpf(-0.30, -1.28, go) + kick) * qz(lerpf(-0.16, -0.10, go))
+	p.rot[B.FR_UPPER] = qx(lerpf(-0.30, -1.16, go) - kick) * qz(lerpf(0.16, 0.10, go))
+	p.rot[B.FL_LOWER] = qx(lerpf(0.55, 0.10, go))
+	p.rot[B.FR_LOWER] = qx(lerpf(0.55, 0.14, go))
+	p.rot[B.RL_UPPER] = qx(lerpf(0.42, 1.22, go) + kick2) * qz(-0.10)
+	p.rot[B.RR_UPPER] = qx(lerpf(0.42, 1.10, go) - kick2) * qz(0.10)
+	p.rot[B.RL_LOWER] = qx(lerpf(0.50, 0.16, go))
+	p.rot[B.RR_LOWER] = qx(lerpf(0.50, 0.22, go))
+	p.rot[B.NECK] = qx(lerpf(0.34, -0.26, go))
+	p.rot[B.HEAD] = qx(lerpf(0.16, -0.06, go))
+	# Her tail streams out behind her in a lazy wave.
+	p.rot[B.TAIL_0] = qx(lerpf(-0.35, 0.10, go))
+	for i in KittenBuilder.TAIL_SEGMENTS:
+		p.rot[B.TAIL_0 + i] = p.rot[B.TAIL_0 + i] * qy(sin(_t * 3.6 - i * 0.75) * 0.14) * qx(sin(_t * 2.7 - i * 0.6) * 0.05)
+	var blown := lerpf(0.04, 0.34, go)
+	p.rot[B.EAR_L] = qx(blown) * qz(-0.10)
+	p.rot[B.EAR_R] = qx(blown) * qz(0.10)
+	# Every beat of the wings lifts her a little.
+	p.off[B.ROOT] = Vector3(0.0, 0.02 + cos(wing_phase) * lerpf(0.010, 0.022, fly_up), 0.0)
 
 
 func _pose_stretch(p: Pose) -> void:

@@ -205,6 +205,10 @@ func _build_all() -> void:
 	# Swoosh: soft noise sweep (cannon, dolphin leaps).
 	_streams.swoosh = _synth(0.7, func(t: float, d: float) -> float:
 		return _soft_noise(rng, 0.25) * sin(PI * t / 0.7) * 0.6)
+	# One beat of a pair of wings: a soft, low puff of air.
+	_streams.flap = _synth(0.26, func(t: float, d: float) -> float:
+		var k := t / 0.26
+		return (_soft_noise(rng, lerpf(0.22, 0.06, k)) * 0.9 + _osc(150.0 - 60.0 * k, 0) * 0.16) * sin(PI * pow(k, 0.6)) * (1.0 - k) * 1.5)
 	# Splash.
 	_streams.splash = _synth(0.6, func(t: float, d: float) -> float:
 		return _soft_noise(rng, 0.35) * exp(-t * 7.0) * 0.8 + _osc(220.0 - 120.0 * t, 0) * exp(-t * 12.0) * 0.3)

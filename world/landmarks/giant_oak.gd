@@ -33,6 +33,8 @@ const GROOVES := 9
 var _built := false
 ## Root cylinders as built ({xf, r0, r1, len}), for the convex collision.
 var _roots: Array[Dictionary] = []
+## The balls of leaves (x, y, z, radius).
+var _blobs: Array[Vector4] = []
 var _pending := false
 
 
@@ -107,6 +109,16 @@ func build() -> void:
 		cs.shape = shape
 		body.add_child(cs)
 	add_child(body, false, Node.INTERNAL_MODE_BACK)
+	var top_body := _top_body()
+	top_body.set_meta("_oak_built", true)
+	add_child(top_body, false, Node.INTERNAL_MODE_BACK)
+
+
+func _toppings() -> Array[Shape3D]:
+	var out: Array[Shape3D] = []
+	for b in _blobs:
+		out.append(blob(Vector3(b.x, b.y, b.z), b.w * 0.97, 0.78))
+	return out
 
 
 func _build_trunk(mk: MeshKit) -> void:
@@ -218,6 +230,7 @@ func _build_canopy(mk: MeshKit, rng: RandomNumberGenerator) -> void:
 		var a := TAU * (k + 0.5) / 5.0
 		var rad := 3.5 * s
 		blobs.append(Vector4(cos(a) * rad, top + rng.randf_range(11.5, 13.0) * s, sin(a) * rad, rng.randf_range(4.0, 4.8) * s))
+	_blobs = blobs
 	for b in blobs:
 		var col: Color = LEAVES[rng.randi() % LEAVES.size()]
 		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(b.x, b.y, b.z)), b.w, col, 7, 11,

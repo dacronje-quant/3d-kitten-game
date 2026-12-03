@@ -25,6 +25,10 @@ func _core(h: float) -> float:
 	return 0.0
 
 
+func _toppings() -> Array[Shape3D]:
+	return [rounds(PackedVector2Array([Vector2(19.0, 1.8), Vector2(21.1, 0.6)])), blob(Vector3(0.0, 21.6, 0.0), 0.55)]
+
+
 func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGenerator) -> void:
 	solid.jitter = 0.03
 	for i in TIERS.size():

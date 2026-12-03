@@ -253,6 +253,7 @@ static func _prompt_label_for(ic: Interactable.Icon) -> String:
 		Interactable.Icon.MIRROR: return "Mirror"
 		Interactable.Icon.GIFT: return "Capsule"
 		Interactable.Icon.PUSH: return "Spin"
+		Interactable.Icon.BRAID: return "Up!"
 		Interactable.Icon.SIT: return "Sit"
 		Interactable.Icon.EAT: return "Treat"
 		Interactable.Icon.TROPHY: return "Paw Prix"

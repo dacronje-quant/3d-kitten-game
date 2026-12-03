@@ -19,6 +19,7 @@ at `res://demo/kitten_showcase.tscn` (open it and press F6).
 | Move | floating thumbstick, left half of the screen (right half when Left-Handed Touch is on) | WASD / arrows (Shift = walk) | left stick (L3 = walk) |
 | Camera | drag on the right half, pinch to zoom, double-tap to recenter | Q / E, mouse wheel, R | right stick (tilt too), triggers zoom, R3 recenter |
 | Jump | big paw button (hold for a higher jump) | Space | A |
+| Fly (with wings on) | hold the same button, now with wings on it; let go to float down | hold Space | hold A |
 | Meow | cat-face button | M | Y |
 | Do the thing (swing, sleep, slide...) | the action button that appears with the activity's icon | F / Enter | X |
 | Stop / cancel, Pounce Dash | | Esc | B (RB also dashes) |
@@ -242,6 +243,21 @@ so she stands about 1 m tall and the physics works in sensible units.
   | Wardrobe, any time | hanger button (top right) | Tab or B |
   | Help card | | H (shown at start on computers) |
 
+- **Flying on wings (`FairyFlight`).** Any pair of wings from the wardrobe flies;
+  there is nothing to unlock and one thing to know: **hold the big button to go up,
+  let go to float down**. The stick steers as it does on the ground.
+  - The jump button turns purple with a pair of wings and an arrow on it, and a hand
+    shows how to hold it until she has flown for 4 seconds in all (`flags.flown`).
+  - A quick tap is still her ordinary jump, so the climbs play the same. Taps in the
+    air each give a flap, so tapping works as well as holding.
+  - She lands by herself and can't come to harm. She hovers over water, a breeze turns
+    her round at the edge of the world, and the wings open by themselves if she falls.
+  - Treetops, roofs and domes are solid only for a cat with wings (`Layers.HIGH`): a
+    landmark lists them in `_toppings()`. Anything new that she could fly into and
+    vanish in needs one.
+  - Races and classes are run on paws.
+  - The first pair floats over a glowing pad outside her house (`WingGift`). In the
+    wardrobe a pair of wings is two meshes and a harness, so that `WingPair` can beat them.
 - **Cat Creator at startup.** On a first launch the game opens directly into the
   **Cat Creator** (`world/outfits/cat_creator_ui.gd`) right on Home Meadow: pick
   any of the 17 breeds, tweak coat patterns, fur & eye colors, body/ear/fluff
@@ -314,6 +330,20 @@ full design. Each island is its own scene in `world/islands/`, streamed in by
 
 - **Getting there:** walk into deep water anywhere, any time, and a sea friend pops up to ride: a dolphin, a sea turtle or a big whale, taking turns. Or fire a cannon at an island she has already visited.
 - **The Wizard's Tower is an obby, climbed on the inside:** five themed floors climb the inner wall, each a random mix of platform types. Alongside spinners, crumbling slabs, blinking pads, lifts, pendulums and orbiting planets there are floating blocks, pop-up spikes, laser sweepers, laser gates and treadmills, plus glass bridges with hurdles that cross the tower wall to wall, and ladders up to high ledges. Merlin the Wizard floats in the open middle and conjures each floor as she reaches it. The tower re-rolls on every visit (and whenever she taps his rune circle), and ends with a pick-one-of-three treasure chest and a portal home. See `ISLANDS_PLAN.md`.
+- **Rapunzel lives on the Wizard's Tower** (`Rapunzel`, a child of the landmark). Her
+  braid hangs 35 m from her balcony to a coil on the ground beside the front door. Tap the
+  plait button there and she pulls the cat up and over the railing (`HairRide`), gives her
+  the golden fairy wings the first time, and the slide button goes back down the braid.
+  Jump lets go at any time. Petting her lights up all of her hair.
+  - `HairMesh` weaves the braid: three round strands along a smooth line, with how deep
+    each point lies in the plait, which strand it is and how far along it is in the vertex
+    data. `golden_hair.gdshader` makes the silky streaks, the sheen that follows the camera,
+    the light that runs down it and the glow at night from those.
+  - The whole braid sways in the vertex shader. `Rapunzel.sway()` is the same sum in
+    GDScript, for the cat that hangs on it: change both or neither.
+  - Her breed is in `kittens/npc/`, not `kittens/breeds/`, so the cat maker doesn't offer it.
+  - Nothing stands in front of her: `Island` levels the ground under the coil, keeps trees
+    out of the view (`MeadowDecor.open_view`) and the race gate is further round.
 - **Outfits:** 333 items to win across seven wardrobe tabs (hats, face, things to carry in her mouth, neck, back, paws, special coats). They come from chests, the tower pick and the capsule machine, and she wears them from the hanger button anywhere (or the cottage wardrobe). Each island's main chest gives its signature item first (`Island.SIGNATURE`), then random ones. Rewards are saved the moment they're earned.
 - **Abilities:** three island chests teach a move, shown as a picture badge on the HUD:
   - Fairy Ballet Isle: **Fairy Flutter**, one extra hop in the air.
@@ -535,6 +565,13 @@ godot --headless --path . --fixed-fps 60 -- --fresh --island=wizards_tower --tow
 # fire the cannons there and back
 godot --headless --path . --fixed-fps 60 -- --fresh --travel=beach_bay
 godot --headless --path . --fixed-fps 60 -- --fresh --cannontest
+
+# Flying on wings: up, down, over the sea, to Sky Castle, down on every landmark, inside the tower
+godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --flytest
+
+# Up Rapunzel's hair, her golden wings, the railing, petting her, off and on the balcony, and down.
+# --flyfilm=DIR and --hairfilm=DIR take a series of pictures of both instead (windowed)
+godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --hairtest
 
 # Fairy Flutter, Pounce Dash and Leaf Glide
 godot --headless --path . --fixed-fps 60 -- --fresh --abilitytest

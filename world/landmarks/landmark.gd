@@ -65,3 +65,48 @@ func axis_point(world_pos: Vector3) -> Vector3:
 
 func local_height(world_pos: Vector3) -> float:
 	return world_pos.y - global_position.y
+
+
+# ---------------------------------------------------------------------------
+# Up above: for cats with wings
+# ---------------------------------------------------------------------------
+
+## The treetop, roof or dome, as solid shapes (override). Nobody on paws ever gets there,
+## so it is only solid for a cat with wings: she can't vanish in it, and she can land on it.
+func _toppings() -> Array[Shape3D]:
+	return []
+
+
+func _top_body() -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Toppings"
+	body.collision_layer = Layers.HIGH
+	body.collision_mask = 0
+	for s in _toppings():
+		var cs := CollisionShape3D.new()
+		cs.shape = s
+		body.add_child(cs)
+	return body
+
+
+## A round thing given as rings round an upright axis: (height, radius) each.
+static func rounds(rings: PackedVector2Array, at := Vector3.ZERO, segs := 16) -> ConvexPolygonShape3D:
+	var pts := PackedVector3Array()
+	for r in rings:
+		if r.y < 0.01:
+			pts.append(at + Vector3(0.0, r.x, 0.0))
+			continue
+		for k in segs:
+			var a := TAU * k / segs
+			pts.append(at + Vector3(cos(a) * r.y, r.x, sin(a) * r.y))
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = pts
+	return hull
+
+
+static func blob(at: Vector3, r: float, squash := 1.0) -> ConvexPolygonShape3D:
+	var rings := PackedVector2Array()
+	for k in 8:
+		var a := PI * k / 7.0
+		rings.append(Vector2(-cos(a) * r * squash, sin(a) * r))
+	return rounds(rings, at, 12)

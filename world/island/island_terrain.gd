@@ -123,11 +123,17 @@ func make_level(x: float, z: float, radius: float) -> void:
 ## on the level spots: past their edge.
 func clear_of_level(x: float, z: float, room: float) -> Vector2:
 	var q := Vector2(x, z)
-	for l in _level:
-		var r: float = float(l.radius) + room
-		var off := q - (l.at as Vector2)
-		if off.length() < r:
-			q = (l.at as Vector2) + (off.normalized() if off.length() > 0.01 else Vector2.RIGHT) * sqrt(r * r + off.length_squared() * 0.5)
+	# (Off one spot it may land on the next one.)
+	for again in 8:
+		var moved := false
+		for l in _level:
+			var r: float = float(l.radius) + room
+			var off := q - (l.at as Vector2)
+			if off.length() < r:
+				q = (l.at as Vector2) + (off.normalized() if off.length() > 0.01 else Vector2.RIGHT) * sqrt(r * r + off.length_squared() * 0.5)
+				moved = true
+		if not moved:
+			break
 	return q
 
 
