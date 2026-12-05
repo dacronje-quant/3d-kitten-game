@@ -47,7 +47,11 @@ var showcase := false:
 		_showcase_free = false
 var showcase_distance := 3.8
 var showcase_h_offset := -0.75
+## Moves her up (negative) or down on screen while on show (the title menu's
+## cards sit under her).
+var showcase_v_offset := 0.0
 var _base_h_offset := 0.0
+var _base_v_offset := 0.0
 ## 0 = on her paws, 1 = flying.
 var _fly := 0.0
 var _trauma := 0.0
@@ -227,7 +231,8 @@ func _process(delta: float) -> void:
 		sy = (cos(_shake_t * 47.0) * 0.65 + sin(_shake_t * 29.0) * 0.35) * 0.14 * sh
 		_trauma = maxf(0.0, _trauma - delta * 1.9)
 	camera.h_offset = _base_h_offset + sx
-	camera.v_offset = sy
+	_base_v_offset = lerpf(_base_v_offset, showcase_v_offset if showcase else 0.0, 1.0 - exp(-delta * 4.0))
+	camera.v_offset = _base_v_offset + sy
 	var want_fov := SHOWCASE_FOV if showcase else (BASE_FOV + fov_boost + 3.0 * _fly + (7.0 if target._dash_t > 0.0 else 0.0) + clampf((hv.length() - 6.8) * 0.7, 0.0, 5.5))
 	camera.fov = lerpf(camera.fov, want_fov, 1.0 - exp(-delta * 6.0))
 	if showcase:
@@ -314,6 +319,16 @@ func _clear_length(at: Vector3, out: Vector3) -> float:
 	_probe.motion = out * far
 	var r := get_world_3d().direct_space_state.cast_motion(_probe)
 	return INF if r[0] >= 0.999 else maxf(r[0] * far - 0.12, 0.3)
+
+
+## How far the camera could stand back from her towards `out` (up to `most`) before
+## it meets something solid. (The title menu looks for open ground with it.)
+func room_towards(out: Vector3, most: float) -> float:
+	if open_air or not is_inside_tree():
+		return most
+	_probe.transform = Transform3D(Basis.IDENTITY, global_position)
+	_probe.motion = out * most
+	return get_world_3d().direct_space_state.cast_motion(_probe)[0] * most
 
 
 func _keep_clear(delta: float) -> void:

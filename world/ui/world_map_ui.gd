@@ -6,6 +6,8 @@ extends Control
 ## island (or steer to it) to see what's there.
 
 signal closed
+## Turn to this island's page of the Critter Book (its paw counter, or Y / C).
+signal book_wanted(place: String)
 
 const BIOME_COLORS := {
 	"home_meadow": Color(0.46, 0.80, 0.42),
@@ -41,6 +43,7 @@ var _islands: Array[Dictionary] = []   # [{id, pos: Vector2, radius: float}]
 var _table: MapTable
 var _pins: Control
 var _bg: ColorRect
+var _info_paw := Rect2()
 
 
 func _ready() -> void:
@@ -215,6 +218,10 @@ func _input(event: InputEvent) -> void:
 					Sfx.play("click")
 					closed.emit()
 					get_viewport().set_input_as_handled()
+			JOY_BUTTON_Y:
+				if _has_book():
+					book_wanted.emit(_selected)
+					get_viewport().set_input_as_handled()
 			JOY_BUTTON_DPAD_UP:
 				_step_selection(Vector2.UP)
 				get_viewport().set_input_as_handled()
@@ -243,6 +250,10 @@ func _input(event: InputEvent) -> void:
 				if _open_age > 0.12:
 					Sfx.play("click")
 					closed.emit()
+					get_viewport().set_input_as_handled()
+			KEY_C:
+				if _has_book():
+					book_wanted.emit(_selected)
 					get_viewport().set_input_as_handled()
 			KEY_LEFT, KEY_A:
 				_step_selection(Vector2.LEFT)
@@ -273,6 +284,15 @@ func _gui_input(event: InputEvent) -> void:
 		Sfx.play("click")
 		closed.emit()
 		return
+	if _has_book():
+		if _info_paw.size.x > 0.0 and _info_paw.grow(6.0).has_point(pos):
+			book_wanted.emit(_selected)
+			return
+		for isl in _islands:
+			var visited: bool = isl.id == "home_meadow" or Game.has_flag("visited_" + str(isl.id))
+			if visited and _paw_rect(isl).grow(8.0).has_point(pos - _pins.position):
+				book_wanted.emit(isl.id)
+				return
 	for isl in _islands:
 		var sp := _world_to_map(isl.pos) - Vector2(0, 14)
 		if pos.distance_to(sp) <= 64.0:
@@ -356,12 +376,36 @@ func _draw_pins() -> void:
 				UiTheme.draw_gloss_circle(_pins, bp, 6.5, UiTheme.GOLD, Color.WHITE, false, 0.0, 1.0)
 			else:
 				UiTheme.draw_disc(_pins, bp, 4.6, Color(1, 1, 1, 0.42))
+		# How many of its critters she has found (tap it to open the book there).
+		if _has_book() and visited:
+			_draw_paw_counter(_pins, _paw_rect(isl), id)
 		# A kitten still to rescue, a race medal won.
 		if RescueKitten.CATALOG.has(id) and not Game.rescued.has(RescueKitten.CATALOG[id].id):
 			KidUi.draw_icon(_pins, "heart", Vector2(sp.x + tw * 0.5 + 20.0, y - 8.0 + sin(_pulse_t * 4.0 + sp.x) * 2.0), 14.0, UiTheme.CORAL)
 		var medal := RaceDefs.medal_for(id)
 		if medal > 0:
 			RaceUiArt.draw_medal(_pins, Vector2(sp.x - tw * 0.5 - 24.0, y - 6.0), 18.0, medal, _pulse_t)
+
+
+## The Critter Book is there once she has found her first critter.
+func _has_book() -> bool:
+	return not Game.critters.is_empty()
+
+
+## An island's paw counter, under its name and yarn, in the pins' own coordinates.
+func _paw_rect(isl: Dictionary) -> Rect2:
+	var sp := _table.to_screen((isl.pos as Vector2) + Vector2(0, float(isl.radius) * MapTable.PLUMP * 0.92))
+	return Rect2(sp + Vector2(-46.0, 50.0), Vector2(92.0, 32.0))
+
+
+func _draw_paw_counter(canvas: CanvasItem, r: Rect2, id: String) -> void:
+	var n := Game.critter_count(id)
+	var done := n.y > 0 and n.x >= n.y
+	var fill := UiTheme.GOLD if done else Color(1.0, 0.97, 0.92, 0.95)
+	var ink := Color.WHITE if done else Color(0.52, 0.26, 0.08)
+	UiTheme.draw_story_rect(canvas, r, fill, Color.WHITE, int(r.size.y * 0.5), 4.0, {"border_w": 3, "shadow": 6})
+	KidUi.draw_icon(canvas, "paw", r.position + Vector2(r.size.y * 0.56, r.size.y * 0.46), r.size.y * 0.32, Color.WHITE if done else Color(0.94, 0.56, 0.30))
+	canvas.draw_string(UiTheme.font_bold(), Vector2(r.position.x + r.size.y * 0.95, r.position.y + r.size.y * 0.68), "%d/%d" % [n.x, n.y], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - r.size.y * 1.1, int(r.size.y * 0.56), ink)
 
 
 ## The chosen island: its landmark and name, her yarn there, whether its kitten is
@@ -400,7 +444,17 @@ func _draw_info(cr: Rect2, oc: Rect2) -> void:
 		x = kr.position.x - 14.0
 	var yr := Rect2(Vector2(x - 144.0, r.position.y + 14.0), Vector2(144.0, 62.0))
 	KidUi.draw_counter_pill(self, yr, "yarn", "%d/5" % Game.island_yarn(_selected), Color(1.0, 0.86, 0.50), Color(0.58, 0.30, 0.04), 30)
-	var room := yr.position.x - r.position.x - 118.0
+	var left := yr.position.x
+	_info_paw = Rect2()
+	if _has_book():
+		var n := Game.critter_count(_selected)
+		_info_paw = Rect2(Vector2(yr.position.x - 14.0 - 150.0, yr.position.y), Vector2(150.0, 62.0))
+		var done := n.y > 0 and n.x >= n.y
+		KidUi.draw_counter_pill(self, _info_paw, "paw", "%d/%d" % [n.x, n.y], UiTheme.GOLD if done else Color(1.0, 0.76, 0.56), Color(0.56, 0.26, 0.06), 28)
+		if Game.gamepad_mode:
+			UiTheme.draw_pad_badge(self, _info_paw.position + Vector2(_info_paw.size.x - 8.0, 6.0), "Y", 14.0)
+		left = _info_paw.position.x
+	var room := left - r.position.x - 118.0
 	var name := str(TITLES.get(_selected, "Home Meadow"))
 	var fs := UiTheme.fit_size(name, 40, room)
 	UiTheme.draw_puffy(self, Vector2(r.position.x + 104.0, cy + fs * 0.36), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lerp(Color.WHITE, 0.15), col.darkened(0.66), {"sticker": true, "shadow": 0.1})

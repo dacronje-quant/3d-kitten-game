@@ -1,7 +1,12 @@
 extends Node
 ## Autoload "Game": coins, Golden Yarn Balls, collected items and flags, with a
-## crash-safe save (user://save.json, written via a temp file plus a .bak copy).
-## Run with `-- --fresh` to start without loading or writing a save.
+## crash-safe save (written via a temp file plus a .bak copy).
+##
+## Three saved games sit side by side (user://save_1.json .. save_3.json, picked on
+## the title menu); user://slots.json remembers the one played last. A save.json
+## from before there were three becomes game 1 (a copy: save.json is never changed).
+## Run with `-- --fresh` to start without loading or writing a save, or with
+## `-- --saves=<dir>` to keep the saves in user://<dir>/ instead (tests).
 
 signal coins_changed(total: int)
 signal yarn_changed(total: int)
@@ -16,8 +21,14 @@ signal badge_unlocked(badge_id: String, title: String, subtitle: String)
 signal ride_changed
 signal input_mode_changed(is_gamepad: bool)
 signal settings_changed
+## A hidden critter was found for the first time (see Critter).
+signal critter_found(id: String)
 
-const SAVE_PATH := "user://save.json"
+## How many saved games there are room for.
+const SLOTS := 3
+## The one save there was before (now game 1).
+const OLD_SAVE := "save.json"
+const DEFAULT_BREED := "res://kittens/breeds/ginger_tabby.tres"
 const DEFAULT_SETTINGS := {
 	"easy_mode": false,
 	"fps_120": false,
@@ -41,6 +52,10 @@ var equipped: Dictionary = {}
 ## Rescued hidden kittens & Roblox-style badges.
 var badges: Dictionary = {}
 var rescued: Dictionary = {}
+## Hidden critters she has found: id -> when (unix seconds). See CritterCatalog.
+var critters: Dictionary = {}
+## Legendary quests: critter id -> the tokens touched so far (a bit each).
+var critter_steps: Dictionary = {}
 ## Sea rides and skins she has unlocked + currently chosen ride.
 var unlocked_rides: Dictionary = {"dolphin": true}
 var unlocked_ride_skins: Dictionary = {"classic": true}
@@ -52,7 +67,7 @@ var current_island := "home_meadow":
 		if v != current_island:
 			current_island = v
 			island_changed.emit(v)
-var player_breed := "res://kittens/breeds/ginger_tabby.tres"
+var player_breed := DEFAULT_BREED
 ## Customised kitten currently active (KittenBreed.to_dict()).
 var custom_breed: Dictionary = {}
 ## Her saved Cat Creator kitten, never overwritten by Morph Pads.
@@ -60,11 +75,21 @@ var saved_my_cat: Dictionary = {}
 ## Her look and clothes from before Kittycorn's magic ({} = she isn't under it).
 var before_magic: Dictionary = {}
 var fresh := false
+## The saved game being played: 1 to SLOTS, or 0 before one is picked (then
+## nothing is loaded; the first save goes into the first free one).
+var slot := 0
+## Where the saves live.
+var save_dir := "user://"
+## A game was just picked on the title menu and the world rebuilt for it, so the
+## menu doesn't come up again.
+var skip_title := false
 var gamepad_mode := false
 var active_joypad := 0
 var settings: Dictionary = DEFAULT_SETTINGS.duplicate()
 
 var _cli_breed := false
+## The save.json from before there were three games is done with (see _move_old_save).
+var _old_done := false
 var _dirty := false
 var _save_timer := 0.0
 var _hit_stop_active := false
@@ -81,12 +106,22 @@ func _ready() -> void:
 			_cli_breed = true
 			if a.ends_with("kittycorn"):
 				flags["kittycorn"] = true
+		elif a.begins_with("--saves="):
+			save_dir = "user://%s/" % a.substr(8).trim_suffix("/")
+			DirAccess.make_dir_recursive_absolute(save_dir)
 	if not fresh:
-		load_game()
+		_move_old_save()
+		slot = _last_slot()
+		if slot > 0:
+			load_game()
 	if fresh and "--allitems" in OS.get_cmdline_user_args():
 		# Screenshots and icon checks: own every outfit (never saved, --fresh only).
 		for it in OutfitCatalog.items():
 			owned[it.id] = true
+	if fresh and "--allcritters" in OS.get_cmdline_user_args():
+		# The full Critter Book, for looking at it (never saved, --fresh only).
+		for c in CritterCatalog.ALL:
+			critters[c.id] = 0
 	apply_settings.call_deferred()
 
 
@@ -482,6 +517,61 @@ func rescue_kitten(rescue_id: String, badge_id: String, badge_title: String, kit
 	return true
 
 
+## Coins and XP for finding a critter, by its stars (see docs/CRITTERS_PLAN.md).
+const CRITTER_COINS := [0, 2, 4, 8, 20]
+const CRITTER_XP := [0, 15, 30, 50, 120]
+const CRITTER_SET_BADGES := [["critters_real", "Nature Explorer"], ["critters_legend", "Legend Keeper"], ["critters_wonder", "Wonder Finder"]]
+
+
+func has_critter(id: String) -> bool:
+	return critters.has(id)
+
+
+## Counts her into the Critter Book (once): coins, XP and any set badge. True if new.
+## The pop, the photo and outfit rewards are the Critter's and the HUD's to show.
+func find_critter(id: String) -> bool:
+	var info := CritterCatalog.by_id(id)
+	if info.is_empty() or critters.has(id):
+		return false
+	critters[id] = int(Time.get_unix_time_from_system())
+	var stars := clampi(int(info.stars), 1, 4)
+	add_coins(CRITTER_COINS[stars])
+	add_xp(CRITTER_XP[stars])
+	critter_found.emit(id)
+	var kind := int(info.kind)
+	var of_kind := critter_count("", kind)
+	if of_kind.x == of_kind.y:
+		unlock_badge(CRITTER_SET_BADGES[kind][0], CRITTER_SET_BADGES[kind][1], "Every %s critter!" % CritterCatalog.KIND_NAMES[kind])
+	if critters.size() >= CritterCatalog.ALL.size():
+		unlock_badge("critters_all", "Keeper of the Isles", "All 100 friends!")
+	_mark_dirty(0.0)
+	return true
+
+
+## How many critters she has found and how many there are: in one place (or "" for
+## everywhere) and of one kind (or -1 for every kind).
+func critter_count(place := "", kind := -1) -> Vector2i:
+	var got := 0
+	var all := 0
+	for c in CritterCatalog.ALL:
+		if (place != "" and c.place != place) or (kind >= 0 and int(c.kind) != kind):
+			continue
+		all += 1
+		if critters.has(c.id):
+			got += 1
+	return Vector2i(got, all)
+
+
+## Marks token `k` of a legendary's quest as touched. True if it wasn't yet.
+func touch_critter_token(id: String, k: int) -> bool:
+	var bits := int(critter_steps.get(id, 0))
+	if bits & (1 << k):
+		return false
+	critter_steps[id] = bits | (1 << k)
+	_mark_dirty(0.0)
+	return true
+
+
 func _mark_dirty(delay: float) -> void:
 	_dirty = true
 	_save_timer = delay if _save_timer <= 0.0 else minf(_save_timer, delay)
@@ -491,8 +581,14 @@ func save_game() -> void:
 	_dirty = false
 	if fresh:
 		return
+	if slot <= 0:
+		# Playing before a game was picked (tests, --skip-creator): the first free one.
+		slot = maxi(1, free_slot())
+		_write_slots()
+	var path := slot_path(slot)
 	var data := {
 		"version": 2,
+		"played": int(Time.get_unix_time_from_system()),
 		"coins": coins,
 		"yarn": yarn,
 		"xp": xp,
@@ -504,6 +600,8 @@ func save_game() -> void:
 		"equipped": equipped,
 		"badges": badges,
 		"rescued": rescued,
+		"critters": critters,
+		"critter_steps": critter_steps,
 		"unlocked_rides": unlocked_rides,
 		"unlocked_ride_skins": unlocked_ride_skins,
 		"selected_ride": selected_ride,
@@ -514,61 +612,260 @@ func save_game() -> void:
 		"before_magic": before_magic,
 		"settings": settings,
 	}
-	var tmp := SAVE_PATH + ".tmp"
+	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_warning("Save failed: %s" % error_string(FileAccess.get_open_error()))
 		return
 	f.store_string(JSON.stringify(data))
 	f.close()
-	var dir := DirAccess.open("user://")
-	if dir.file_exists(SAVE_PATH.get_file()):
-		dir.copy(SAVE_PATH, SAVE_PATH + ".bak")
-	dir.rename(tmp, SAVE_PATH)
+	var dir := DirAccess.open(save_dir)
+	if dir == null:
+		return
+	if dir.file_exists(path.get_file()):
+		dir.copy(path, path + ".bak")
+	dir.rename(tmp, path)
 
 
+## Loads the saved game in `slot` (nothing happens if there's none).
 func load_game() -> void:
-	for path in [SAVE_PATH, SAVE_PATH + ".bak"]:
-		if not FileAccess.file_exists(path):
-			continue
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if data is Dictionary:
-			coins = int(data.get("coins", 0))
-			yarn = int(data.get("yarn", 0))
-			xp = int(data.get("xp", 0))
-			level = maxi(1, int(data.get("level", 1)))
-			collected = data.get("collected", {})
-			flags = data.get("flags", {})
-			yarn_ids = data.get("yarn_ids", {})
-			owned = data.get("owned", {})
-			equipped = data.get("equipped", {})
-			var bg: Variant = data.get("badges", {})
-			badges = bg if bg is Dictionary else {}
-			var rs: Variant = data.get("rescued", {})
-			rescued = rs if rs is Dictionary else {}
-			var ur: Variant = data.get("unlocked_rides", {"dolphin": true})
-			unlocked_rides = ur if ur is Dictionary else {"dolphin": true}
-			unlocked_rides["dolphin"] = true
-			var us: Variant = data.get("unlocked_ride_skins", {"classic": true})
-			unlocked_ride_skins = us if us is Dictionary else {"classic": true}
-			unlocked_ride_skins["classic"] = true
-			selected_ride = str(data.get("selected_ride", "dolphin"))
-			if not unlocked_rides.has(selected_ride):
-				selected_ride = "dolphin"
-			selected_ride_skin = str(data.get("selected_ride_skin", "classic"))
-			if not unlocked_ride_skins.has(selected_ride_skin):
-				selected_ride_skin = "classic"
-			player_breed = data.get("player_breed", player_breed)
-			var cb: Variant = data.get("custom_breed", {})
-			custom_breed = cb if cb is Dictionary else {}
-			var smc: Variant = data.get("saved_my_cat", {})
-			saved_my_cat = smc if smc is Dictionary else {}
-			var bm: Variant = data.get("before_magic", {})
-			before_magic = bm if bm is Dictionary else {}
-			settings = DEFAULT_SETTINGS.duplicate()
-			var st: Variant = data.get("settings", {})
-			if st is Dictionary:
-				for k in DEFAULT_SETTINGS:
-					if (st as Dictionary).has(k):
-						settings[k] = (st as Dictionary)[k]
-			return
+	if slot <= 0:
+		return
+	var data: Variant = _read_slot(slot)
+	if data is Dictionary:
+		coins = int(data.get("coins", 0))
+		yarn = int(data.get("yarn", 0))
+		xp = int(data.get("xp", 0))
+		level = maxi(1, int(data.get("level", 1)))
+		collected = data.get("collected", {})
+		flags = data.get("flags", {})
+		yarn_ids = data.get("yarn_ids", {})
+		owned = data.get("owned", {})
+		equipped = data.get("equipped", {})
+		var bg: Variant = data.get("badges", {})
+		badges = bg if bg is Dictionary else {}
+		var rs: Variant = data.get("rescued", {})
+		rescued = rs if rs is Dictionary else {}
+		var cr: Variant = data.get("critters", {})
+		critters = cr if cr is Dictionary else {}
+		var cs: Variant = data.get("critter_steps", {})
+		critter_steps = cs if cs is Dictionary else {}
+		var ur: Variant = data.get("unlocked_rides", {"dolphin": true})
+		unlocked_rides = ur if ur is Dictionary else {"dolphin": true}
+		unlocked_rides["dolphin"] = true
+		var us: Variant = data.get("unlocked_ride_skins", {"classic": true})
+		unlocked_ride_skins = us if us is Dictionary else {"classic": true}
+		unlocked_ride_skins["classic"] = true
+		selected_ride = str(data.get("selected_ride", "dolphin"))
+		if not unlocked_rides.has(selected_ride):
+			selected_ride = "dolphin"
+		selected_ride_skin = str(data.get("selected_ride_skin", "classic"))
+		if not unlocked_ride_skins.has(selected_ride_skin):
+			selected_ride_skin = "classic"
+		player_breed = data.get("player_breed", player_breed)
+		var cb: Variant = data.get("custom_breed", {})
+		custom_breed = cb if cb is Dictionary else {}
+		var smc: Variant = data.get("saved_my_cat", {})
+		saved_my_cat = smc if smc is Dictionary else {}
+		var bm: Variant = data.get("before_magic", {})
+		before_magic = bm if bm is Dictionary else {}
+		settings = DEFAULT_SETTINGS.duplicate()
+		var st: Variant = data.get("settings", {})
+		if st is Dictionary:
+			for k in DEFAULT_SETTINGS:
+				if (st as Dictionary).has(k):
+					settings[k] = (st as Dictionary)[k]
+
+
+# ---------------------------------------------------------------------------
+# Saved games
+# ---------------------------------------------------------------------------
+
+func slot_path(n: int) -> String:
+	return save_dir + "save_%d.json" % n
+
+
+func has_slot(n: int) -> bool:
+	return FileAccess.file_exists(slot_path(n)) or FileAccess.file_exists(slot_path(n) + ".bak")
+
+
+## The first saved game that's still empty (0 = all of them are taken).
+func free_slot() -> int:
+	for n in range(1, SLOTS + 1):
+		if not has_slot(n):
+			return n
+	return 0
+
+
+## What the title menu shows for saved game `n` ({} when it's empty): her cat's
+## name and look, and how far she has got.
+func slot_info(n: int) -> Dictionary:
+	var data: Variant = _read_slot(n)
+	if not data is Dictionary:
+		return {}
+	var d := data as Dictionary
+	var look: Variant = d.get("custom_breed", {})
+	var nm := ""
+	if look is Dictionary and not (look as Dictionary).is_empty():
+		nm = str((look as Dictionary).get("display_name", ""))
+	else:
+		look = str(d.get("player_breed", DEFAULT_BREED))
+		var b: KittenBreed = load(str(look)) as KittenBreed if ResourceLoader.exists(str(look)) else null
+		nm = b.display_name if b else ""
+	var fl: Variant = d.get("flags", {})
+	var count := func(key: String) -> int:
+		var v: Variant = d.get(key, {})
+		return (v as Dictionary).size() if v is Dictionary else 0
+	return {
+		"name": nm if nm != "" else "Kitty",
+		"look": look,
+		"yarn": int(d.get("yarn", 0)),
+		"level": maxi(1, int(d.get("level", 1))),
+		"coins": int(d.get("coins", 0)),
+		"critters": count.call("critters"),
+		"rescued": count.call("rescued"),
+		"played": int(d.get("played", 0)),
+		"made_cat": fl is Dictionary and (fl as Dictionary).has("created_cat"),
+	}
+
+
+## Plays saved game `n` from now on: loads it, or starts a new game there if it's
+## empty (keeping the sound and screen settings). The world is built from this
+## state, so the caller rebuilds the scene unless `n` was already the one loaded.
+func use_slot(n: int) -> void:
+	if n == slot and has_slot(n):
+		return
+	if _dirty and slot > 0:
+		save_game()
+	var keep := settings.duplicate()
+	_reset()
+	slot = n
+	if has_slot(n):
+		load_game()
+	else:
+		settings = keep
+	_write_slots()
+	apply_settings()
+	coins_changed.emit(coins)
+	yarn_changed.emit(yarn)
+
+
+## Deletes saved game `n` for good (the title menu asks first). If it was the
+## one loaded, nothing is loaded now until she picks one.
+func delete_slot(n: int) -> void:
+	if fresh:
+		return
+	var dir := DirAccess.open(save_dir)
+	if dir:
+		for ext in ["", ".bak", ".tmp"]:
+			if dir.file_exists(slot_path(n).get_file() + ext):
+				dir.remove(slot_path(n).get_file() + ext)
+	if n == slot:
+		var keep := settings.duplicate()
+		_reset()
+		settings = keep
+		slot = 0
+	if n == 1:
+		# (So an old save.json doesn't bring it back.)
+		_old_done = true
+	_write_slots()
+
+
+## Everything a saved game holds, back to how a new game starts.
+func _reset() -> void:
+	_dirty = false
+	_save_timer = 0.0
+	coins = 0
+	yarn = 0
+	xp = 0
+	level = 1
+	collected = {}
+	flags = {}
+	yarn_ids = {}
+	owned = {}
+	equipped = {}
+	badges = {}
+	rescued = {}
+	critters = {}
+	critter_steps = {}
+	unlocked_rides = {"dolphin": true}
+	unlocked_ride_skins = {"classic": true}
+	selected_ride = "dolphin"
+	selected_ride_skin = "classic"
+	if not _cli_breed:
+		player_breed = DEFAULT_BREED
+	custom_breed = {}
+	saved_my_cat = {}
+	before_magic = {}
+	settings = DEFAULT_SETTINGS.duplicate()
+	current_island = "home_meadow"
+
+
+## The saved game's data (its .bak if the main file is broken), or null.
+func _read_slot(n: int) -> Variant:
+	if n <= 0:
+		return null
+	for path in [slot_path(n), slot_path(n) + ".bak"]:
+		if FileAccess.file_exists(path):
+			var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if data is Dictionary:
+				return data
+	return null
+
+
+## slots.json: {"last": the game played last, "old_done": see _move_old_save}.
+func _meta() -> Dictionary:
+	if FileAccess.file_exists(save_dir + "slots.json"):
+		var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_dir + "slots.json"))
+		if m is Dictionary:
+			return m
+	return {}
+
+
+## The game played last, if it's still there; else the first one there is; else 0.
+func _last_slot() -> int:
+	var last := int(_meta().get("last", 0))
+	if last >= 1 and last <= SLOTS and has_slot(last):
+		return last
+	for n in range(1, SLOTS + 1):
+		if has_slot(n):
+			return n
+	return 0
+
+
+func _write_slots() -> void:
+	if fresh:
+		return
+	var f := FileAccess.open(save_dir + "slots.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"last": slot, "old_done": _old_done}))
+		f.close()
+
+
+## From before there were three saved games: the one save.json becomes game 1.
+## save.json itself is never changed. Until game 1 has been played on this version
+## (or deleted), a save.json newer than game 1 is copied in again, so nothing is lost
+## on a computer where an older build of the game is still played on it too.
+func _move_old_save() -> void:
+	var meta := _meta()
+	_old_done = bool(meta.get("old_done", false))
+	var old := save_dir + OLD_SAVE
+	if _old_done or not FileAccess.file_exists(old):
+		return
+	var one: Variant = _read_slot(1)
+	if one is Dictionary and (one as Dictionary).has("played"):
+		# Game 1 is this version's own now (only it writes "played").
+		_old_done = true
+		_write_slots()
+		return
+	if FileAccess.file_exists(slot_path(1)) and FileAccess.get_modified_time(slot_path(1)) >= FileAccess.get_modified_time(old):
+		return
+	var dir := DirAccess.open(save_dir)
+	if dir == null:
+		return
+	for ext in ["", ".bak"]:
+		if dir.file_exists(OLD_SAVE + ext):
+			dir.copy(old + ext, slot_path(1) + ext)
+	if meta.is_empty():
+		slot = 1
+		_write_slots()

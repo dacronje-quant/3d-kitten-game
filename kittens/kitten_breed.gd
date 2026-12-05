@@ -136,7 +136,7 @@ func _hash_props(material: bool) -> int:
 	return hash(values)
 
 
-## Plain dictionary form for save files (user://save.json).
+## Plain dictionary form for save files (user://save_1.json .. save_3.json).
 func to_dict() -> Dictionary:
 	var d := {}
 	for prop in editable_props():

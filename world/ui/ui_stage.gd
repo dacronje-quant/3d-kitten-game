@@ -208,6 +208,18 @@ static func my_cat() -> String:
 	return "cat:me:%d" % hash(_her_breed().to_dict())
 
 
+## Cats that aren't loaded: a saved game's (key -> its custom look or breed path).
+static var _looks: Dictionary = {}
+
+
+## The portrait of a cat from its look: a KittenBreed.to_dict(), or a breed's path
+## (a saved game's cat on the title menu).
+static func cat_look(look: Variant) -> String:
+	var key := "cat:look:%d" % hash(look)
+	_looks[key] = look
+	return key
+
+
 static func build_prop(what: String, live := false) -> Node3D:
 	if what.begins_with("course:"):
 		var d := RaceDiorama.new()
@@ -225,7 +237,18 @@ static func build_prop(what: String, live := false) -> Node3D:
 	if what.begins_with("cat:"):
 		var root := Node3D.new()
 		var k := Kitten.new()
-		k.breed = _her_breed() if what.begins_with("cat:me:") else load(KittenBreed.path_of(what.substr(4))) as KittenBreed
+		if what.begins_with("cat:me:"):
+			k.breed = _her_breed()
+		elif what.begins_with("cat:look:"):
+			var look: Variant = _looks.get(what, "")
+			if look is Dictionary:
+				k.breed = KittenBreed.from_dict(look)
+			elif ResourceLoader.exists(str(look)):
+				k.breed = load(str(look)) as KittenBreed
+			else:
+				k.breed = load(Game.DEFAULT_BREED) as KittenBreed
+		else:
+			k.breed = load(KittenBreed.path_of(what.substr(4))) as KittenBreed
 		k.alive = false
 		k.fur_quality = 1
 		k.anim = Kitten.Anim.SIT
@@ -234,6 +257,13 @@ static func build_prop(what: String, live := false) -> Node3D:
 	if what.begins_with("ride:"):
 		var part := what.split(":")
 		return _ride(part[1], part[2] if part.size() > 2 else Game.selected_ride_skin)
+	if what.begins_with("critter:"):
+		# A hidden critter, a little turned so its face and side both show.
+		var root := Node3D.new()
+		var m := CritterModels.build(what.substr(8))
+		m.rotation.y = 0.5
+		root.add_child(m)
+		return root
 	if what.begins_with("medal"):
 		return Text3D.medal(int(what.substr(5)))
 	match what:
@@ -538,7 +568,7 @@ void fragment() {
 			img.fix_alpha_edges()
 			img.generate_mipmaps()
 			UiStage._shots[what] = ImageTexture.create_from_image(img)
-			if not what.begins_with("cat:me"):
+			if not what.begins_with("cat:me") and not what.begins_with("cat:look"):
 				UiPictures.made("shot_" + what, img)
 		else:
 			# This device hands back blanks: callers keep their 2D drawing.

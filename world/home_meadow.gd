@@ -56,9 +56,21 @@ extends Node3D
 ##   --controllertest        verify gamepad actions, touch auto-hide, camera pitch/zoom, B cancel/dash, EmoteWheel, WorldMap & Copy Teacher (PASS/FAIL)
 ##   --school=stop_go        warp straight into a Cat School Sky Schoolyard mini-game (stop_go|copy_teacher|color_dash)
 ##   --emotewheel            open the Emote Wheel on startup (for screenshots)
-##   --skip-creator          jump straight into Home Meadow without the startup Cat Creator
+##   --skip-creator          jump straight into Home Meadow without the title menu or Cat Creator
+##   --title                 show the title menu (three saved games) even with --fresh or --shot
+##                           (--title=delete:2 opens "delete game 2?", --title=pad the pad focus ring)
+##   --saves=DIR             keep the saved games in user://DIR/ (tests and screenshots; Game)
+##   --slottest              (with --saves=DIR) the saved games and the title menu: new, play,
+##                           delete, switching games rebuilds the world (PASS/FAIL; deletes DIR's saves)
 ##   --ride=turtle           start riding that sea friend off the dock (dolphin/turtle/whale)
 ##   --wardrobe              start with the wardrobe open where she stands (screenshots)
+##   --crittertest[=place]   find all 100 hidden critters for real: needs, times, quests, counts (PASS/FAIL)
+##   --critterscan[=place]   every critter and quest token stands on something solid (PASS/FAIL)
+##   --critterbook[=place|critter:id]   open the Critter Book (or a page of it) for screenshots
+##   --critters=N            start with N critters found (with --fresh; or --allcritters for all 100)
+##   --critterview=ID        stand by critter ID where it lives (with --island=its place; --shot=PATH)
+##   --critterpop=ID         find critter ID after a moment (the "found one!" card), for screenshots
+##                           (with --shot=PATH --popshot=SECONDS: the shot that long after the find)
 
 @export var music_track := "home_meadow"
 ## How far from the middle still counts as "on Home Meadow".
@@ -154,6 +166,7 @@ func _ready() -> void:
 	# Sea friends come from the start: a fin by the dock shows the way.
 	_show_dolphin_hint()
 	_setup_wave1_props()
+	_spawn_critters()
 	# Nothing flies past right in front of the camera.
 	var fade := CamFade.new()
 	fade.name = "CamFade"
@@ -168,6 +181,9 @@ func _ready() -> void:
 
 
 func _apply_args() -> void:
+	# (Taken before anything below waits.)
+	var picked := Game.skip_title
+	Game.skip_title = false
 	if args.has("island"):
 		var isl := streamer.ensure_loaded(str(args.island))
 		if isl == null:
@@ -257,6 +273,57 @@ func _apply_args() -> void:
 			return
 		var hair_ok: bool = await kc.run()
 		get_tree().quit(0 if hair_ok else 1)
+	if args.has("critters"):
+		# Some found already, for looking at the book half full.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		var ids := CritterCatalog.ids()
+		for i in mini(int(args.critters), ids.size()):
+			var k := rng.randi_range(i, ids.size() - 1)
+			var id := ids[k]
+			ids[k] = ids[i]
+			ids[i] = id
+			Game.critters[id] = 0 if i > 2 else int(Time.get_unix_time_from_system())
+			# (She has been wherever she found one.)
+			Game.set_flag("visited_" + str(CritterCatalog.by_id(id).place))
+	if args.has("crittertest") or args.has("critterscan"):
+		var ct := CritterTest.new()
+		ct.meadow = self
+		ct.player = player
+		ct.streamer = streamer
+		var which: Variant = args.get("crittertest", args.get("critterscan"))
+		ct.only = str(which) if which is String else ""
+		add_child(ct)
+		await get_tree().create_timer(0.5).timeout
+		var critters_ok := false
+		if args.has("critterscan"):
+			critters_ok = await ct.scan()
+		else:
+			critters_ok = await ct.run()
+		get_tree().quit(0 if critters_ok else 1)
+	if args.has("critterbook"):
+		# The Critter Book, for screenshots: --critterbook, --critterbook=beach_bay,
+		# --critterbook=critter:kraken
+		await get_tree().create_timer(0.4).timeout
+		var at: Variant = args.critterbook
+		player.toggle_critter_book()
+		if at is String and str(at).begins_with("critter:"):
+			player._book_ui.open_critter(str(at).substr(8))
+		elif at is String:
+			player._book_ui.open_at(str(at))
+	if args.has("critterview"):
+		# One critter where it lives, her standing by it, for screenshots:
+		# --critterview=ID (--island=its place) --shot=PATH. --allcritters: found.
+		_critter_view(str(args.critterview))
+	if args.has("critterpop"):
+		# The "found one!" card flying into the book, for screenshots.
+		await get_tree().create_timer(0.6).timeout
+		Game.find_critter(str(args.critterpop))
+		if args.has("popshot"):
+			# --popshot=SECONDS: the screenshot that long after the find.
+			await get_tree().create_timer(float(args.popshot)).timeout
+			_save_shot()
+			get_tree().quit()
 	if args.has("stucktest"):
 		_stuck_test()
 	if args.has("wardrobetest"):
@@ -422,14 +489,45 @@ func _apply_args() -> void:
 			var spot := get_node_or_null("CatCreator") as CatCreatorSpot
 			if spot and spot.ui:
 				spot.ui._select_tab(int(args.get("creator-tab")))
+	elif picked:
+		# A game was just picked on the title menu and the world built again for it:
+		# straight into it (a new game starts by making her cat).
+		if not Game.has_flag("created_cat"):
+			player.open_cat_creator.call_deferred(true)
+	elif args.has("title"):
+		# The title menu even with --fresh, --shot... (for screenshots: --title=delete:2
+		# asks to delete game 2, --title=pad shows the pad's focus ring)
+		player.open_title_menu.call_deferred()
+		if args.title is String:
+			await get_tree().create_timer(0.4).timeout
+			var spot := player.activity as TitleSpot
+			if spot and spot.ui and str(args.title).begins_with("delete:"):
+				spot.ui._activate(spot.ui._find("bin", int(str(args.title).get_slice(":", 1))))
+			elif spot and spot.ui and args.title == "pad":
+				spot.ui._show_focus = true
 	elif not _should_skip_startup_creator():
-		player.open_cat_creator.call_deferred(true)
+		_startup()
 	if args.has("bot"):
 		_start_bot()
 	if args.has("perf"):
 		var probe := PerfProbe.new()
 		probe.frames = int(args.get("perf-frames", 300))
 		add_child(probe)
+	if args.has("slottest"):
+		var stt := SlotTest.new()
+		stt.meadow = self
+		stt.player = player
+		add_child(stt)
+		stt.run()
+
+
+## How the game starts: the title menu, with her three saved games. (With --fresh
+## there are none, so it's the Cat Creator as it always was; --title shows the menu.)
+func _startup() -> void:
+	if Game.fresh:
+		player.open_cat_creator.call_deferred(true)
+	else:
+		player.open_title_menu.call_deferred()
 
 
 func _should_skip_startup_creator() -> bool:
@@ -437,7 +535,8 @@ func _should_skip_startup_creator() -> bool:
 		"travel", "cannontest", "abilitytest", "flytest", "flyfilm", "hairtest", "hairfilm", "kittycorntest", "kittycornfilm", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
 		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
 		"race", "racetest", "racebot", "menutaptest", "bake-all", "overlapscan", "groundscan", "arrivetest", "strolltest", "flickerprobe", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
-		"emotewheel", "worldmap", "settings", "ridepicker", "teacher", "toast", "schoolplay", "schoolwin", "ride", "wardrobe", "skip-creator", "noui", "perf", "place"]:
+		"emotewheel", "worldmap", "settings", "ridepicker", "teacher", "toast", "schoolplay", "schoolwin", "ride", "wardrobe", "skip-creator", "noui", "perf", "place",
+		"crittertest", "critterscan", "critterbook", "critterpop", "critterview", "slottest"]:
 		if args.has(k):
 			return true
 	return false
@@ -495,17 +594,61 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	if args.has("shot") and not args.has("bot"):
+	if args.has("shot") and not args.has("bot") and not args.has("critterview"):
 		_frames += 1
 		if _frames == int(args.get("frames", 90)):
 			_save_shot()
 			get_tree().quit()
 
 
+func _critter_view(id: String) -> void:
+	var c: Critter
+	for i in 600:
+		for n in get_tree().get_nodes_in_group("critters"):
+			if (n as Critter).critter_id == id:
+				c = n
+		if c:
+			break
+		await get_tree().process_frame
+	if c == null:
+		push_error("no critter %s here (add --island=its place)" % id)
+		get_tree().quit(1)
+		return
+	var ct := CritterTest.new()
+	ct.meadow = self
+	ct.player = player
+	ct.streamer = streamer
+	add_child(ct)
+	ct._stand_by(c)
+	# A camera off to one side (--cv-angle=degrees from its front), so her kitten
+	# doesn't stand in the way, pulled in if a wall is behind it.
+	var mid := c.middle()
+	var front := c.global_transform.basis.z
+	front.y = 0.0
+	front = front.normalized() if front.length() > 0.01 else Vector3.BACK
+	var dir := front.rotated(Vector3.UP, deg_to_rad(float(args.get("cv-angle", 55.0))))
+	var dist := maxf(2.4, 1.4 + c.height() * 2.4)
+	var want := mid + (dir + Vector3.UP * 0.38).normalized() * dist
+	var q := PhysicsRayQueryParameters3D.create(mid, want, Layers.WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		want = mid.lerp(hit.position as Vector3, 0.85)
+	var cam := Camera3D.new()
+	cam.fov = 50.0
+	add_child(cam)
+	cam.global_position = want
+	cam.look_at(mid.lerp(player.global_position + Vector3.UP * 0.3, 0.25))
+	cam.make_current()
+	if args.has("shot"):
+		await get_tree().create_timer(float(args.get("shot-delay", 2.5))).timeout
+		_save_shot()
+		get_tree().quit()
+
+
 func _save_shot() -> void:
 	var img := get_viewport().get_texture().get_image()
 	var err := img.save_png(str(args.shot))
-	print("screenshot ", args.shot, " -> ", error_string(err))
+	print("screenshot ", args.shot, " -> ", error_string(err), " (%.1f s in)" % (Time.get_ticks_msec() / 1000.0))
 
 
 ## Lets the bot fetch the two hand-placed Golden Yarn Balls (roof and sea rock).
@@ -709,6 +852,52 @@ func _show_dolphin_hint() -> void:
 	var bob := fin.create_tween().set_loops()
 	bob.tween_property(fin, "position:y", 0.3, 0.8).set_trans(Tween.TRANS_SINE)
 	bob.tween_property(fin, "position:y", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+
+
+## The hidden critters of Home Meadow and the open sea (see CritterSpots): built on a
+## worker thread, then set down where they live.
+func _spawn_critters() -> void:
+	var ids := CritterSpots.ids_on("home_meadow")
+	ids.append_array(CritterSpots.ids_on("whisker_sea"))
+	CritterKit.material()
+	var built := {}
+	await Background.run(func() -> void:
+		for id in ids:
+			built[id] = CritterModels.build(id), "critters")
+	if not is_inside_tree():
+		return
+	var root := Node3D.new()
+	root.name = "Critters"
+	add_child(root)
+	var used: Array = []
+	var perches := CritterPlaces.platforms([climb])
+	var hub := ($HubLanding as Node3D).global_position
+	for id in ids:
+		var spec := str(CritterSpots.spot(id).get("at", ""))
+		var p := spec.split(":")
+		var at := Vector3.ZERO
+		var perched := false
+		var xf := Transform3D.IDENTITY
+		match p[0]:
+			"climb":
+				var g: Variant = CritterPlaces.perch(perches, float(p[1]), used)
+				if g != null:
+					xf = g
+					perched = true
+				else:
+					at = Vector3(4.0, 8.0, -4.0)
+			"node":
+				var n := get_node_or_null(p[1]) as Node3D
+				at = n.to_global(Vector3(float(p[2]), float(p[3]), float(p[4]))) if n else Vector3(0, 8, 0)
+			_:
+				at = Vector3(float(p[1]), float(p[2]), float(p[3]))
+		if not perched:
+			# (The puffin's rock stands in the sea: nothing under it to land on.)
+			if at.y > Dolphin.SEA_Y + 0.01 and str(CritterSpots.spot(id).get("prop", "")) != "rock":
+				at = CritterPlaces.snap_down(get_world_3d(), at)
+			var look := hub - at
+			xf = Transform3D(Basis(Vector3.UP, atan2(look.x, look.z)), at)
+		root.add_child(CritterPlaces.make(id, xf, built.get(id), perched))
 
 
 func _setup_environment() -> void:

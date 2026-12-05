@@ -67,6 +67,7 @@ func _ready() -> void:
 	Game.toast.connect(_on_toast)
 	Game.item_unlocked.connect(_on_item_unlocked)
 	Game.input_mode_changed.connect(_on_input_mode_changed)
+	Game.critter_found.connect(_on_critter_found)
 	_coins.text = str(Game.coins)
 	_update_yarn()
 	var pr := Game.xp_progress()
@@ -93,6 +94,8 @@ func _exit_tree() -> void:
 		Game.item_unlocked.disconnect(_on_item_unlocked)
 	if Game.input_mode_changed.is_connected(_on_input_mode_changed):
 		Game.input_mode_changed.disconnect(_on_input_mode_changed)
+	if Game.critter_found.is_connected(_on_critter_found):
+		Game.critter_found.disconnect(_on_critter_found)
 
 
 func _on_viewport_resized() -> void:
@@ -140,6 +143,11 @@ func _on_xp_changed(_total: int, _lv: int, _in_l: int, _need: int) -> void:
 func _on_toast(icon: String, text: String) -> void:
 	var dur := 3.2 if (icon.begins_with("ability_") or icon in ["badge", "level", "ride"]) else 2.4
 	_push_toast({"icon": icon, "text": text, "len": dur})
+
+
+## A new critter for the book: its polaroid pops up, then flies into the book button.
+func _on_critter_found(id: String) -> void:
+	CritterPop.spawn(self, id)
 
 
 func _on_item_unlocked(id: String) -> void:
@@ -467,7 +475,7 @@ func _draw_star5(c: Vector2, r: float, col: Color) -> void:
 
 func _menu_open() -> bool:
 	var p := get_tree().get_first_node_in_group("player") as KittenPlayer
-	return p != null and (p.activity is WardrobeSpot or p.activity is RidePicker or p.activity is TeacherNpc or p.activity is RaceGate or p._emote_wheel != null or p._map_ui != null or p._settings_ui != null)
+	return p != null and (p.activity is WardrobeSpot or p.activity is RidePicker or p.activity is TeacherNpc or p.activity is RaceGate or p._emote_wheel != null or p._map_ui != null or p._settings_ui != null or p._book_ui != null)
 
 
 func _draw_help(a: float) -> void:

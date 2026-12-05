@@ -13,6 +13,7 @@ func _init() -> void:
 
 func begin(p: KittenPlayer) -> void:
 	roundabout.push()
+	p.played_at = Time.get_ticks_msec() / 1000.0
 	p.end_activity()
 
 
