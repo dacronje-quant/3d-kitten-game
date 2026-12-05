@@ -30,6 +30,9 @@ var _gate_at := Transform3D.IDENTITY
 var _rescue_at := Vector3.ZERO
 var _foot := Vector3.INF          # where Rapunzel's hair lies, if she lives here
 var _taken: Array[Vector3] = []   # what stands on the ground: x, z and the room it takes
+var _critter_models: Dictionary = {}   # id -> model, built on the worker thread
+var _on_climbs: Array = []             # [critter or token, its spot]: moved when a climb re-rolls
+var _perches_used: Array = []
 ## The most of one frame that arriving may take.
 const FRAME_USEC := 3000
 
@@ -42,6 +45,8 @@ const SIGNATURE := {
 }
 ## The ability each island's chest teaches (shown as a toast when won).
 const ABILITY_NAMES := {"ability_flutter": "Fairy Flutter", "ability_dash": "Pounce Dash", "ability_glide": "Leaf Glide"}
+## How to use it, under its name on the toast.
+const ABILITY_HOW := {"ability_flutter": "jump again in the air", "ability_dash": "tap the paw button", "ability_glide": "jump, then tap again"}
 
 
 func _enter_tree() -> void:
@@ -168,10 +173,15 @@ func prepare() -> void:
 		breeds.append_array(RaceGate.warmup_breeds(island_id))
 	var cats := {}
 	var reef: Array = [null]
+	CritterKit.material()
+	var critter_ids := CritterSpots.ids_on(island_id)
+	var critters := {}
 	var work := func() -> void:
 		for n in parts:
 			n.call("build")
 			n.set("prebuilt", true)
+		for id in critter_ids:
+			critters[id] = CritterModels.build(id)
 		if terrain and not floating:
 			reef[0] = SeaLife.build_island_reef(self, terrain)
 		for b in breeds:
@@ -179,6 +189,7 @@ func prepare() -> void:
 				cats[b.geometry_hash()] = KittenBuilder.new(b).build()
 	await Background.run(work, "island " + island_id)
 	_reef = reef[0]
+	_critter_models = critters
 	for h: int in cats:
 		Kitten.keep_build(h, cats[h])
 
@@ -261,6 +272,9 @@ func _set_up() -> void:
 	_spawn_rescue_kitten(terrain)
 	if staged:
 		await get_tree().process_frame
+	_spawn_critters(terrain)
+	if staged:
+		await get_tree().process_frame
 	var gate := _spawn_race_gate(terrain)
 	if gate and staged:
 		await gate.built
@@ -304,6 +318,166 @@ func _spawn_race_gate(terrain: IslandTerrain) -> RaceGate:
 	gate.position.y = _ground(terrain, _gate_at.origin)
 	add_child(gate)
 	return gate
+
+
+# ---------------------------------------------------------------------------
+# Hidden critters (see CritterSpots and Critter)
+# ---------------------------------------------------------------------------
+
+func _spawn_critters(terrain: IslandTerrain) -> void:
+	var ids := CritterSpots.ids_on(island_id)
+	if terrain == null or ids.is_empty():
+		return
+	var root := Node3D.new()
+	root.name = "Critters"
+	add_child(root)
+	_perches_used.clear()
+	_on_climbs.clear()
+	for id in ids:
+		var spec := str(CritterSpots.spot(id).get("at", ""))
+		var size := float(CritterCatalog.by_id(id).get("size", 0.5))
+		var at := _critter_spot(spec, terrain, size)
+		var c := CritterPlaces.make(id, at[0], _critter_models.get(id), at[1])
+		c.perch_on = at[2] if at.size() > 2 else null
+		root.add_child(c)
+		if spec.begins_with("climb") or spec.begins_with("pillar"):
+			_on_climbs.append([c, spec])
+		var tokens: Array = CritterSpots.quest(id).get("tokens", [])
+		for k in tokens.size():
+			var t := CritterPlaces.make_token(id, k)
+			var tat := _critter_spot(str(tokens[k]), terrain, 0.6, k)
+			t.transform = tat[0]
+			t.perch_on = tat[2] if tat.size() > 2 else null
+			root.add_child(t)
+			if str(tokens[k]).begins_with("climb") or str(tokens[k]).begins_with("pillar"):
+				_on_climbs.append([t, str(tokens[k])])
+	_critter_models.clear()
+	# A climb that's new every visit (Wizard's Tower) takes its perchers along.
+	for climb in find_children("*", "ClimbPath", true, false):
+		if (climb as ClimbPath).regenerate_on_load:
+			(climb as ClimbPath).generated.connect(_move_climbers.bind(terrain))
+
+
+func _move_climbers(terrain: IslandTerrain) -> void:
+	_perches_used.clear()
+	var k := 0
+	for e: Array in _on_climbs:
+		var n := e[0] as Node3D
+		if not is_instance_valid(n):
+			continue
+		var at := _critter_spot(str(e[1]), terrain, 0.6, k)
+		var plat: ClimbPlatform = at[2] if at.size() > 2 else null
+		if n is Critter:
+			(n as Critter).move_to(at[0])
+			(n as Critter).perch_on = plat
+		else:
+			n.transform = at[0]
+			(n as CritterToken).perch_on = plat
+		k += 1
+
+
+## Where a critter (or quest token) goes on this island, as [transform, up on a climb,
+## (the platform it's on)].
+func _critter_spot(spec: String, terrain: IslandTerrain, size: float, k := 0) -> Array:
+	var p := spec.split(":")
+	var room := 0.6 + size * 0.4
+	var land := landing()
+	var land_xz := Vector2(land.position.x, land.position.z) if land else Vector2.ZERO
+	var at := Vector3.ZERO
+	var look := Vector3.ZERO   # what it faces (island-local), or zero: out from the middle
+	match p[0]:
+		"climb", "pillar":
+			var climbs: Array = []
+			for climb in find_children("*", "ClimbPath", true, false):
+				var main := climb == main_climb()
+				if main == (p[0] == "climb"):
+					climbs.append(climb)
+			var perch: Variant = CritterPlaces.perch(CritterPlaces.platforms(climbs), float(p[1]), _perches_used, k)
+			if perch != null:
+				var g := perch as Transform3D
+				# (perch() notes the platform it chose last in _perches_used.)
+				return [Transform3D(global_transform.basis.inverse() * g.basis, to_local(g.origin)), true, _perches_used[-1]]
+			# No climb (yet): somewhere on the ground instead.
+			return _critter_spot("ground:%d:0.5" % (absi(hash(spec)) % 360), terrain, size, k)
+		"near":
+			var n := _first_of(p[1])
+			if n == null:
+				return _critter_spot("ground:%d:0.45" % (absi(hash(spec)) % 360), terrain, size, k)
+			var foot := 3.4 if p[1] in ["SwingSet", "Roundabout", "DanceStage"] else 2.6
+			var np := Vector2(n.position.x, n.position.z)
+			var base := atan2(-np.y, -np.x)
+			var tries: Array[Vector2] = []
+			for dd: float in [0.0, 1.2, 2.4]:
+				for da: float in [0.0, 35.0, -35.0, 70.0, -70.0, 105.0, -105.0, 140.0, -140.0, 180.0]:
+					tries.append(np + Vector2.from_angle(base + deg_to_rad(da + float(k) * 25.0)) * (foot + 1.2 + room + dd))
+			at = _flattest(terrain, tries, room, 4.0, 0.5, tries[0])
+			look = n.position
+		"shore", "water":
+			var dir := Vector2.from_angle(deg_to_rad(float(p[1])))
+			var last := dir * radius * 0.3
+			var r := radius * 0.3
+			while r < radius * 1.6:
+				var q := dir * r
+				if _ground(terrain, Vector3(q.x, 0.0, q.y)) < ground_y + 0.25:
+					break
+				last = q
+				r += 0.75
+			if p[0] == "shore":
+				var q := last - dir * (0.8 + room)
+				at = Vector3(q.x, 0.0, q.y)
+				look = Vector3(q.x + dir.x * 5.0, 0.0, q.y + dir.y * 5.0)
+			else:
+				var q := last + dir * (3.0 + room)
+				at = to_local(to_global(Vector3(q.x, 0.0, q.y)) * Vector3(1, 0, 1) + Vector3.UP * Dolphin.SEA_Y)
+				look = Vector3(last.x, 0.0, last.y)
+				_taken.append(Vector3(at.x, at.z, room))
+				return [_facing(at, look), false]
+		"landing":
+			var side := land.basis.x if land else Vector3.RIGHT
+			var fwd := land.basis.z if land else Vector3.BACK
+			var tries: Array[Vector2] = []
+			for s: float in [3.2, -3.2, 4.5, -4.5, 6.0]:
+				var q := (land.position if land else Vector3.ZERO) + side * s + fwd * 2.0
+				tries.append(Vector2(q.x, q.z))
+			at = _flattest(terrain, tries, room, 0.0, 0.5, tries[0])
+			look = land.position if land else Vector3.ZERO
+		"sky":
+			var top := ground_y + 24.0
+			var plats := CritterPlaces.platforms([main_climb()] if main_climb() else [])
+			if not plats.is_empty():
+				top = to_local(plats[-1].global_position).y + 4.0
+			return [Transform3D(Basis.IDENTITY, Vector3(0.0, top, 0.0)), false]
+		_:
+			# "ground:A:F"
+			var base := deg_to_rad(float(p[1]) if p.size() > 1 else 0.0)
+			var frac := float(p[2]) if p.size() > 2 else 0.5
+			var tries: Array[Vector2] = []
+			for df: float in [0.0, -0.06, 0.06, -0.12, 0.12]:
+				for da: float in [0.0, 8.0, -8.0, 16.0, -16.0, 26.0, -26.0, 38.0, -38.0]:
+					tries.append(Vector2.from_angle(base + deg_to_rad(da)) * clampf(radius * (frac + df), 6.0, radius * 0.8))
+			at = _flattest(terrain, tries, room, 5.0, 0.5, Vector2.from_angle(base) * radius * frac)
+			look = Vector3(land_xz.x, 0.0, land_xz.y)
+	at.y = _ground(terrain, at)
+	_taken.append(Vector3(at.x, at.z, room))
+	return [_facing(at, look), false]
+
+
+## Standing at `at`, looking towards `look` (island-local).
+func _facing(at: Vector3, look: Vector3) -> Transform3D:
+	var d := look - at
+	d.y = 0.0
+	if d.length() < 0.1:
+		d = Vector3(at.x, 0.0, at.z)
+	return Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), at)
+
+
+## The first thing on the island (straight under it) of this script class.
+func _first_of(cls: String) -> Node3D:
+	for c in get_children():
+		var s := c.get_script() as Script
+		if s and s.get_global_name() == cls:
+			return c as Node3D
+	return null
 
 
 func _find_rescue_spot(terrain: IslandTerrain) -> Vector3:
@@ -436,4 +610,4 @@ func _on_chest_opened() -> void:
 		var fresh := not Game.has_flag(reward_flag)
 		Game.set_flag(reward_flag)
 		if fresh and ABILITY_NAMES.has(reward_flag):
-			Game.toast.emit(reward_flag, ABILITY_NAMES[reward_flag])
+			Game.toast.emit(reward_flag, "%s: %s" % [ABILITY_NAMES[reward_flag], ABILITY_HOW[reward_flag]])

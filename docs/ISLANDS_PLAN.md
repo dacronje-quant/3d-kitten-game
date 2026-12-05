@@ -60,7 +60,12 @@ Falling off the Sky Castle sparkles her back onto the island, not into the sea.
 
 ## Wizard's Tower: the obby
 
-The tower is **climbed on the inside**. It's a wide, hollow stone tower (26 m across, 35 m to the top balcony). She walks in through the front door. The climb works its way up round the inner wall, but it isn't just a spiral: it crosses the tower wall to wall on glass bridges, climbs ladders to high ledges, and can turn back the other way after a crossing.
+The tower is **climbed on the inside**. It's a wide, hollow stone tower (30 m across, 35 m to the top balcony). She walks in through the front door. The climb works its way up round the inner wall, but it isn't just a spiral:
+
+- it weaves in and out, with platforms floating free toward the middle;
+- on most floors it hops straight across the tower, past the wizard, or crosses on a glass bridge;
+- it climbs ladders to high ledges;
+- it can turn back the other way after a crossing.
 
 - **Merlin the Wizard** (`TowerWizard`) floats in the open middle on a glowing rune disc, a little ahead of her and facing her.
   - The tower starts empty. When she walks in, he waves his staff and the first floor's platforms pop into being, one after another.
@@ -74,7 +79,7 @@ The tower is **climbed on the inside**. It's a wide, hollow stone tower (26 m ac
   3. Crystal Cave (crystal clusters, crystal pads)
   4. Star Room (night-blue wall with stars and a moon, star pads)
   5. Clock Room (brass gears and a clock face, gear pads)
-- **Each floor draws its own random mix** of platform types: plain pads plus four others (one of them always an obstacle: spikes, a laser sweeper or a laser gate). Most floors also get a glass bridge and/or ladders.
+- **Each floor draws its own random mix** of platform types: plain pads plus four others. Inside the tower, every floor always has laser gates (sometimes two in a row) plus spikes or a laser sweeper. Most floors also get a glass bridge and/or ladders.
 
   | Type | What it does |
   |---|---|
@@ -90,10 +95,10 @@ The tower is **climbed on the inside**. It's a wide, hollow stone tower (26 m ac
   | Orbit | Circles a point |
   | **Block** | Small floating block (books, crates, crystal, star or brass): hop block to block |
   | **Spikes** | Spikes pop up on a beat. They wiggle and click first, so she knows to move |
-  | **Laser sweeper** | A wide disc with a laser arm sweeping round: hop over the beam, or stand on the hub in the middle |
+  | **Laser sweeper** | A wide disc with a laser arm sweeping round: hop over the beam, or stand on the hub in the middle. Higher up, some have two arms, opposite each other |
   | **Treadmill** | A magic carpet belt that carries her back to a soft bumper: keep running to cross |
-  | **Laser gate** | A laser fence across a jump. It switches off, flickers, switches on: jump through while it's off |
-  | **Glass bridge** | A long see-through walkway across the tower, wall to wall, rising gently. Glowing red hurdle bars stand across it: hop over them |
+  | **Laser gate** | A laser fence across a jump. It switches off, flickers, switches on: jump through while it's off. Or a **swinging** one: a single orange beam sweeps side to side across the jump, so go while it's over at one side |
+  | **Glass bridge** | A long see-through walkway across the tower, wall to wall, rising gently. Glowing red hurdle bars stand across it: hop over them. On some bridges the bars are orange and slide to and fro together |
   | **Ladder** | A lattice truss up to a ledge 3 to 4 m higher. Walk into the foot and she climbs by herself; jump lets go |
 
 - **Obstacles are gentle.** Touching spikes or a laser makes a fizzy zap and sparkles her back to the platform she jumped from (a hurdle sends her back to the start of its bridge). She never loses more than a hop or one bridge. Obstacles always come after steady footing (so she can wait and watch), and steady footing follows them.
@@ -140,7 +145,7 @@ The tower is **climbed on the inside**. It's a wide, hollow stone tower (26 m ac
 
 **Next:**
 
-1. **Abilities from the chests.** Leaf glide (hold jump while falling), pounce dash, flutter (a double jump), wall climb on vines, vine swing. The flags are already set when each chest opens.
+1. **Abilities from the chests.** Leaf glide (jump, then tap jump again in the air and hold; a long drop opens it by itself), pounce dash, flutter (a double jump), wall climb on vines, vine swing. The flags are already set when each chest opens.
 2. **Ride skins.** Sea Turtle, Orca, Seahorse and the gemstone dolphins, picked at the dock.
 3. **Secrets per island.** Hidden kittens to rescue with badge pop-ups, plus one secret costume per island.
 4. **Sea fun.** Coin trails and bubble rings between islands, sandbanks.

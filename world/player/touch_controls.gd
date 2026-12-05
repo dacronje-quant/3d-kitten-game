@@ -11,7 +11,7 @@ extends Control
 ## dock stays (on its own layer, with little pad-button badges) so day/night,
 ## wardrobe and friends are always one glance away.
 
-enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE, SETTINGS }
+enum Role { NONE, STICK, CAMERA, JUMP, MEOW, ACTION, MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE, SETTINGS, BOOK }
 
 const STICK_RADIUS := 110.0
 const JUMP_RADIUS := 92.0
@@ -65,6 +65,7 @@ var _emote := false
 var _map := false
 var _day_night := false
 var _settings := false
+var _book := false
 var _recenter := false
 var _rmb := false
 var _last_cam_tap := -10.0
@@ -82,9 +83,9 @@ var _hint_t := 0.0
 # Action button pop: 0 = hidden, 1 = fully shown (springs in, shrinks away).
 var _action_pop := 0.0
 var _shown_icon := -1
-# Top dock tap squash per button: MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE, SETTINGS.
-var _dock_press := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-const DOCK_ROLES := [Role.MUTE, Role.DAY_NIGHT, Role.MAP, Role.WARDROBE, Role.EMOTE, Role.SETTINGS]
+# Top dock tap squash per button: MUTE, DAY_NIGHT, MAP, WARDROBE, EMOTE, SETTINGS, BOOK.
+var _dock_press := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+const DOCK_ROLES := [Role.MUTE, Role.DAY_NIGHT, Role.MAP, Role.WARDROBE, Role.EMOTE, Role.SETTINGS, Role.BOOK]
 # Touch controls fade out while a gamepad is in use (the dock stays).
 var _pad_alpha := 1.0
 # Canvas the draw helpers paint on: this control, or the dock layer.
@@ -93,7 +94,7 @@ var _ci: CanvasItem
 var _dock_layer: Control
 var _dock_state := -1
 ## Pad buttons shown under the dock icons in gamepad mode (index = DOCK_ROLES).
-const DOCK_PAD_GLYPHS := ["", "left", "up", "down", "LB", "SEL"]
+const DOCK_PAD_GLYPHS := ["", "left", "up", "down", "LB", "SEL", ""]
 var _safe := Vector4.ZERO
 
 
@@ -176,8 +177,24 @@ func map_center() -> Vector2:
 	return day_night_center() + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
 
 
-func wardrobe_center() -> Vector2:
+## The Critter Book's button only joins the dock once she has found a critter.
+func has_book() -> bool:
+	return not Game.critters.is_empty()
+
+
+func book_center() -> Vector2:
 	return map_center() + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
+
+
+func wardrobe_center() -> Vector2:
+	return (book_center() if has_book() else map_center()) + Vector2(-(TOP_RADIUS * 2.0 + TOP_GAP), 0.0)
+
+
+## The book button jumps when a new critter lands in it.
+func bump_book() -> void:
+	_dock_press[6] = 1.0
+	if _dock_layer:
+		_dock_layer.queue_redraw()
 
 
 func emote_center() -> Vector2:
@@ -228,6 +245,12 @@ func consume_settings() -> bool:
 	var s := _settings
 	_settings = false
 	return s
+
+
+func consume_book() -> bool:
+	var b := _book
+	_book = false
+	return b
 
 
 func consume_recenter() -> bool:
@@ -282,6 +305,8 @@ func _role_at(p: Vector2) -> Role:
 			return Role.DAY_NIGHT
 		if p.distance_to(map_center()) < TOP_RADIUS * 1.3:
 			return Role.MAP
+		if has_book() and p.distance_to(book_center()) < TOP_RADIUS * 1.3:
+			return Role.BOOK
 		if p.distance_to(wardrobe_center()) < TOP_RADIUS * 1.3:
 			return Role.WARDROBE
 		if p.distance_to(emote_center()) < TOP_RADIUS * 1.3:
@@ -355,6 +380,8 @@ func _touch(index: int, pos: Vector2, pressed: bool) -> void:
 				_emote = true
 			Role.SETTINGS:
 				_settings = true
+			Role.BOOK:
+				_book = true
 	else:
 		if _touches.has(index):
 			var role: Role = _touches[index].role
@@ -455,7 +482,7 @@ func _process(delta: float) -> void:
 		dock_anim = dock_anim or _dock_press[i] > 0.0
 		_dock_press[i] = maxf(0.0, _dock_press[i] - delta * 5.0)
 	# The dock only redraws while a button springs back or its state changes.
-	var st := int(Game.flags.get("time_phase", 2 if Game.has_flag("night") else 0)) | (int(Game.has_flag("muted")) << 2) | (int(Game.gamepad_mode) << 3)
+	var st := int(Game.flags.get("time_phase", 2 if Game.has_flag("night") else 0)) | (int(Game.has_flag("muted")) << 2) | (int(Game.gamepad_mode) << 3) | (Game.critters.size() << 4)
 	if dock_anim or st != _dock_state:
 		_dock_state = st
 		_dock_layer.queue_redraw()
@@ -669,6 +696,18 @@ func _draw_dock() -> void:
 	UiTheme.draw_gloss_circle(_ci, mapc, _dock_r(2), Color(0.20, 0.70, 0.98), Color.WHITE, _dock_press[2] > 0.5)
 	_dock_icon("compass", mapc, func(p: Vector2) -> void: _draw_compass(p))
 
+	if has_book():
+		var bc := book_center()
+		UiTheme.draw_gloss_circle(_ci, bc, _dock_r(6), Color(0.96, 0.58, 0.30), Color.WHITE, _dock_press[6] > 0.5)
+		_dock_icon("book", bc, func(p: Vector2) -> void: _draw_book(p))
+		# How many she has found, on a little round badge.
+		var n := str(Game.critters.size())
+		var bb := bc + Vector2(TOP_RADIUS * 0.66, -TOP_RADIUS * 0.62)
+		var br := 15.0 if n.length() < 3 else 17.0
+		UiTheme.draw_gloss_circle(_ci, bb, br, UiTheme.CORAL, Color.WHITE, false, 0.0, 2.0)
+		var fs := 17 if n.length() < 3 else 14
+		_ci.draw_string(UiTheme.font_bold(), bb + Vector2(-br, fs * 0.36), n, HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, fs, Color.WHITE)
+
 	var wc := wardrobe_center()
 	UiTheme.draw_gloss_circle(_ci, wc, _dock_r(3), Color(1.0, 0.50, 0.70), Color.WHITE, _dock_press[3] > 0.5)
 	_icon3d("act%d" % I.HANGER, wc + Vector2(0, 1), 50.0, 84.0, func(at: Vector2, s: float) -> void: draw_icon(I.HANGER, at, s), func() -> void: draw_icon(I.HANGER, wc + Vector2(0, 3), 0.56))
@@ -677,7 +716,7 @@ func _draw_dock() -> void:
 	UiTheme.draw_gloss_circle(_ci, ec, _dock_r(4), Color(0.64, 0.46, 1.0), Color.WHITE, _dock_press[4] > 0.5)
 	_dock_icon("emote", ec, func(p: Vector2) -> void: _draw_emote_face(p))
 	if Game.gamepad_mode:
-		var centers := [mute_center(), day_night_center(), map_center(), wardrobe_center(), emote_center(), settings_center()]
+		var centers := [mute_center(), day_night_center(), map_center(), wardrobe_center(), emote_center(), settings_center(), book_center()]
 		for i in DOCK_PAD_GLYPHS.size():
 			if DOCK_PAD_GLYPHS[i] != "":
 				UiTheme.draw_pad_badge(_ci, (centers[i] as Vector2) + Vector2(TOP_RADIUS * 0.64, TOP_RADIUS * 0.62), DOCK_PAD_GLYPHS[i], 15.0)
@@ -770,6 +809,20 @@ func _draw_compass(c: Vector2) -> void:
 	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(8, -11), c + Vector2(4, 4), c + Vector2(-4, -4)]), Color(1.0, 0.48, 0.54))
 	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 11), c + Vector2(-4, -4), c + Vector2(4, 4)]), w)
 	_ci.draw_circle(c, 3.0, Color(0.24, 0.74, 0.94))
+
+
+## An open book with a paw print on its right page.
+func _draw_book(c: Vector2) -> void:
+	var w := Color(1, 1, 1, 0.96)
+	var ink := Color(0.86, 0.44, 0.20)
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-1, -9), c + Vector2(-18, -13), c + Vector2(-18, 11), c + Vector2(-1, 14)]), w)
+	_ci.draw_colored_polygon(PackedVector2Array([c + Vector2(1, -9), c + Vector2(18, -13), c + Vector2(18, 11), c + Vector2(1, 14)]), w)
+	for k in 3:
+		var y := -6.0 + 5.5 * float(k)
+		_ci.draw_line(c + Vector2(-15, y - 2.0), c + Vector2(-5, y), Color(ink, 0.5), 1.8, true)
+	_ci.draw_circle(c + Vector2(9.5, 3.5), 3.8, ink)
+	for k in 3:
+		_ci.draw_circle(c + Vector2(5.5 + 4.0 * float(k), -3.5 + (1.2 if k != 1 else 0.0)), 1.8, ink)
 
 
 func _draw_gear(c: Vector2) -> void:

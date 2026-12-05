@@ -10,7 +10,7 @@ An offline 3D kitten adventure built in **Godot 4** for the **Samsung Galaxy Tab
 - **Engine & Renderer**: **Godot 4** (`Mobile` Vulkan renderer), exported for Android ARM64 (Galaxy Tab S9 — Snapdragon 8 Gen 2, 11" 120Hz AMOLED).
 - **Performance**: Locked **60 FPS** on battery for cool, long flight sessions, with an optional **120 FPS** toggle when plugged in.
 - **Airplane Mode Ready**: 100% offline—no internet, no ads, no paywalls, and **no game over**.
-- **Crash-Safe Auto-Save**: Automatically saves progress atomically (`user://save.json` + `.bak` backup) on every unlock/collectible and on Android `NOTIFICATION_APPLICATION_PAUSED`.
+- **Crash-Safe Auto-Save**: Automatically saves progress atomically (three saved games, `user://save_1.json` .. `save_3.json`, each with a `.bak` backup; picked on the title menu) on every unlock/collectible and on Android `NOTIFICATION_APPLICATION_PAUSED`.
 - **Audio**: Cute meows, purrs, splashes, and playful sound effects with a prominent one-tap **Mute** button.
 
 ---

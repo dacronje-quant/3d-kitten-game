@@ -1,7 +1,7 @@
 @tool
 class_name WizardTower
 extends BuiltLandmark
-## The Wizard's Tower: a wide, hollow stone tower climbed on the INSIDE (26 m
+## The Wizard's Tower: a wide, hollow stone tower climbed on the INSIDE (30 m
 ## across, so glass bridges can span it wall to wall).
 ##
 ## The kitten walks in through the front door. Inside, five themed floors
@@ -17,7 +17,7 @@ const STONE := Color(0.6, 0.58, 0.66)
 const STONE_2 := Color(0.52, 0.5, 0.6)
 const ROOF := Color(0.45, 0.32, 0.75)
 ## Inner wall radius and wall thickness.
-const WALL := 13.0
+const WALL := 15.0
 const THICK := 0.9
 const OUTER := WALL + THICK
 ## Floor heights (local). Each floor is 7 m: about seven hops.
@@ -237,9 +237,12 @@ func _wall_basis(a: float) -> Basis:
 
 ## Stone flags on the ground floor and the wizard's rune circle in the middle.
 func _floor_tiles(deco: MeshKit, glow: MeshKit) -> void:
-	for ring in 6:
-		var r0 := 3.2 + ring * 1.65
-		var r1 := r0 + 1.6
+	# Rings of flags from the rune circle out to the wall, each about 1.65 m wide.
+	var rings := ceili((WALL - 3.2) / 1.65)
+	var step := (WALL - 3.2) / rings
+	for ring in rings:
+		var r0 := 3.2 + ring * step
+		var r1 := r0 + step - 0.05
 		var n := 12 + ring * 6
 		for k in n:
 			var a0 := TAU * (k + 0.04) / n

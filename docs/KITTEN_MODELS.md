@@ -121,7 +121,7 @@ kitten.slow_blink()
   (size, chubbiness, colours, unique markings). `KittenBreed.random()` returns a
   completely new kitten.
 - **Save files:** `breed.to_dict()` and `KittenBreed.from_dict()` round-trip through
-  `user://save.json`.
+  the saved games (`user://save_1.json` .. `save_3.json`).
 
 ### Attaching outfits
 

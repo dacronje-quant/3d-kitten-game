@@ -50,13 +50,23 @@ var return_offer := 0.0
 const RETURN_OFFER_TIME := 10.0
 const RETURN_OFFER_WALK := 5.0
 var _offer_from := Vector3.ZERO
+## When she last bounced on a trampoline or pushed a roundabout: critters that
+## want to see her play count that.
+var played_at := -10.0
 
 var _coyote := 0.0
 # Island abilities (unlocked by island chests; see Island.reward_flag).
 const DASH_SPEED := 11.0
 const DASH_TIME := 0.22
 const GLIDE_FALL := 1.8
+## Leaf Glide opens on its own (jump still held, or always in Easy Mode) only once
+## she has dropped this far below the top of her jump: a hop from one platform to
+## the next never floats. A fresh tap of jump in the air opens it any time.
+const GLIDE_AUTO_DROP := 3.2
 var _flutters := 0
+## Tapped jump again in the air (not the jump itself, nor a flutter): the leaf
+## opens while she falls and keeps jump held.
+var _glide_armed := false
 var _dash_t := 0.0
 var _dash_cd := 0.0
 var _dash_used := false
@@ -117,6 +127,8 @@ var _map_layer: CanvasLayer
 var _map_ui: WorldMapUI
 var _settings_layer: CanvasLayer
 var _settings_ui: SettingsUI
+var _book_layer: CanvasLayer
+var _book_ui: CritterBookUI
 var _emote_hearts: CPUParticles3D
 
 
@@ -194,6 +206,7 @@ static func setup_input_actions() -> void:
 		"wardrobe": [KEY_TAB, KEY_B, {"pad": JOY_BUTTON_DPAD_DOWN}],
 		"emote": [KEY_G, {"pad": JOY_BUTTON_LEFT_SHOULDER}],
 		"map": [KEY_I, {"pad": JOY_BUTTON_DPAD_UP}, {"pad": JOY_BUTTON_START}],
+		"critters": [KEY_C],
 		"day_night": [KEY_T, {"pad": JOY_BUTTON_DPAD_LEFT}],
 		"settings": [KEY_O, {"pad": JOY_BUTTON_BACK}],
 		"help": [KEY_H, KEY_F1, {"pad": JOY_BUTTON_DPAD_RIGHT}],
@@ -247,6 +260,7 @@ func has_overlay_open() -> bool:
 	return (_emote_wheel != null and is_instance_valid(_emote_wheel)) \
 		or (_map_ui != null and is_instance_valid(_map_ui)) \
 		or (_settings_ui != null and is_instance_valid(_settings_ui)) \
+		or (_book_ui != null and is_instance_valid(_book_ui)) \
 		or SchoolArena.is_victory_open() \
 		or RaceArena.is_podium_open()
 
@@ -298,6 +312,7 @@ func _physics_process(delta: float) -> void:
 		close_emote_wheel()
 		close_world_map()
 		close_settings()
+		close_critter_book()
 		if activity is WardrobeSpot:
 			end_activity()
 		else:
@@ -305,15 +320,23 @@ func _physics_process(delta: float) -> void:
 	if not blocked and not copy_game and not in_race and _emote_input() and activity == null:
 		close_world_map()
 		close_settings()
+		close_critter_book()
 		toggle_emote_wheel()
 	if not blocked and not copy_game and not in_race and _map_input() and activity == null:
 		close_emote_wheel()
 		close_settings()
+		close_critter_book()
 		toggle_world_map()
 	if not blocked and not copy_game and not in_race and _settings_input() and activity == null:
 		close_emote_wheel()
 		close_world_map()
+		close_critter_book()
 		toggle_settings()
+	if not blocked and not copy_game and not in_race and _book_input() and activity == null:
+		close_emote_wheel()
+		close_world_map()
+		close_settings()
+		toggle_critter_book()
 	if not blocked and _day_night_input() and not (activity != null and activity.is_menu):
 		var dn := get_tree().get_first_node_in_group("day_night") as DayNight
 		if dn:
@@ -351,6 +374,7 @@ func _physics_process(delta: float) -> void:
 	if on_floor:
 		_flutters = 0
 		_dash_used = false
+		_glide_armed = false
 
 	# Horizontal: speed scales with how far the stick is pushed.
 	var mag := wish.length()
@@ -404,8 +428,15 @@ func _physics_process(delta: float) -> void:
 		Game.rumble(0.22, 0.0, 0.08)
 	if _dash_t > 0.0:
 		vy = maxf(vy, 0.6)
-	# Leaf Glide: hold jump while falling to float gently down (auto in Easy Mode).
-	var auto_glide := easy and vy < -2.2
+	# Leaf Glide: tap jump again in the air (a flutter counts) and keep it held to
+	# float gently down. Holding jump from the take-off doesn't open it, so a hop
+	# onto the next platform keeps its normal arc; only a long drop opens it by
+	# itself (and in Easy Mode with jump let go too).
+	if pressed and not on_floor and not hop:
+		# (Not a tap just before landing: that's the next jump, buffered.)
+		_glide_armed = not _ground_below(1.3)
+	var dropped := _air_peak_y - global_position.y > GLIDE_AUTO_DROP
+	var auto_glide := easy and dropped and vy < -2.2
 	var flying := flight.update(delta, held, pressed and not hop, on_floor, vy)
 	if flying:
 		_jumping = false
@@ -414,7 +445,7 @@ func _physics_process(delta: float) -> void:
 		if _dash_t <= 0.0:
 			hv = flight.steer(Vector3(velocity.x, 0.0, velocity.z), wish, delta)
 		vy = flight.lift(velocity.y, mag, delta)
-	var glide := not flying and not on_floor and (held or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide") and not race_base_moves_only
+	var glide := not flying and not on_floor and ((held and (_glide_armed or dropped)) or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide") and not race_base_moves_only
 	if glide:
 		vy = maxf(vy, -GLIDE_FALL)
 	_set_gliding(glide)
@@ -499,6 +530,13 @@ func _start_dash() -> void:
 		camera.add_trauma(0.18)
 
 
+## True if there's something to land on within `depth` metres under her paws.
+func _ground_below(depth: float) -> bool:
+	var from := global_position + Vector3.UP * 0.1
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (depth + 0.1), Layers.WORLD | Layers.PLATFORM, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
 func _set_gliding(on: bool) -> void:
 	if on == _gliding:
 		return
@@ -535,6 +573,7 @@ func _on_landed() -> void:
 		var h: float = plat.bounce_for(self) if plat.has_method("bounce_for") else plat.bounce()
 		if h > 0.0:
 			velocity.y = metrics.velocity_for_height(h)
+			played_at = Time.get_ticks_msec() / 1000.0
 			_jumping = false
 			global_position.y += 0.05
 			_land_squash = 1.0
@@ -1222,6 +1261,20 @@ func open_cat_creator(startup := false) -> bool:
 	return true
 
 
+## The title menu (three saved games) over the live meadow, when the game starts.
+func open_title_menu() -> bool:
+	if activity:
+		return false
+	var spot := TitleSpot.new()
+	spot.name = "TitleMenu"
+	get_tree().current_scene.add_child(spot)
+	spot.global_position = global_position
+	if not start_activity(spot, true):
+		spot.queue_free()
+		return false
+	return true
+
+
 func _action_input() -> bool:
 	if ai_active:
 		var a := ai_action
@@ -1293,7 +1346,7 @@ func close_emote_wheel() -> void:
 		_overlay_block_t = 0.16
 	_emote_layer = null
 	_emote_wheel = null
-	if controls and activity == null and _map_ui == null and _settings_ui == null:
+	if controls and activity == null and _map_ui == null and _settings_ui == null and _book_ui == null:
 		controls.block_rect = Rect2()
 
 
@@ -1348,7 +1401,7 @@ func close_settings() -> void:
 		_overlay_block_t = 0.16
 	_settings_layer = null
 	_settings_ui = null
-	if controls and activity == null and _emote_wheel == null and _map_ui == null:
+	if controls and activity == null and _emote_wheel == null and _map_ui == null and _book_ui == null:
 		controls.block_rect = Rect2()
 
 
@@ -1380,6 +1433,7 @@ func toggle_world_map() -> void:
 	_map_ui = WorldMapUI.new()
 	_map_layer.add_child(_map_ui)
 	_map_ui.closed.connect(close_world_map)
+	_map_ui.book_wanted.connect(_book_from_map)
 	if controls:
 		controls.block_rect = Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
 	Sfx.play("click")
@@ -1391,8 +1445,56 @@ func close_world_map() -> void:
 		_overlay_block_t = 0.16
 	_map_layer = null
 	_map_ui = null
-	if controls and activity == null and _emote_wheel == null and _settings_ui == null:
+	if controls and activity == null and _emote_wheel == null and _settings_ui == null and _book_ui == null:
 		controls.block_rect = Rect2()
+
+
+## The map's paw counters (and Y on the pad) turn to that island's page of the book.
+func _book_from_map(place: String) -> void:
+	close_world_map()
+	if not Game.critters.is_empty():
+		toggle_critter_book(place)
+
+
+func _book_input() -> bool:
+	if ai_active or Game.critters.is_empty():
+		return false
+	var pressed := InputMap.has_action("critters") and Input.is_action_just_pressed("critters")
+	if controls and controls.consume_book():
+		pressed = true
+	return pressed
+
+
+## The Critter Book (it's there once she has found her first critter). `place` opens
+## it at that place's page; "" opens the cover.
+func toggle_critter_book(place := "") -> void:
+	if _book_layer and is_instance_valid(_book_layer):
+		close_critter_book()
+		return
+	if activity != null:
+		return
+	_book_layer = CanvasLayer.new()
+	_book_layer.layer = 5
+	get_tree().current_scene.add_child(_book_layer)
+	_book_ui = CritterBookUI.new()
+	if place != "":
+		_book_ui.open_at(place)
+	_book_layer.add_child(_book_ui)
+	_book_ui.closed.connect(close_critter_book)
+	if controls:
+		controls.block_rect = Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	Sfx.play("click")
+
+
+func close_critter_book() -> void:
+	if _book_layer and is_instance_valid(_book_layer):
+		UiTheme.dismiss(_book_layer, _book_ui)
+		_overlay_block_t = 0.16
+	_book_layer = null
+	_book_ui = null
+	if controls and activity == null and _emote_wheel == null and _map_ui == null and _settings_ui == null:
+		controls.block_rect = Rect2()
+		controls.queue_redraw()
 
 
 func play_emote(id: String) -> void:
@@ -1479,6 +1581,7 @@ func start_activity(a: Interactable, force := false) -> bool:
 	close_emote_wheel()
 	close_world_map()
 	close_settings()
+	close_critter_book()
 	clear_emote()
 	activity = a
 	a.rider = self
@@ -1507,7 +1610,7 @@ func end_activity(launch := Vector3.ZERO, cuttable := false) -> void:
 	activity = null
 	a.rider = null
 	a.finish(self)
-	if a is WardrobeSpot or a is RidePicker or a is TeacherNpc or a is CatCreatorSpot or a is RaceGate:
+	if a is WardrobeSpot or a is RidePicker or a is TeacherNpc or a is CatCreatorSpot or a is TitleSpot or a is RaceGate:
 		_overlay_block_t = 0.16
 	_bank = 0.0
 	_slope_pitch = 0.0

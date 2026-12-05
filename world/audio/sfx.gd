@@ -313,6 +313,45 @@ func _build_all() -> void:
 		if t > 0.06:
 			v += _bell(1568.0, t - 0.06) * 0.45
 		return v)
+	# The hidden critters' calls (see CritterSpots.CALLS): short and soft, pitched per animal.
+	# Chirp: two quick rising peeps.
+	_streams.chirp = _synth(0.32, func(t: float, d: float) -> float:
+		var local := fmod(t, 0.16)
+		var f := 2300.0 + 1500.0 * local / 0.16
+		return _osc(f, 0) * smoothstep(0.0, 0.01, local) * (1.0 - smoothstep(0.07, 0.11, local)) * 0.42)
+	# Squeak: one high wobbly eek.
+	_streams.squeak = _synth(0.2, func(t: float, d: float) -> float:
+		var f := 1700.0 + 500.0 * sin(PI * t / 0.2) + 90.0 * sin(t * 140.0)
+		return (_osc(f, 0) * 0.5 + _osc(f * 2.0, 1) * 0.12) * smoothstep(0.0, 0.02, t) * (1.0 - smoothstep(0.12, 0.2, t)) * 0.6)
+	# Ribbit: two buzzy croaks.
+	_streams.ribbit = _synth(0.36, func(t: float, d: float) -> float:
+		var local := fmod(t, 0.18)
+		var f := 260.0 + 140.0 * local / 0.18
+		var buzz := signf(_osc(f, 0)) * 0.22 + _osc(f * 2.0, 1) * 0.25
+		return buzz * (0.6 + 0.4 * sin(TAU * 38.0 * t)) * smoothstep(0.0, 0.015, local) * (1.0 - smoothstep(0.1, 0.15, local)) * 0.7)
+	# Hoot: a soft round "hoo-hoo" (owls; slowed right down for whales).
+	_streams.hoot = _synth(0.7, func(t: float, d: float) -> float:
+		var local := t if t < 0.3 else t - 0.34
+		var f := 420.0 if t < 0.3 else 380.0
+		var env := smoothstep(0.0, 0.06, local) * (1.0 - smoothstep(0.16, 0.3, local)) if local >= 0.0 else 0.0
+		return (_osc(f, 0) * 0.6 + _osc(f * 2.0, 1) * 0.1) * env * 0.7)
+	# Buzz: a little wing hum.
+	_streams.buzz = _synth(0.45, func(t: float, d: float) -> float:
+		var f := 220.0 + 30.0 * sin(t * 24.0)
+		var v := signf(_osc(f, 0)) * 0.12 + _osc(f * 2.0, 1) * 0.18
+		return v * sin(PI * t / 0.45) * 0.6)
+	# Bubble: three rising bloops.
+	_streams.bubble = _synth(0.42, func(t: float, d: float) -> float:
+		var local := fmod(t, 0.14)
+		return _osc(300.0 + 1100.0 * local / 0.14, 0) * exp(-local * 26.0) * 0.6)
+	# Grunt: a friendly little snort.
+	_streams.grunt = _synth(0.3, func(t: float, d: float) -> float:
+		var f := 150.0 - 50.0 * t / 0.3
+		return (_osc(f, 0) * 0.45 + _soft_noise(rng, 0.12) * 0.25) * (0.7 + 0.3 * sin(TAU * 30.0 * t)) * sin(PI * t / 0.3) * 0.8)
+	# Shutter: a soft camera click-clack (a critter's photo).
+	_streams.shutter = _synth(0.16, func(t: float, d: float) -> float:
+		var a := exp(-t * 90.0) if t < 0.05 else exp(-(t - 0.09) * 90.0) * float(t > 0.09)
+		return (_soft_noise(rng, 0.6) * 0.5 + _osc(2400.0, 0) * 0.2) * a * 0.7)
 	# One marimba note, pitched up for the others (halves startup synthesis).
 	var base_note := _synth(0.9, func(t: float, d: float) -> float: return _marimba(SCALE[0], t))
 	for f in SCALE:
