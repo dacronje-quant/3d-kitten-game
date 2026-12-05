@@ -6,7 +6,7 @@ extends Node3D
 ##
 ##   godot --path . res://tools/wear_sheet.tscn -- --shapes=pumpkin_cape,hoodie --shot=worn.png
 ##
-## Options: --breed=munchkin    any kittens/breeds/*.tres (default ginger_tabby)
+## Options: --breed=munchkin    any kittens/breeds/ or npc/ *.tres (default ginger_tabby)
 ##          --all-colours       every colourway, not just the first
 ##          --close             head and shoulders only (hats, faces, mouth items)
 ##          --back              one big view from behind and above (capes, wings)
@@ -60,7 +60,7 @@ func _ready() -> void:
 		items.append(it)
 
 	_build_lights()
-	var br := load("res://kittens/breeds/%s.tres" % breed) as KittenBreed
+	var br := load(KittenBreed.path_of(breed)) as KittenBreed
 	# One kitten first, to measure her for the grid spacing.
 	var probe := _kitten(br, anim)
 	var h := probe.get_head_height() * MoveMetrics.KITTEN_SCALE
