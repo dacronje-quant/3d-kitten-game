@@ -37,7 +37,7 @@ var _pics := -1
 ## (Shown with H or D-pad right, for whoever sits next to her.)
 const HELP_LINES := [
 	["WASD / Arrows", "Walk"],
-	["Space", "Jump / Glide"],
+	["Space", "Jump (again: Glide)"],
 	["F", "Play / Action"],
 	["M / G", "Meow / Emotes"],
 	["Tab / I", "Outfits / Map"],

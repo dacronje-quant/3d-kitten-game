@@ -91,6 +91,17 @@ enum Look { OAK, BEACH, MUSHROOM, CANDY, SNOW, WIZARD, SKY, FAIRY, JUNGLE, POTIO
 	set(v):
 		hurdles = v
 		_queue_build()
+## BRIDGE: how far the hurdle bars slide to and fro along the walkway (m; 0 = they
+## stand still). Sliding, they're laser bars to time a hop over.
+@export var hurdle_slide := 0.0:
+	set(v):
+		hurdle_slide = v
+		_queue_build()
+## SWEEPER: how many laser arms turn on the hub (1, or 2 opposite each other).
+@export var arms := 1:
+	set(v):
+		arms = v
+		_queue_build()
 ## LADDER: the foot of the ladder (local), and the climb that runs it.
 @export var ladder_foot := Vector3.ZERO:
 	set(v):
@@ -108,6 +119,8 @@ const HUB_R := 0.55
 const HUB_H := 0.5
 ## Beam height above the sweeper's top: she's safe once her paws are above it.
 const BEAM_Y := 0.32
+## BRIDGE: seconds for sliding hurdle bars to go there and back.
+const HURDLE_PERIOD := 3.2
 
 var _origin := Vector3.ZERO
 var _time := 0.0
@@ -165,7 +178,7 @@ func _queue_build() -> void:
 func _physics_process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
-	var haz_scale := 0.75 if (Game.is_easy_mode() and style in [Style.BLINK, Style.SPIKES, Style.SWEEPER]) else 1.0
+	var haz_scale := 0.75 if (Game.is_easy_mode() and style in [Style.BLINK, Style.SPIKES, Style.SWEEPER, Style.BRIDGE]) else 1.0
 	_time += delta * haz_scale
 	if travel != Vector3.ZERO:
 		position = position_at(_time)
@@ -221,6 +234,8 @@ func _physics_process(delta: float) -> void:
 				if local.y > -0.6 and local.y < BEAM_Y + 0.1 and sweep_hits(local, 0.0):
 					zap(p)
 		Style.BRIDGE:
+			if _part and hurdle_slide > 0.0:
+				_part.position = span.normalized() * hurdle_shift(0.0)
 			var bp := _find_player()
 			if bp and bp.activity == null and not hurdles.is_empty() and hurdle_hit(bp.global_position):
 				zap(bp)
@@ -321,7 +336,11 @@ func sweep_hits(local: Vector3, dt: float) -> bool:
 		return false
 	var phi := atan2(local.z, local.x)
 	var half := 0.42 / maxf(rho, 0.4)
-	return absf(wrapf(arm_angle(dt) - phi, -PI, PI)) < half
+	var off := absf(wrapf(arm_angle(dt) - phi, -PI, PI))
+	if arms >= 2:
+		# The second arm points the other way.
+		off = minf(off, absf(wrapf(arm_angle(dt) + PI - phi, -PI, PI)))
+	return off < half
 
 
 ## Would a kitten standing at `world_pos` be zapped at any moment between
@@ -364,8 +383,9 @@ func hurdle_hit(world_pos: Vector3) -> bool:
 	if a.y > 0.42 or a.y < -0.5 or a.z > radius + 0.25:
 		return false
 	var length := span.length()
+	var shift := hurdle_shift(0.0)
 	for h in hurdles:
-		if absf(a.x - h) * length < 0.37:
+		if absf(a.x * length - (h * length + shift)) < 0.37:
 			return true
 	return false
 
@@ -374,11 +394,20 @@ func hurdle_hit(world_pos: Vector3) -> bool:
 func hurdle_ahead(world_pos: Vector3, dist: float) -> bool:
 	var a := _along(world_pos)
 	var length := span.length()
+	var shift := hurdle_shift(0.0)
 	for h in hurdles:
-		var d := (h - a.x) * length
+		var d := h * length + shift - a.x * length
 		if d > 0.25 and d < dist:
 			return true
 	return false
+
+
+## BRIDGE: how far the sliding hurdle bars are from where they rest, `dt` seconds
+## from now (metres along the walkway; 0 for bars that stand still).
+func hurdle_shift(dt := 0.0) -> float:
+	if hurdle_slide <= 0.0:
+		return 0.0
+	return hurdle_slide * sin(TAU * (_time + dt) / HURDLE_PERIOD + float(color_seed % 5))
 
 
 ## LADDER: the climb at the foot of the ladder (or null).
@@ -1319,8 +1348,10 @@ func _sweeper(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
 	var arm := MeshKit.new()
 	arm.jitter = 0.0
 	var beam := Color(1.0, 0.35, 0.45)
-	arm.box(Transform3D(Basis.IDENTITY, Vector3((HUB_R + radius) * 0.5, BEAM_Y, 0)), Vector3(radius - HUB_R, 0.09, 0.09), beam)
-	arm.sphere(Transform3D(Basis.IDENTITY, Vector3(radius, BEAM_Y, 0)), 0.14, Color(1.0, 0.75, 0.8), 3, 8)
+	for k in clampi(arms, 1, 2):
+		var s := 1.0 if k == 0 else -1.0
+		arm.box(Transform3D(Basis.IDENTITY, Vector3(s * (HUB_R + radius) * 0.5, BEAM_Y, 0)), Vector3(radius - HUB_R, 0.09, 0.09), beam)
+		arm.sphere(Transform3D(Basis.IDENTITY, Vector3(s * radius, BEAM_Y, 0)), 0.14, Color(1.0, 0.75, 0.8), 3, 8)
 	_part = _part_node(arm, beam)
 	shapes.append(_cyl_shape(radius, thickness, -thickness * 0.5))
 	shapes.append(_cyl_shape(HUB_R, HUB_H, HUB_H * 0.5))
@@ -1395,13 +1426,21 @@ func _bridge(mk: MeshKit, rng: RandomNumberGenerator, shapes: Array) -> void:
 		return
 	var bars := MeshKit.new()
 	bars.jitter = 0.0
-	var red := Color(1.0, 0.3, 0.4)
+	# Sliding bars are orange lasers on little sleds; still ones are red.
+	var red := Color(1.0, 0.3, 0.4) if hurdle_slide <= 0.0 else Color(1.0, 0.5, 0.22)
+	var posts := MeshKit.new() if hurdle_slide > 0.0 else mk
 	for h in hurdles:
 		var p := span * h
 		bars.box(Transform3D(b, p + b.y * 0.32), Vector3(w, 0.1, 0.12), red)
 		for s: float in [-1.0, 1.0]:
-			mk.box(Transform3D(b, p + b.x * s * (radius - 0.06) + b.y * 0.19), Vector3(0.08, 0.38, 0.08), Color(0.35, 0.33, 0.4))
+			posts.box(Transform3D(b, p + b.x * s * (radius - 0.06) + b.y * 0.19), Vector3(0.08, 0.38, 0.08), Color(0.35, 0.33, 0.4))
+			if hurdle_slide > 0.0:
+				posts.sphere(Transform3D(Basis.IDENTITY, p + b.x * s * (radius - 0.06) + b.y * 0.42), 0.09, Color(1.0, 0.8, 0.55), 3, 6)
 	_part = _part_node(bars, red)
+	if hurdle_slide > 0.0:
+		var pm := MeshInstance3D.new()
+		pm.mesh = posts.commit()
+		_part.add_child(pm)
 
 
 ## LADDER: a lattice truss from the ledge's edge down to `ladder_foot`.

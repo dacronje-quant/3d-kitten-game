@@ -59,7 +59,14 @@ var _coyote := 0.0
 const DASH_SPEED := 11.0
 const DASH_TIME := 0.22
 const GLIDE_FALL := 1.8
+## Leaf Glide opens on its own (jump still held, or always in Easy Mode) only once
+## she has dropped this far below the top of her jump: a hop from one platform to
+## the next never floats. A fresh tap of jump in the air opens it any time.
+const GLIDE_AUTO_DROP := 3.2
 var _flutters := 0
+## Tapped jump again in the air (not the jump itself, nor a flutter): the leaf
+## opens while she falls and keeps jump held.
+var _glide_armed := false
 var _dash_t := 0.0
 var _dash_cd := 0.0
 var _dash_used := false
@@ -367,6 +374,7 @@ func _physics_process(delta: float) -> void:
 	if on_floor:
 		_flutters = 0
 		_dash_used = false
+		_glide_armed = false
 
 	# Horizontal: speed scales with how far the stick is pushed.
 	var mag := wish.length()
@@ -420,8 +428,15 @@ func _physics_process(delta: float) -> void:
 		Game.rumble(0.22, 0.0, 0.08)
 	if _dash_t > 0.0:
 		vy = maxf(vy, 0.6)
-	# Leaf Glide: hold jump while falling to float gently down (auto in Easy Mode).
-	var auto_glide := easy and vy < -2.2
+	# Leaf Glide: tap jump again in the air (a flutter counts) and keep it held to
+	# float gently down. Holding jump from the take-off doesn't open it, so a hop
+	# onto the next platform keeps its normal arc; only a long drop opens it by
+	# itself (and in Easy Mode with jump let go too).
+	if pressed and not on_floor and not hop:
+		# (Not a tap just before landing: that's the next jump, buffered.)
+		_glide_armed = not _ground_below(1.3)
+	var dropped := _air_peak_y - global_position.y > GLIDE_AUTO_DROP
+	var auto_glide := easy and dropped and vy < -2.2
 	var flying := flight.update(delta, held, pressed and not hop, on_floor, vy)
 	if flying:
 		_jumping = false
@@ -430,7 +445,7 @@ func _physics_process(delta: float) -> void:
 		if _dash_t <= 0.0:
 			hv = flight.steer(Vector3(velocity.x, 0.0, velocity.z), wish, delta)
 		vy = flight.lift(velocity.y, mag, delta)
-	var glide := not flying and not on_floor and (held or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide") and not race_base_moves_only
+	var glide := not flying and not on_floor and ((held and (_glide_armed or dropped)) or auto_glide) and vy < 0.0 and _dash_t <= 0.0 and Game.has_flag("ability_glide") and not race_base_moves_only
 	if glide:
 		vy = maxf(vy, -GLIDE_FALL)
 	_set_gliding(glide)
@@ -513,6 +528,13 @@ func _start_dash() -> void:
 	Game.rumble(0.35, 0.25, 0.11)
 	if camera:
 		camera.add_trauma(0.18)
+
+
+## True if there's something to land on within `depth` metres under her paws.
+func _ground_below(depth: float) -> bool:
+	var from := global_position + Vector3.UP * 0.1
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (depth + 0.1), Layers.WORLD | Layers.PLATFORM, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 func _set_gliding(on: bool) -> void:

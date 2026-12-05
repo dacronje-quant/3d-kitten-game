@@ -207,8 +207,9 @@ func _float(p: KittenPlayer, inside: bool, h: float, delta: float) -> void:
 		if absf(v.dot(around)) > 2.0:
 			_lead = signf(v.dot(around))
 		var ang := atan2(off.z, off.x) + _lead * 0.45
-		if h > top - 7.5 or her_r < wall * 0.55:
-			# Out over the middle (a bridge, the last hops): rise out of her way.
+		if h > top - 7.5 or her_r < wall * 0.65:
+			# Out over the middle (a bridge, a hop across, the last hops), or
+			# weaving in toward it: rise out of her way.
 			goal = Vector3(0.0, clampf(h + 4.5, 1.3, top + 3.0), 0.0)
 		else:
 			var r := wall * 0.42

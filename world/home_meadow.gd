@@ -1317,19 +1317,48 @@ func _ability_test() -> void:
 	await _wait(0.6)
 	var dash := Vector2(player.global_position.x - p0.x, player.global_position.z - p0.z).length()
 	results.append(["dash", dash > 1.8, "%.1f m" % dash])
-	# Leaf Glide: drop from high up holding jump; falls slower than without.
-	var fall_speed := func(hold: bool) -> float:
-		player.place_at(spot + Vector3.UP * 20.0)
-		player.ai_jump = hold
-		await _wait(0.5)
+	# Leaf Glide: falling from high up, a tap of jump (held) opens the leaf and she
+	# floats down slower than without.
+	var fall_speed := func(tap: bool) -> float:
+		player.place_at(spot + Vector3.UP * 30.0)
+		await _wait(0.3)
+		player.ai_jump = tap
+		await _wait(0.9)
 		var v := -player.velocity.y
 		player.ai_jump = false
-		await _wait(1.5)
+		await _wait(2.2)
 		return v
 	var free_fall: float = await fall_speed.call(false)
 	Game.set_flag("ability_glide")
 	var gl: float = await fall_speed.call(true)
 	results.append(["glide", gl < 2.5 and free_fall > gl * 2.0, "free %.1f m/s, glide %.1f m/s" % [free_fall, gl]])
+	# ...but a hop with jump held all the way keeps its normal arc: no leaf on the
+	# way down onto the next platform (it used to open and float her past it).
+	player.place_at(spot)
+	await _wait(0.5)
+	var leaf := false
+	var landed := -1.0
+	player.ai_jump = true
+	for i in 90:
+		await get_tree().physics_frame
+		leaf = leaf or player._gliding
+		if i > 5 and landed < 0.0 and player.is_on_floor():
+			landed = i / 60.0
+	player.ai_jump = false
+	results.append(["hop", not leaf and landed > 0.0 and landed < 1.2, "leaf %s, landed after %.2f s" % ["opened" if leaf else "shut", landed]])
+	# A long drop with jump still held from the take-off opens it by itself.
+	await _wait(0.3)
+	player.ai_jump = true
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.place_at(spot + Vector3.UP * 30.0)
+	await _wait(0.25)
+	var early := player._gliding
+	await _wait(1.0)
+	var drop_v := -player.velocity.y
+	player.ai_jump = false
+	await _wait(2.2)
+	results.append(["drop", not early and drop_v < 2.5, "shut at first: %s, then %.1f m/s" % [not early, drop_v]])
 	var all_ok := true
 	for r in results:
 		all_ok = all_ok and r[1]
@@ -1417,6 +1446,29 @@ func _tower_test() -> void:
 		player.place_at(gate.global_position + Vector3.UP * 1.2)
 		await _wait(0.3)
 		results.append(["laser off", player.falls == f0, "falls %d -> %d" % [f0, player.falls]])
+	# Swinging laser: the beam where she is zaps; with it over at one side she drops through.
+	var extra := 0
+	var swing: LaserGate = null
+	for plat in route:
+		var g := plat.gate() as LaserGate if plat.style == ClimbPlatform.Style.LASER else null
+		if g and g.mode == LaserGate.Mode.SWING:
+			swing = g
+			break
+	if swing:
+		extra += 2
+		while not swing.is_on(0.0):
+			await get_tree().physics_frame
+		var f0 := player.falls
+		no_grace.call()
+		player.place_at(swing.beam_point())
+		await _wait(0.3)
+		results.append(["swing laser", zapped.call(f0, climb.to_global(swing.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
+		while not swing.off_for(0.0, 0.8):
+			await get_tree().physics_frame
+		f0 = player.falls
+		player.place_at(swing.global_position + Vector3.UP * 1.2)
+		await _wait(0.3)
+		results.append(["swing clear", player.falls == f0, "falls %d -> %d" % [f0, player.falls]])
 	# Sweeper: standing in the arm's way zaps; the hub in the middle is safe.
 	var sw: ClimbPlatform = find.call(ClimbPlatform.Style.SWEEPER)
 	if sw:
@@ -1430,6 +1482,17 @@ func _tower_test() -> void:
 		player.place_at(sw.global_position + Vector3.UP * (ClimbPlatform.HUB_H + 0.1))
 		await _wait(ClimbPlatform.SWEEP_TIME + 0.5)
 		results.append(["sweeper hub", player.falls == f0, "falls %d -> %d" % [f0, player.falls]])
+	# Twin sweeper: the second arm, opposite the first, zaps too.
+	for plat in route:
+		if plat.style == ClimbPlatform.Style.SWEEPER and plat.arms >= 2:
+			extra += 1
+			var a := plat.arm_angle(0.3) + PI
+			var f0 := player.falls
+			no_grace.call()
+			player.place_at(plat.to_global(Vector3(cos(a) * 1.2, 0.1, sin(a) * 1.2)))
+			await _wait(0.7)
+			results.append(["twin sweeper", zapped.call(f0, climb.to_global(plat.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
+			break
 	# Conveyor: carries her back toward its bumper.
 	var cv: ClimbPlatform = find.call(ClimbPlatform.Style.CONVEYOR)
 	if cv:
@@ -1457,12 +1520,16 @@ func _tower_test() -> void:
 			break
 	# Bridge: touching a hurdle bar zaps her back to the start of the bridge.
 	var br: ClimbPlatform = find.call(ClimbPlatform.Style.BRIDGE)
+	for plat in route:
+		if plat.style == ClimbPlatform.Style.BRIDGE and plat.hurdle_slide > 0.0 and not plat.hurdles.is_empty():
+			br = plat
+			break
 	if br and not br.hurdles.is_empty():
 		var f0 := player.falls
 		no_grace.call()
-		player.place_at(br.to_global(br.span * br.hurdles[0]) + Vector3.UP * 0.05)
+		player.place_at(br.to_global(br.span * br.hurdles[0] + br.span.normalized() * br.hurdle_shift()) + Vector3.UP * 0.05)
 		await _wait(0.4)
-		results.append(["hurdle", zapped.call(f0, climb.to_global(br.respawn_at)), "falls %d -> %d" % [f0, player.falls]])
+		results.append(["hurdle", zapped.call(f0, climb.to_global(br.respawn_at)), "falls %d -> %d%s" % [f0, player.falls, ", sliding" if br.hurdle_slide > 0.0 else ""]])
 	# Spell circle: tap it and the wizard rolls a brand-new tower.
 	var seed0 := climb.seed
 	player.place_at(lm.to_global(Vector3(0, 0.4, 0)))
@@ -1483,12 +1550,12 @@ func _tower_test() -> void:
 		var door := lm.get_node("DoorPortal") as Node3D
 		var d := player.global_position.distance_to(door.global_position)
 		results.append(["portal home", d < 3.0, "%.1f m from the door portal" % d])
-	var all_ok := results.size() == 12
+	var all_ok := results.size() == 12 + extra
 	for r in results:
 		all_ok = all_ok and r[1]
 		print("TOWER %-12s %s  (%s)" % [r[0], "PASS" if r[1] else "FAIL", r[2]])
-	if results.size() != 12:
-		print("TOWER only %d of 12 checks ran" % results.size())
+	if results.size() != 12 + extra:
+		print("TOWER only %d of %d checks ran" % [results.size(), 12 + extra])
 	print("TOWERTEST ", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)
 

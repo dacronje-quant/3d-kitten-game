@@ -45,6 +45,8 @@ const SIGNATURE := {
 }
 ## The ability each island's chest teaches (shown as a toast when won).
 const ABILITY_NAMES := {"ability_flutter": "Fairy Flutter", "ability_dash": "Pounce Dash", "ability_glide": "Leaf Glide"}
+## How to use it, under its name on the toast.
+const ABILITY_HOW := {"ability_flutter": "jump again in the air", "ability_dash": "tap the paw button", "ability_glide": "jump, then tap again"}
 
 
 func _enter_tree() -> void:
@@ -608,4 +610,4 @@ func _on_chest_opened() -> void:
 		var fresh := not Game.has_flag(reward_flag)
 		Game.set_flag(reward_flag)
 		if fresh and ABILITY_NAMES.has(reward_flag):
-			Game.toast.emit(reward_flag, ABILITY_NAMES[reward_flag])
+			Game.toast.emit(reward_flag, "%s: %s" % [ABILITY_NAMES[reward_flag], ABILITY_HOW[reward_flag]])
