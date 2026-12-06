@@ -42,6 +42,15 @@ var flying := false:
 			flying = v
 			queue_redraw()
 var fly_hint := false
+## The button a critter's picture bubble means (CritterHints): "meow", "emote" or "sky"
+## (day and night) glows and bobs, so she can see which one to press. "" for none.
+var nudge := "":
+	set(v):
+		if v != nudge:
+			nudge = v
+			queue_redraw()
+			if _dock_layer:
+				_dock_layer.queue_redraw()
 var block_rect := Rect2()
 var extra_block_rects: Array[Rect2] = []
 var hide_dock := false:
@@ -276,7 +285,7 @@ func _needs_redraw() -> bool:
 		return false
 	if action_icon >= 0 or _action_flash > 0.005 or _action_pop > 0.001:
 		return true
-	if _wing_pop < 1.0 or _hint_a > 0.0 or (wings and (flying or jump_held)):
+	if _wing_pop < 1.0 or _hint_a > 0.0 or (wings and (flying or jump_held)) or nudge == "meow":
 		return true
 	var j_tgt := 0.89 if jump_held else 1.0
 	var m_tgt := 0.88 if _count_role(Role.MEOW) > 0 else 1.0
@@ -477,7 +486,7 @@ func _process(delta: float) -> void:
 		_action_pop = minf(1.0, _action_pop + delta / 0.26)
 	else:
 		_action_pop = maxf(0.0, _action_pop - delta / 0.14)
-	var dock_anim := false
+	var dock_anim := nudge == "emote" or nudge == "sky"
 	for i in _dock_press.size():
 		dock_anim = dock_anim or _dock_press[i] > 0.0
 		_dock_press[i] = maxf(0.0, _dock_press[i] - delta * 5.0)
@@ -515,9 +524,11 @@ func _draw() -> void:
 		_paw_icon(jc + Vector2(0, 3), 118.0 * _jump_s)
 
 	var mc := meow_center()
-	var mr := MEOW_RADIUS * _meow_s
-	UiTheme.draw_gloss_circle(_ci, mc, mr, Color(0.34, 0.68, 0.99, 0.90), white, _meow_s < 0.95)
-	_icon3d("cat", mc + Vector2(0, -1), 68.0 * _meow_s, 52.0, func(at: Vector2, s: float) -> void: _draw_cat_face(at + Vector2(0, 2) * s, s), func() -> void: _draw_cat_face(mc, _meow_s))
+	var mk := _meow_s * (1.0 + 0.08 * _nudged("meow"))
+	var mr := MEOW_RADIUS * mk
+	_nudge_ripple("meow", mc, mr)
+	UiTheme.draw_gloss_circle(_ci, mc, mr, Color(0.34, 0.68, 0.99, 0.90), white, _meow_s < 0.95, _nudge_glow("meow"))
+	_icon3d("cat", mc + Vector2(0, -1), 68.0 * mk, 52.0, func(at: Vector2, s: float) -> void: _draw_cat_face(at + Vector2(0, 2) * s, s), func() -> void: _draw_cat_face(mc, mk))
 
 	if _action_pop > 0.001 and _shown_icon >= 0:
 		var ac := action_center()
@@ -634,13 +645,75 @@ func _icon3d(key: String, c: Vector2, side: float, design: float, art: Callable,
 		flat.call()
 
 
-## The same for icons drawn without a scale of their own.
-func _dock_icon(key: String, c: Vector2, art: Callable) -> void:
+## The same for icons drawn without a scale of their own (`k` times their dock size).
+func _dock_icon(key: String, c: Vector2, art: Callable, k := 1.0) -> void:
 	var at_scale := func(at: Vector2, s: float) -> void:
 		_ci.draw_set_transform(at, 0.0, Vector2.ONE * s)
 		art.call(Vector2.ZERO)
 		_ci.draw_set_transform(Vector2.ZERO)
-	_icon3d("dock_" + key, c, 46.0, 44.0, at_scale, func() -> void: art.call(c))
+	_icon3d("dock_" + key, c, 46.0 * k, 44.0, at_scale, func() -> void: at_scale.call(c, k))
+
+
+## 0..1, bobbing, while `key` is the button to press (see nudge); else 0.
+func _nudged(key: String) -> float:
+	if nudge != key:
+		return 0.0
+	return 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+
+
+func _nudge_glow(key: String) -> float:
+	return 0.0 if nudge != key else 0.45 + 0.5 * _nudged(key)
+
+
+## Rings spreading out from the button to press (see nudge).
+func _nudge_ripple(key: String, c: Vector2, r: float) -> void:
+	if nudge != key:
+		return
+	var t := Time.get_ticks_msec() * 0.001
+	for n in 2:
+		var k := fmod(t * 0.8 + n * 0.5, 1.0)
+		_ci.draw_arc(c, r * (1.05 + k * 0.6), 0.0, TAU, 40, Color(1.0, 0.94, 0.6, 0.8 * (1.0 - k)), 6.0 * (1.0 - k) + 1.5, true)
+
+
+## One of the buttons as a picture on another canvas, `r` its radius there: the
+## critters' picture bubbles show which button to press (CritterHints).
+## `what`: "meow", "jump", "emote", "sky0".."sky2" (day, sunset, night) or
+## "act<N>" (the gold action button with Interactable icon N).
+func draw_button_picture(ci: CanvasItem, what: String, c: Vector2, r: float) -> void:
+	var keep := _ci
+	_ci = ci
+	var white := Color(1, 1, 1, 0.92)
+	if what == "meow":
+		var k := r / MEOW_RADIUS
+		UiTheme.draw_gloss_circle(_ci, c, r, Color(0.34, 0.68, 0.99, 0.96), white)
+		_icon3d("cat", c + Vector2(0, -1) * k, 68.0 * k, 52.0, func(at: Vector2, s: float) -> void: _draw_cat_face(at + Vector2(0, 2) * s, s), func() -> void: _draw_cat_face(c, k))
+	elif what == "jump":
+		UiTheme.draw_gloss_circle(_ci, c, r, Color(0.98, 0.46, 0.58, 0.96), white)
+		_paw_icon(c + Vector2(0, 3) * r / JUMP_RADIUS, 118.0 * r / JUMP_RADIUS)
+	elif what == "emote":
+		UiTheme.draw_gloss_circle(_ci, c, r, Color(0.64, 0.46, 1.0), Color.WHITE)
+		_dock_icon("emote", c, func(p: Vector2) -> void: _draw_emote_face(p), r / TOP_RADIUS)
+	elif what.begins_with("sky"):
+		var phase := what.substr(3).to_int()
+		var fill: Color = [Color(1.0, 0.76, 0.28, 0.96), Color(0.98, 0.50, 0.36, 0.96), Color(0.32, 0.34, 0.72, 0.96)][clampi(phase, 0, 2)]
+		UiTheme.draw_gloss_circle(_ci, c, r, fill, Color.WHITE)
+		_dock_icon("sky%d" % phase, c, func(p: Vector2) -> void: _draw_day_night(p, phase), r / TOP_RADIUS)
+	elif what.begins_with("act"):
+		var ic := what.substr(3).to_int()
+		UiTheme.draw_gloss_circle(_ci, c, r, Color(1.0, 0.76, 0.24, 0.96), white)
+		_icon3d("act%d" % ic, c, 92.0 * r / ACTION_RADIUS, 84.0, func(at: Vector2, s: float) -> void: draw_icon(ic, at, s), func() -> void: draw_icon(ic, c, r / ACTION_RADIUS))
+	_ci = keep
+
+
+## The little hand that shows where to tap, on another canvas: its fingertip comes down
+## on `tip` as `press` goes from 0 to 1.
+func draw_tap_hand(ci: CanvasItem, tip: Vector2, side: float, press: float, alpha := 1.0) -> void:
+	var keep := _ci
+	_ci = ci
+	var s := side / 120.0
+	var at := tip + Vector2(34, 40) * s + Vector2(14, 16) * s * (1.0 - press)
+	_icon3d("fly_hand", at, side * lerpf(1.04, 0.97, press), 120.0, func(p: Vector2, k: float) -> void: _draw_hand(p, k), func() -> void: _draw_hand(at, s), alpha)
+	_ci = keep
 
 
 func _paw_icon(c: Vector2, side: float, alpha := 1.0) -> void:
@@ -689,8 +762,9 @@ func _draw_dock() -> void:
 		dn_fill = Color(0.98, 0.50, 0.36, 0.90)
 	elif time_phase == 2:
 		dn_fill = Color(0.32, 0.34, 0.72, 0.88)
-	UiTheme.draw_gloss_circle(_ci, dc, _dock_r(1), dn_fill, Color.WHITE, _dock_press[1] > 0.5)
-	_dock_icon("sky%d" % time_phase, dc, func(p: Vector2) -> void: _draw_day_night(p, time_phase))
+	_nudge_ripple("sky", dc, _dock_r(1))
+	UiTheme.draw_gloss_circle(_ci, dc, _dock_r(1) * (1.0 + 0.1 * _nudged("sky")), dn_fill, Color.WHITE, _dock_press[1] > 0.5, _nudge_glow("sky"))
+	_dock_icon("sky%d" % time_phase, dc, func(p: Vector2) -> void: _draw_day_night(p, time_phase), 1.0 + 0.1 * _nudged("sky"))
 
 	var mapc := map_center()
 	UiTheme.draw_gloss_circle(_ci, mapc, _dock_r(2), Color(0.20, 0.70, 0.98), Color.WHITE, _dock_press[2] > 0.5)
@@ -713,8 +787,9 @@ func _draw_dock() -> void:
 	_icon3d("act%d" % I.HANGER, wc + Vector2(0, 1), 50.0, 84.0, func(at: Vector2, s: float) -> void: draw_icon(I.HANGER, at, s), func() -> void: draw_icon(I.HANGER, wc + Vector2(0, 3), 0.56))
 
 	var ec := emote_center()
-	UiTheme.draw_gloss_circle(_ci, ec, _dock_r(4), Color(0.64, 0.46, 1.0), Color.WHITE, _dock_press[4] > 0.5)
-	_dock_icon("emote", ec, func(p: Vector2) -> void: _draw_emote_face(p))
+	_nudge_ripple("emote", ec, _dock_r(4))
+	UiTheme.draw_gloss_circle(_ci, ec, _dock_r(4) * (1.0 + 0.1 * _nudged("emote")), Color(0.64, 0.46, 1.0), Color.WHITE, _dock_press[4] > 0.5, _nudge_glow("emote"))
+	_dock_icon("emote", ec, func(p: Vector2) -> void: _draw_emote_face(p), 1.0 + 0.1 * _nudged("emote"))
 	if Game.gamepad_mode:
 		var centers := [mute_center(), day_night_center(), map_center(), wardrobe_center(), emote_center(), settings_center(), book_center()]
 		for i in DOCK_PAD_GLYPHS.size():

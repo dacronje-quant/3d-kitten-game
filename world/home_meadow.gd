@@ -157,6 +157,12 @@ func _ready() -> void:
 		climb.generate(self)
 	bot_climb = climb
 	player.controls = controls
+	# Picture bubbles over hidden critters nearby (what to do), under the buttons.
+	var hints := CritterHints.new()
+	hints.player = player
+	hints.controls = controls
+	$UI.add_child(hints)
+	$UI.move_child(hints, 0)
 	player.camera = follow
 	follow.target = player
 	follow.controls = controls

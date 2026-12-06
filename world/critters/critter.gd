@@ -22,11 +22,16 @@ const SONAR_EASY := 45.0
 const REVEAL_SECS := 1.3
 ## How long a need has to be kept up before it comes out.
 const HOLD := {"sit": 1.2, "nap": 2.0, "play": 0.3, "emote": 0.6}
-const WORDS := {"meow": "Meow!", "sit": "Sit down", "nap": "Nap time", "play": "Play!", "ride": "Ride by!",
-	"emote:wave": "Wave!", "emote:dance": "Dance!", "emote:sit": "Sit", "emote:roll": "Roll over!",
-	"emote:purr": "Purr", "all": "99 friends"}
+## The needs that get a picture bubble over it (CritterHints draws them).
+const HINTS := ["meow", "sit", "nap", "play", "ride", "emote:wave", "emote:dance", "emote:sit",
+	"emote:roll", "emote:purr", "all"]
+## How near she has to be to see what time it comes out (when it's asleep).
+const TIME_HINT := 12.0
 
 var critter_id := ""
+## What she could do just now to bring it out, as a picture over it (CritterHints):
+## one of HINTS, "time:night" (or day, sunset) while it sleeps, or "" for nothing.
+var hint := ""
 ## Built on a worker thread by whoever places it (else here, on the spot).
 var model: Node3D
 ## Swims (or flies) round in a circle this wide about where it was placed.
@@ -65,7 +70,6 @@ var _lift := 0.0
 var _tell: Node3D
 var _tell_rest := Vector3.ZERO
 var _zzz: Label3D
-var _bubble: Label3D
 var _notes: Node3D
 var _notes_t := 10.0
 var _hearts: CPUParticles3D
@@ -236,6 +240,11 @@ func find_radius() -> float:
 	return _radius
 
 
+## Where its picture bubble floats: just over its head.
+func hint_point() -> Vector3:
+	return global_position + Vector3.UP * (_lift + maxf(_height, 0.5) + 0.55)
+
+
 ## Puts it somewhere else (the Wizard's Tower climb is new every visit).
 func move_to(xf: Transform3D) -> void:
 	transform = xf
@@ -256,6 +265,7 @@ func _process(delta: float) -> void:
 		if visible != up:
 			visible = up
 		if not up:
+			hint = ""
 			return
 	if swim_radius > 0.0:
 		_swim(delta)
@@ -263,6 +273,7 @@ func _process(delta: float) -> void:
 	_notes_t += delta
 	_update_notes()
 	if d > SLEEP_DIST + swim_radius + float(info.get("size", 0.5)) and state != State.REVEAL:
+		hint = ""
 		return
 	_t += delta
 	_hello_cd -= delta
@@ -388,8 +399,7 @@ func _seek(delta: float, d: float) -> void:
 		var met := _player.activity is Dolphin if need == "ride" else (d < _radius and _on_screen())
 		if d < _radius and met:
 			start_reveal()
-		_bubble.visible = need == "ride" and d < _radius * 1.8 and not met
-		_bubble.text = WORDS["ride"]
+		hint = "ride" if need == "ride" and d < _radius * 1.8 and not met else ""
 		return
 	var ok := awake and _need_ok(need, d)
 	if ok:
@@ -404,9 +414,12 @@ func _seek(delta: float, d: float) -> void:
 	var word := need
 	if need == "quest":
 		word = str(CritterSpots.quest(critter_id).get("then", ""))
-	_bubble.visible = awake and not quest_wait and not ok and d < _reach() * 1.2 and WORDS.has(word)
-	if _bubble.visible:
-		_bubble.text = WORDS[word]
+	if quest_wait or ok:
+		hint = ""
+	elif not awake:
+		hint = "time:" + str(rule.get("when", "")) if d < TIME_HINT else ""
+	else:
+		hint = word if d < _reach() * 1.2 and HINTS.has(word) else ""
 
 
 ## On screen and not behind a wall: one ray from the camera.
@@ -442,7 +455,7 @@ func start_reveal() -> void:
 	model.visible = true
 	_tell.visible = false
 	_zzz.visible = false
-	_bubble.visible = false
+	hint = ""
 	Game.find_critter(critter_id)
 	Sfx.play("shutter")
 	Sfx.play("sparkle", middle(), 1.1)
@@ -482,7 +495,7 @@ func _become_friend() -> void:
 	model.position.y = _base_y()
 	_tell.visible = false
 	_zzz.visible = false
-	_bubble.visible = false
+	hint = ""
 	if _pet == null and swim_radius <= 0.0 and need_of() != "ride":
 		_pet = CritterPet.new()
 		_pet.critter = self
@@ -707,11 +720,3 @@ func _build_tell() -> void:
 	_zzz.position = Vector3.UP * (0.5 + size * 0.3)
 	_zzz.visible = false
 	add_child(_zzz)
-	_bubble = Label3D.new()
-	UiTheme.tag3d(_bubble, 0.3, 24.0)
-	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_bubble.modulate = Color(1.0, 0.98, 0.9)
-	_bubble.outline_modulate = Color(0.5, 0.22, 0.4)
-	_bubble.position = Vector3.UP * (_lift + maxf(_height, 0.5) + 0.7)
-	_bubble.visible = false
-	add_child(_bubble)
