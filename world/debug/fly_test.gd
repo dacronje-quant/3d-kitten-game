@@ -113,7 +113,8 @@ func run() -> bool:
 	# The wings open by themselves when she drops a long way.
 	player.place_at(spot + Vector3.UP * 40.0)
 	await _secs(1.2)
-	_note("falling", f.on and player.velocity.y > -6.0, "%.1f m/s" % player.velocity.y)
+	# (High up she still comes down quickly, but well under the speed that opened them.)
+	_note("falling", f.on and player.velocity.y > -FairyFlight.CATCH * 0.8, "%.1f m/s" % player.velocity.y)
 	# Take them off in the air: no more flying.
 	Game.unequip("back")
 	await _ticks(3)

@@ -54,7 +54,7 @@ func _until_done(most := 15.0) -> float:
 
 func _until_down(most := 12.0) -> float:
 	var t := 0.0
-	while not player.is_on_floor() and t < most:
+	while not player.is_on_floor() and not player.activity is Dolphin and t < most:
 		await _ticks(1)
 		t += 1.0 / 60.0
 	return t
@@ -128,7 +128,10 @@ func run() -> bool:
 	_hands_off()
 	var flew := player.flight.on and _where().z > 5.0
 	t = await _until_down(30.0)
-	_note("fly off", flew and player.falls == falls and _where().y < 6.0, "down after %.1f s at %s" % [t, _where().snappedf(0.1)])
+	# (Out over the sea she floats down into the water and a sea friend picks her up.)
+	_note("fly off", flew and player.falls == falls and _where().y < 6.0 and t < 20.0, "down after %.1f s at %s%s" % [t, _where().snappedf(0.1), ", on a sea friend" if player.activity is Dolphin else ""])
+	if player.activity:
+		player.end_activity()
 	# And back on to it from the air.
 	player.place_at(_home.to_global(Vector3(1.3, Rapunzel.DECK + 7.0, 1.6)))
 	await _until_down()
