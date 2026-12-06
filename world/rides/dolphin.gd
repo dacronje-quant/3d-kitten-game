@@ -126,20 +126,29 @@ func _fwd() -> Vector3:
 
 
 func drive(p: KittenPlayer, delta: float) -> void:
+	_swim(p, delta, p.stick(), p.jump_is_held())
+
+
+## While the menu, the map or the Critter Book is open on her ride: the sea friend
+## keeps bobbing where it is (gliding to a stop, finishing a leap) with her on its back.
+func idle(p: KittenPlayer, delta: float) -> void:
+	_swim(p, delta, Vector3.ZERO, false)
+
+
+func _swim(p: KittenPlayer, delta: float, wish: Vector3, boost: bool) -> void:
 	_t += delta
-	var wish := p.stick()
 	var want := 0.0
 	if wish.length() > 0.15:
 		heading = lerp_angle(heading, atan2(wish.x, wish.z), 1.0 - exp(-TURN * delta * clampf(wish.length() * 1.5, 0.3, 1.0)))
 		want = CRUISE * clampf(wish.length(), 0.3, 1.0)
-	if p.jump_is_held() and not _air:
+	if boost and not _air:
 		want = BOOST
-	elif p.jump_is_held() and _air:
+	elif boost and _air:
 		want = maxf(want, speed)
 	speed = move_toward(speed, want, (8.0 if want > speed else 5.0) * delta)
 	if p.camera:
 		p.camera.fov_boost = clampf((speed - CRUISE) / (BOOST - CRUISE), 0.0, 1.0) * 8.5
-	if p.jump_is_held() and speed > CRUISE:
+	if boost and speed > CRUISE:
 		_spray.emitting = true
 	else:
 		_spray.emitting = false

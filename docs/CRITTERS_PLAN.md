@@ -42,8 +42,9 @@ So that a five-year-old can find them without reading:
 
 A critter counts as found when **all three** are true:
 
-- she is within its **find radius**: 3 m on the ground, 6 m for ones that sit high up or
-  far out on a ledge, 10 m at sea (steering a ride is rougher);
+- she is right up next to it, within its **find radius**: about 1.5 m on the ground (a
+  bit more for a big one), 2 m for one on a perch, 6 m at sea (steering a ride is
+  rougher). Walking past at a distance never finds one;
 - its **condition** is met (night, a meow, sitting still, a ride... see the tables);
 - it is **on screen** (inside the camera's view and not behind a wall: one ray from the
   camera).
@@ -412,7 +413,7 @@ floor's **lantern balcony**, which every layout has. `ClimbPath.regenerate()` ke
 
 ### Whisker Sea (12): found while riding a sea friend
 
-Find radius 10 m. Every one of them is shown on its island's side of the map, so the
+Find radius about 6 m. Every one of them is shown on its island's side of the map, so the
 sea page's hint chips show which island it's near.
 
 | # | Critter | Kind | ★ | Hides | To find it | Look and moves | Fun fact (spoken) |

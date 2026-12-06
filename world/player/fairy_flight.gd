@@ -10,8 +10,9 @@ extends Node3D
 ## A quick tap on the ground is still her ordinary jump, so climbs feel the same with
 ## wings on; keep holding and the wings open. Taps in the air each give a flap, so
 ## tapping works just as well as holding. If she falls a long way the wings open on
-## their own. She can't come to harm: over water she hovers just above it, at the edge
-## of the world the wind turns her back, and there is only so high to go.
+## their own. She can't come to harm: over the sea she floats down into the water and a
+## sea friend comes up under her, at the edge of the world the wind turns her back, and
+## there is only so high to go.
 ## Races and classes are run on paws.
 
 const SPEED := 8.6
@@ -19,8 +20,6 @@ const RISE := 6.2
 ## Floating down: quicker while the ground is still far away, soft for the last bit.
 const SINK_FAR := 4.8
 const SINK_NEAR := 1.7
-## Over water she stays this far above it.
-const HOVER := 1.3
 ## How high she can go (a bit above the star on the Wizard's Tower), and how far above
 ## the ground of a floating island.
 const TOP := 66.0
@@ -172,8 +171,8 @@ func lift(vy: float, push: float, delta: float) -> float:
 		# sinks more slowly, so pointing the stick means "go" and letting go "down here".
 		want = -lerpf(SINK_NEAR, SINK_FAR, smoothstep(2.0, 13.0, _height))
 		want *= smoothstep(0.0, 0.9, _drift) * lerpf(1.0, 0.5, clampf(push, 0.0, 1.0))
-	if _over_water:
-		want = maxf(want, clampf((player.sea_level + HOVER - y) * 2.5, -SINK_FAR, 3.0))
+	# (Over the sea there's no hovering: she floats down into the water, where a sea
+	# friend pops up under her. Flapping still carries her across.)
 	var rate := 30.0 if want > vy else 13.0
 	if vy < -CATCH * 0.5:
 		rate = 55.0
