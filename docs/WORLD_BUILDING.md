@@ -246,6 +246,9 @@ so she stands about 1 m tall and the physics works in sensible units.
 - **Flying on wings (`FairyFlight`).** Any pair of wings from the wardrobe flies;
   there is nothing to unlock and one thing to know: **hold the big button to go up,
   let go to float down**. The stick steers as it does on the ground.
+  - Coming down is quick from high up (up to 24 m/s above the islands' tops, about
+    8 s from the very top) and soft for the last few metres. Steering slows the way
+    down, most of all near the islands' height, so she can still cross between them.
   - The jump button turns purple with a pair of wings and an arrow on it, and a hand
     shows how to hold it until she has flown for 4 seconds in all (`flags.flown`).
   - A quick tap is still her ordinary jump, so the climbs play the same. Taps in the

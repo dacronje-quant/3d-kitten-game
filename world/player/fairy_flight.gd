@@ -18,8 +18,11 @@ extends Node3D
 const SPEED := 8.6
 const RISE := 6.2
 ## Floating down: quicker while the ground is still far away, soft for the last bit.
-const SINK_FAR := 4.8
+const SINK_FAR := 6.5
 const SINK_NEAR := 1.7
+## High up in the sky (above the islands' tops) she comes down much faster still, so
+## getting back down from way up never takes long.
+const SINK_HIGH := 24.0
 ## How high she can go (a bit above the star on the Wizard's Tower), and how far above
 ## the ground of a floating island.
 const TOP := 66.0
@@ -169,8 +172,10 @@ func lift(vy: float, push: float, delta: float) -> float:
 	else:
 		# She hangs in the air for a moment, then drifts down. On her way somewhere she
 		# sinks more slowly, so pointing the stick means "go" and letting go "down here".
-		want = -lerpf(SINK_NEAR, SINK_FAR, smoothstep(2.0, 13.0, _height))
-		want *= smoothstep(0.0, 0.9, _drift) * lerpf(1.0, 0.5, clampf(push, 0.0, 1.0))
+		# High up both are quick: steering only slows the way down a little there.
+		var high := smoothstep(18.0, 42.0, _height)
+		var fall := lerpf(lerpf(SINK_NEAR, SINK_FAR, smoothstep(1.0, 8.0, _height)), SINK_HIGH, high)
+		want = -fall * smoothstep(0.0, 0.9, _drift) * lerpf(1.0, lerpf(0.5, 0.8, high), clampf(push, 0.0, 1.0))
 	# (Over the sea there's no hovering: she floats down into the water, where a sea
 	# friend pops up under her. Flapping still carries her across.)
 	var rate := 30.0 if want > vy else 13.0
