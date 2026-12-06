@@ -23,6 +23,9 @@ const EMOTES := [
 	["magic", "Magic Spell", Color(0.64, 0.44, 0.98)],
 ]
 
+## The emote a critter nearby is waiting for (CritterHints): its petal glows.
+static var wanted := ""
+
 var opened_via_hold := false
 var _hover := -1
 var _open_t := 0.0
@@ -60,6 +63,14 @@ func _fit() -> void:
 	position = Vector2.ZERO
 	size = get_viewport().get_visible_rect().size
 	queue_redraw()
+
+
+## Its petal's colour.
+static func color_of(id: String) -> Color:
+	for e: Array in EMOTES:
+		if e[0] == id:
+			return e[2]
+	return Color(0.64, 0.46, 1.0)
 
 
 static func is_unlocked(id: String) -> bool:
@@ -128,7 +139,7 @@ func _process(delta: float) -> void:
 		if absf(_hover_scales[i] - tgt) > 0.004:
 			_hover_scales[i] = lerpf(_hover_scales[i], tgt, k)
 			dirty = true
-	if dirty:
+	if dirty or wanted != "":
 		queue_redraw()
 
 
@@ -240,10 +251,13 @@ func _draw() -> void:
 		var r := PETAL_R * sc
 		var bg := Color(col.r, col.g, col.b, 0.94) if ok else Color(0.42, 0.40, 0.50, 0.78)
 		var rim := Color.WHITE if ok else Color(1, 1, 1, 0.48)
-		UiTheme.draw_gloss_circle(self, pc, r, bg, rim, false, 0.55 if (i == _hover and ok) else 0.0)
+		var glow := 0.55 if (i == _hover and ok) else 0.0
+		if id == wanted and ok:
+			glow = maxf(glow, 0.6 + 0.35 * sin(Time.get_ticks_msec() * 0.006))
+		UiTheme.draw_gloss_circle(self, pc, r, bg, rim, false, glow)
 		var isz := (0.85 if ok else 0.72) * sc
-		if not UiPuff.draw(self, "emote_" + id, pc + Vector2(0, -2.0 * sc), 74.0 * isz, 62.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: _draw_emote_icon(ci, id, at, s, Color.WHITE), 1.0 if ok else 0.6):
-			_draw_emote_icon(self, id, pc, isz, Color.WHITE if ok else Color(1, 1, 1, 0.55))
+		if not UiPuff.draw(self, "emote_" + id, pc + Vector2(0, -2.0 * sc), 74.0 * isz, 62.0, func(ci: CanvasItem, at: Vector2, s: float) -> void: draw_emote_icon(ci, id, at, s, Color.WHITE), 1.0 if ok else 0.6):
+			draw_emote_icon(self, id, pc, isz, Color.WHITE if ok else Color(1, 1, 1, 0.55))
 		if not ok:
 			KidUi.draw_lock_hint(self, pc + Vector2(0, 36), 12.0, "star", unlock_hint(id).trim_prefix("Lv "))
 
@@ -260,7 +274,7 @@ func _draw() -> void:
 	UiTheme.draw_puffy(self, c + Vector2(-400, -WHEEL_R - PETAL_R - 34.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 800, 38, Color(1.0, 0.94, 0.70, fade), Color(0.36, 0.18, 0.56), {"sticker": true})
 
 
-func _draw_emote_icon(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -> void:
+static func draw_emote_icon(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -> void:
 	match id:
 		"sit":
 			ci.draw_circle(c + Vector2(0, 10) * s, 18 * s, col)

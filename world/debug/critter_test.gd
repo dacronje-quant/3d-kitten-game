@@ -156,6 +156,9 @@ func _find(c: Critter) -> void:
 	if player.activity:
 		player.end_activity()
 	player.clear_emote()
+	# (Not the last one's meow or play: this one has to show what it wants first.)
+	player.played_at = -100.0
+	c._meow_at = -100.0
 	await _wait(0.1)
 	var need := c.need_of()
 	var when := str(c.rule.get("when", ""))
@@ -169,6 +172,7 @@ func _find(c: Critter) -> void:
 		_stand_by(c)
 		await _wait(0.5)
 		_ok_quiet(id + " sleeps at the wrong time", not c.found())
+		_ok_quiet(id + " shows when it comes out (got \"" + c.hint + "\")", c.hint == "time:" + when or (need == "quest" and not c.quest_ready()))
 		_dn.set_phase(_phase_for(when), 0.0)
 	# A legend's tokens first.
 	var then := need
@@ -206,6 +210,9 @@ func _find(c: Critter) -> void:
 		_stand_by(c)
 	if need != "ride":
 		await _wait(0.2)
+		# Its picture bubble shows what to do (CritterHints).
+		if then in ["meow", "sit", "nap", "play"] or then.begins_with("emote:"):
+			_ok_quiet(id + " shows " + then + " (got \"" + c.hint + "\")", c.hint == then or c.found())
 		match then:
 			"meow":
 				player.meow()

@@ -37,6 +37,21 @@ So that a five-year-old can find them without reading:
    to go. Critters she has already found answer with hearts, so she learns that meowing is
    how you say hello. This turns the meow button, which she already loves, into the main
    way to hunt.
+4. **A picture bubble (no words).** Close to one that wants something, a round speech
+   bubble over it shows the very button to press, with a little hand tapping on it
+   (`CritterHints`, from `Critter.hint`):
+   - **meow:** the blue meow button;
+   - **sit, nap:** the gold action button with the sit or nap picture;
+   - **play:** the gold slide, swing or spin button, or the pink jump button by a
+     trampoline;
+   - **an emote:** that emote's petal from the wheel, with the small emote button beside it;
+   - **the wrong time of day:** the day-and-night button showing the time it comes out
+     (within 12 m);
+   - **a sea friend's ride:** a dolphin.
+
+   The real button on screen glows and sends out rings to match (`TouchControls.nudge`),
+   and in the emote wheel the right petal glows (`EmoteWheel.wanted`). At most two bubbles
+   show at once, the nearest first.
 
 ### Found!
 
