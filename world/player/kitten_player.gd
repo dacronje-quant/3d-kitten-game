@@ -285,6 +285,11 @@ func _physics_process(delta: float) -> void:
 			set_size_effect(1.0, 0.0)
 	if has_overlay_open():
 		_jump_held = false
+		if activity is Dolphin:
+			# Out at sea on a sea friend: it waits, bobbing, with her on its back.
+			(activity as Dolphin).idle(self, delta)
+			_update_shadow()
+			return
 		velocity.x = move_toward(velocity.x, 0.0, m.ground_decel * delta)
 		velocity.z = move_toward(velocity.z, 0.0, m.ground_decel * delta)
 		if flight.on:
@@ -322,17 +327,17 @@ func _physics_process(delta: float) -> void:
 		close_settings()
 		close_critter_book()
 		toggle_emote_wheel()
-	if not blocked and not copy_game and not in_race and _map_input() and activity == null:
+	if not blocked and not copy_game and not in_race and _map_input() and _menus_ok():
 		close_emote_wheel()
 		close_settings()
 		close_critter_book()
 		toggle_world_map()
-	if not blocked and not copy_game and not in_race and _settings_input() and activity == null:
+	if not blocked and not copy_game and not in_race and _settings_input() and _menus_ok():
 		close_emote_wheel()
 		close_world_map()
 		close_critter_book()
 		toggle_settings()
-	if not blocked and not copy_game and not in_race and _book_input() and activity == null:
+	if not blocked and not copy_game and not in_race and _book_input() and _menus_ok():
 		close_emote_wheel()
 		close_world_map()
 		close_settings()
@@ -1350,6 +1355,12 @@ func close_emote_wheel() -> void:
 		controls.block_rect = Rect2()
 
 
+## The map, the menu and the Critter Book open when she's free, and also while she
+## rides a sea friend out on the water (it just bobs in place until she closes them).
+func _menus_ok() -> bool:
+	return activity == null or activity is Dolphin
+
+
 func _map_input() -> bool:
 	if ai_active:
 		return false
@@ -1381,7 +1392,7 @@ func toggle_settings() -> void:
 	if _settings_layer and is_instance_valid(_settings_layer):
 		close_settings()
 		return
-	if activity != null:
+	if not _menus_ok():
 		return
 	_settings_layer = CanvasLayer.new()
 	_settings_layer.layer = 5
@@ -1401,7 +1412,7 @@ func close_settings() -> void:
 		_overlay_block_t = 0.16
 	_settings_layer = null
 	_settings_ui = null
-	if controls and activity == null and _emote_wheel == null and _map_ui == null and _book_ui == null:
+	if controls and _menus_ok() and _emote_wheel == null and _map_ui == null and _book_ui == null:
 		controls.block_rect = Rect2()
 
 
@@ -1425,7 +1436,7 @@ func toggle_world_map() -> void:
 	if _map_layer and is_instance_valid(_map_layer):
 		close_world_map()
 		return
-	if activity != null:
+	if not _menus_ok():
 		return
 	_map_layer = CanvasLayer.new()
 	_map_layer.layer = 5
@@ -1445,7 +1456,7 @@ func close_world_map() -> void:
 		_overlay_block_t = 0.16
 	_map_layer = null
 	_map_ui = null
-	if controls and activity == null and _emote_wheel == null and _settings_ui == null and _book_ui == null:
+	if controls and _menus_ok() and _emote_wheel == null and _settings_ui == null and _book_ui == null:
 		controls.block_rect = Rect2()
 
 
@@ -1471,7 +1482,7 @@ func toggle_critter_book(place := "") -> void:
 	if _book_layer and is_instance_valid(_book_layer):
 		close_critter_book()
 		return
-	if activity != null:
+	if not _menus_ok():
 		return
 	_book_layer = CanvasLayer.new()
 	_book_layer.layer = 5
@@ -1492,7 +1503,7 @@ func close_critter_book() -> void:
 		_overlay_block_t = 0.16
 	_book_layer = null
 	_book_ui = null
-	if controls and activity == null and _emote_wheel == null and _map_ui == null and _settings_ui == null:
+	if controls and _menus_ok() and _emote_wheel == null and _map_ui == null and _settings_ui == null:
 		controls.block_rect = Rect2()
 		controls.queue_redraw()
 

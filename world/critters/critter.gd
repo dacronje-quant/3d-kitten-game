@@ -119,8 +119,10 @@ func _ready() -> void:
 	if size < 1.0:
 		_make_shadow()
 	var need := need_of()
-	var base := 10.0 if need == "ride" or swim_radius > 0.0 else (4.0 if perched else 3.0)
-	_radius = float(rule.get("r", base + size * 0.5))
+	# How close she has to come to find it: right up to it (about its own size
+	# from its middle, a little more up on a perch or out at sea on a ride).
+	var base := 6.0 if need == "ride" or swim_radius > 0.0 else (2.0 if perched else 1.4)
+	_radius = float(rule.get("r", base + size * 0.6))
 	_build_tell()
 	_hearts = Seat.make_hearts()
 	_hearts.position = Vector3.UP * (_lift + _height + 0.2)

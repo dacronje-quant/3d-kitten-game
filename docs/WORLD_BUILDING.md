@@ -250,7 +250,8 @@ so she stands about 1 m tall and the physics works in sensible units.
     shows how to hold it until she has flown for 4 seconds in all (`flags.flown`).
   - A quick tap is still her ordinary jump, so the climbs play the same. Taps in the
     air each give a flap, so tapping works as well as holding.
-  - She lands by herself and can't come to harm. She hovers over water, a breeze turns
+  - She lands by herself and can't come to harm. Over the sea there's no hovering: she
+    floats down into the water and a sea friend comes up under her. A breeze turns
     her round at the edge of the world, and the wings open by themselves if she falls.
   - Treetops, roofs and domes are solid only for a cat with wings (`Layers.HIGH`): a
     landmark lists them in `_toppings()`. Anything new that she could fly into and

@@ -137,17 +137,48 @@ func run() -> bool:
 	var through := oak.local_height(player.global_position) < oak.climb_top + 9.0
 	Game.equip("fairy_wings_bubblegum")
 	_note("treetop", on_tree and through, "stands at %.1f m, without wings %.1f m" % [tree_h, oak.local_height(player.global_position)])
-	# Over the sea she hovers: no splash, no sea friend.
+	# Over the sea there's no hovering: she floats down into the water and a sea friend
+	# comes up under her (not a fall, and no trip back to land).
 	falls = player.falls
 	player.place_at(Vector3(120.0, 9.0, 20.0))
 	player.ai_jump = true
 	await _secs(0.3)
 	_hands_off()
-	var low := INF
-	for i in 12 * 60:
+	var sea_on := f.on
+	t = 0.0
+	while not (player.activity is Dolphin) and t < 14.0:
 		await get_tree().physics_frame
-		low = minf(low, player.global_position.y)
-	_note("sea", f.on and player.activity == null and player.falls == falls and low > 0.9 and player.global_position.y < 2.0, "%.1f m over the water" % player.global_position.y)
+		t += 1.0 / 60.0
+	var at := player.global_position
+	_note("sea", sea_on and player.activity is Dolphin and not f.on and player.falls == falls and Vector2(at.x - 120.0, at.z - 20.0).length() < 12.0, "sea friend after %.1f s" % t)
+	# On her sea friend the map, the menu and the Critter Book still open; it waits,
+	# bobbing, with her on its back, and she rides on once they're closed.
+	await _secs(2.0)
+	var ride := player.activity as Dolphin
+	var menus_ok := ride != null
+	var how := ""
+	for overlay: String in ["map", "menu", "book"]:
+		if overlay == "map":
+			player.toggle_world_map()
+		elif overlay == "menu":
+			player.toggle_settings()
+		else:
+			player.toggle_critter_book()
+		var open := player.has_overlay_open()
+		await _secs(1.5)
+		var held := ride != null and player.activity == ride and player.global_position.distance_to(ride.global_position) < 2.5
+		if overlay == "map":
+			player.close_world_map()
+		elif overlay == "menu":
+			player.close_settings()
+		else:
+			player.close_critter_book()
+		await _secs(0.4)
+		var freed := not player.has_overlay_open() and (player.controls == null or not player.controls.block_rect.has_area())
+		menus_ok = menus_ok and open and held and freed
+		how += "%s %s  " % [overlay, "ok" if open and held and freed else "NO (open %s, on board %s, closed %s)" % [open, held, freed]]
+	_note("menus at sea", menus_ok and player.activity == ride, how.strip_edges())
+	player.end_activity()
 	# At the edge of the world the wind turns her back.
 	player.place_at(Vector3(390.0, 20.0, 20.0))
 	player.ai_jump = true

@@ -29,9 +29,9 @@ extends RefCounted
 
 const SPOTS := {
 	# Home Meadow (world space)
-	"ladybug": {"at": "node:Cottage:2.9:1.5:4.2", "prop": "flower", "r": 2.4},
+	"ladybug": {"at": "node:Cottage:2.9:1.5:4.2", "prop": "flower", "r": 1.6},
 	"bunny": {"at": "at:27.5:8:2.5"},
-	"duck": {"at": "at:6.5:-0.32:36.5", "when": "day", "water": true, "r": 7.0},
+	"duck": {"at": "at:6.5:-0.32:36.5", "when": "day", "water": true, "r": 4.0},
 	"red_squirrel": {"at": "climb:0.25"},
 	"house_mouse": {"at": "node:Cottage:0.31:1.5:-2.5", "need": "sit", "r": 5.0},
 	"garden_snail": {"at": "node:Extras/RainBarrel:0.3:0.8:0.25"},
@@ -135,7 +135,7 @@ const SPOTS := {
 	"albatross": {"at": "at:-104:-0.32:-103", "when": "sunset", "need": "ride"},
 	"nessie": {"at": "at:-292:-0.32:-178", "when": "sunset", "need": "ride"},
 	"hippocampus": {"at": "at:165:-0.32:175", "when": "night", "need": "ride", "swim": 12.0},
-	"selkie": {"at": "at:-103.2:0.3:86.6", "when": "night", "r": 9.0},
+	"selkie": {"at": "at:-103.2:0.3:86.6", "when": "night", "r": 5.0},
 	"baby_kraken": {"at": "at:80:-0.32:-300", "need": "ride"},
 	"zaratan": {"at": "at:142:-0.32:148", "when": "sunset", "need": "quest"},
 }
