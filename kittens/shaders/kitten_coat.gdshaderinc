@@ -111,7 +111,7 @@ vec3 kitten_face(vec2 f, float front, float open) {
 	vec2 a = vec2(abs(f.x) - 0.091, f.y + 0.018);
 	float arc = abs(length(a) - 0.111);
 	d = min(d, max(arc, max(a.y + 0.046, abs(a.x) - 0.099)));
-	float line = 1.0 - smoothstep(0.009, 0.023, d);
+	float line = 1.0 - smoothstep(0.007, 0.021, d);
 	vec2 mo = (f - vec2(0.0, -0.12 - 0.045 * open)) / vec2(0.09 + 0.033 * open, 0.035 + 0.098 * open);
 	float mouth = (1.0 - smoothstep(0.88, 1.0, length(mo))) * smoothstep(0.0, 0.12, open);
 	float tongue = mouth * (1.0 - smoothstep(0.78, 0.91, length(mo - vec2(0.0, -0.94))));
@@ -225,17 +225,27 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 		c = mix(c, secondary_color * (0.85 + 0.3 * vr), st * pattern_contrast);
 	} else if (pattern == 2) {
 		// Spotted / rosettes with barred legs and a ringed tail.
-		float v = k_voronoi(Q * vec3(32.0, 36.0, 26.0));
+		// Irregular open rosettes on the saddle. Keep spots off the paws and tail.
+		vec3 warped = Q * vec3(33.0, 38.0, 25.0) + vec3(0.86, 0.38, -0.52) * vr;
+		float v = (region == 4 || region == 6) ? 1.0 : k_voronoi(warped);
 		float spot = 1.0 - smoothstep(0.3, 0.4, v + (vr - 0.5) * 0.25);
-		float core = 1.0 - smoothstep(0.12, 0.22, v);
+		float core = 1.0 - smoothstep(0.11, 0.24, v + 0.38 * (vr - 0.5));
 		float limbs = (region == 2 || region == 3 || region == 4) ? k_stripes(sc, Q, 0.4) : 0.0;
-		float s = max(spot * presence, max(limbs * presence, tip));
+		float s = spot * presence;
+		if (region == 2 || region == 3) {
+			float bar = smoothstep(0.12, 0.41, uv.y);
+			s = mix(s, limbs * presence * (1.0 - smoothstep(0.63, 0.89, uv.y)), bar);
+			core *= 1.0 - bar;
+		} else if (region == 4) {
+			s = max(limbs, tip);
+			core = 0.0;
+		}
 		if (region == 1) {
 			s = mix(s, tabby_mask(vec2(uv.x, uv2.y), (vr - 0.5) * 0.09), smoothstep(-0.35, 0.42, uv2.x));
 		}
 		s = max(s, dorsal * 0.6 * presence);
 		vec3 dark = secondary_color * (0.85 + 0.3 * vr);
-		vec3 rosette = mix(dark, c * 0.85, core * 0.75);
+		vec3 rosette = mix(dark, c * vec3(0.83, 0.60, 0.53), core * 0.82);
 		c = mix(c, rosette, s * pattern_contrast);
 	} else if (pattern == 3) {
 		// Tortoiseshell blotches with fine brindling.
@@ -282,29 +292,36 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 			warmth *= 1.0 - 0.84 * pattern_contrast;
 		}
 		if (kittycorn < 0.5) {
-			c = mix(c, white_color, 0.59 * brow * warmth);
+			c = mix(c, white_color, 0.42 * brow * warmth);
 			float blush = length((vec2(x, y) - vec2(0.58, -0.235)) * vec2(0.62, 1.2));
 			c = mix(c, vec3(1.0, 0.22, 0.085), 0.32 * warmth * (1.0 - smoothstep(0.02, 0.18, blush)));
 		}
-		c *= 0.35 + 0.65 * smoothstep(0.74, 1.16, rim);
+		c *= 0.35 + 0.65 * smoothstep(0.80, 1.18, rim);
 		// Keep solid black, colourpoint masks and white patches true to the breed.
 		vec2 pad = vec2((x - 0.155) * 0.85, uv.y + 0.049);
 		float bib = length(pad) + 0.072 * (vr - 0.5) - 0.48 * max(-uv.y - 0.08, 0.0);
 		float cream = 1.0 - smoothstep(0.158, 0.28, bib);
-		vec3 muzzle = mix(c * 1.65 + vec3(0.014), white_color * vec3(1.0, 0.88, 0.72), warmth);
+		vec3 muzzle = mix(c * 1.55 + vec3(0.042, 0.033, 0.036), white_color * vec3(1.0, 0.88, 0.72), warmth);
 		c = mix(c, min(muzzle, vec3(1.0)), cream * 0.93);
 		vec2 dotpos = vec2(x, uv.y);
 		float pore = min(length(dotpos - vec2(0.188, 0.006)), length(dotpos - vec2(0.26, -0.028)));
 		pore = min(pore, length(dotpos - vec2(0.216, -0.068)));
-		c *= 0.32 + 0.68 * smoothstep(0.012, 0.024, pore);
+		c *= 0.38 + 0.62 * smoothstep(0.007, 0.021, pore);
+		// The lip crease sits beneath the rounded whisker pads.
+		float lip = length((pad + vec2(0.034, -0.025)) * vec2(0.76, 1.0));
+		c *= 0.83 + 0.17 * smoothstep(0.0, 0.055, abs(lip - 0.131));
+		float nose = length(vec2(x * 0.66, uv.y - 0.055));
+		c *= 0.59 + 0.41 * smoothstep(0.038, 0.116, nose);
 	}
 	if (region == 5) {
-		vec3 inner = inner_ear_color * mix(vec3(0.46, 0.22, 0.25), vec3(1.12, 0.94, 0.88), smoothstep(0.18, 0.64, uv.y));
+		vec3 inner = inner_ear_color * mix(vec3(0.31, 0.12, 0.18), vec3(1.03, 0.90, 0.91), smoothstep(0.25, 0.81, uv.y));
 		float rim = smoothstep(0.09, 0.81, uv2.x);
 		c = mix(c, inner, rim);
 		// Soft ear furnishings at the fold of the pinna.
-		float edge = 0.39 - 1.25 * abs(uv.x) + 0.053 * sin(uv.x * 51.0) + 0.07 * (vr - 0.5);
-		c = mix(c, white_color, 0.82 * rim * (1.0 - smoothstep(edge - 0.03, edge + 0.03, uv.y)) * step(0.001, fur_length));
+		float fan = abs(uv.x) * 0.84 + (uv.y - 0.3) * 0.34;
+		float edge = 0.48 - 0.29 * abs(uv.x) + 0.037 * sin(abs(fan) * 61.0) + 0.15 * (vr - 0.5);
+		vec3 fluff = mix(base_color, white_color, 0.20 + 0.4 * belly_lighten);
+		c = mix(c, fluff, 0.61 * rim * (1.0 - smoothstep(edge - 0.12, edge + 0.05, uv.y)) * step(0.001, fur_length));
 	}
 	if (region == 6 && uv2.y > 0.01) {
 		c = mix(c, pad_color, k_beans(uv) * uv2.y * step(h, 0.0));
@@ -321,7 +338,7 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 		comb = P * vec3(1040.0, 160.0, 945.0);
 	}
 	float hair = fur_length > 0.0 ? k_noise(comb * fur_density) : 0.5;
-	float shade = mix(0.18, 1.0, ao) * (1.0 + (hair - 0.5) * 0.31);
+	float shade = mix(0.12, 1.0, ao) * (1.0 + (hair - 0.5) * 0.235);
 	albedo = c * shade;
 	emission = vec3(0.0);
 	rough = 0.88;
@@ -392,4 +409,14 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 		emission += albedo * vec3(0.46, 0.38, 0.16) * daylight;
 		albedo *= mix(vec3(1.0), vec3(0.75, 0.75, 0.68), daylight);
 	}
+}
+
+// A soft, cool shadow under the chin and on downward-facing fur. Both passes
+// use the same normal so switching shell quality keeps the same contrast.
+vec3 coat_light(vec3 c, float up, float facing, float ao) {
+	float top = smoothstep(-0.91, 0.88, up);
+	float edge = 1.0 - clamp(facing, 0.0, 1.0);
+	float sheen = edge * edge * (0.25 + top * 0.75) * ao;
+	vec3 shade = mix(vec3(0.52, 0.46, 0.55), vec3(1.04, 1.02, 1.0), top);
+	return c * shade + (c * 0.42 + vec3(0.042, 0.047, 0.068)) * sheen;
 }

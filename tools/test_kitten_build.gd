@@ -32,11 +32,29 @@ func _check(breed: KittenBreed) -> bool:
 		var arr := res.mesh.surface_get_arrays(s)
 		var points: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		var indices: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		if points.is_empty() or indices.is_empty() or indices.size() % 3 != 0:
+			return false
+		if normals.size() != points.size() or bones.size() != points.size() * 4 or weights.size() != bones.size():
+			return false
 		for i in points.size():
-			if not points[i].is_finite() or not normals[i].is_finite():
+			if not points[i].is_finite() or not normals[i].is_finite() or absf(normals[i].length_squared() - 1.0) > 0.001:
+				return false
+			var total := 0.0
+			for j in range(i * 4, i * 4 + 4):
+				if bones[j] < 0 or bones[j] >= res.bone_names.size() or weights[j] < 0.0:
+					return false
+				total += weights[j]
+			# Godot packs the four influences into 16-bit values.
+			if not is_finite(total) or absf(total - 1.0) > 0.0001:
+				return false
+		for index in indices:
+			if index < 0 or index >= points.size():
 				return false
 		verts += points.size()
-		tris += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		tris += indices.size() / 3
 	print("%-16s surfaces=%d verts=%d tris=%d  %.1f ms" % [breed.display_name,
 		res.mesh.get_surface_count(), verts, tris, ms])
 	if res.bone_names.size() != 28 or not res.surfaces.has_all(["fur", "eyes", "nose", "whiskers"]):

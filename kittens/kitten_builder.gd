@@ -185,6 +185,8 @@ func build() -> Result:
 	_build_body(fur)
 	_build_neck(fur)
 	_build_head(fur)
+	if b.ruff > 0.45 and not b.kittycorn:
+		_build_ruff(fur)
 	_build_ear(fur, 1.0)
 	_build_ear(fur, -1.0)
 	var horn := Part.new()
@@ -414,7 +416,7 @@ func _leg_layout(leg: int) -> Dictionary:
 		pts[3].y = 0.026
 		radii[2] *= 1.12
 		radii[3] *= 1.10
-	var paw_r := Vector3(0.027 * lt, 0.018, 0.032 * lt)
+	var paw_r := Vector3(0.028 * lt, 0.019, 0.034 * lt)
 	return {
 		"pts": pts, "radii": radii, "side": side,
 		"paw_r": paw_r, "paw_center": Vector3(pts[3].x, paw_r.y, pts[3].z + 0.008),
@@ -446,7 +448,7 @@ static func head_point(br: KittenBreed, d: Vector3) -> Vector3:
 	var bridge := _g(d, Vector3(0.0, -0.17 + 0.07 * fl, 0.98).normalized(), 0.19)
 	var muzzle := _g(d, Vector3(0, -0.42, 0.91).normalized(), 0.32)
 	var chin := _g(d, Vector3(0, -0.63, 0.77).normalized(), 0.18)
-	p.z += (0.12 * pad + 0.088 * bridge + (0.065 + 0.14 * br.muzzle) * muzzle + 0.1 * chin) * (1.0 - 0.65 * fl)
+	p.z += (0.145 * pad + 0.082 * bridge + (0.078 + 0.151 * br.muzzle) * muzzle + 0.1 * chin) * (1.0 - 0.65 * fl)
 	if p.z > 0.0:
 		p.z *= 1.0 - 0.21 * fl
 	return p * rh
@@ -461,11 +463,11 @@ static func body_section(info: Dictionary, u: float) -> Dictionary:
 	var rx_v: float = float(info.get("body_rx", 0.06))
 	var ry_v: float = float(info.get("body_ry", 0.07))
 	var len_v: float = float(info.get("body_length", 0.25))
-	var knots := [Vector2(0.0, 0.88), Vector2(0.16, 1.0), Vector2(0.45, 0.82 + 0.13 * ch),
-		Vector2(0.78, 1.0), Vector2(1.0, 0.9)]
+	var knots := [Vector2(0.0, 0.87), Vector2(0.15, 1.01), Vector2(0.46, 0.87 + 0.11 * ch),
+		Vector2(0.79, 0.99), Vector2(1.0, 0.86)]
 	var g := _profile(uc, knots)
 	var sag := sin(PI * uc)
-	var arch := (0.005 - 0.012 * ch) * sag + 0.01 * uc * uc + 0.009 * (1.0 - uc) * (1.0 - uc)
+	var arch := (0.011 - 0.010 * ch) * sag + 0.008 * uc * uc + 0.008 * (1.0 - uc) * (1.0 - uc)
 	var center := Vector3(0.0, yb_v + arch, (uc - 0.5) * len_v)
 	return {
 		"center": center,
@@ -658,6 +660,12 @@ func _bib(p: Vector3, under: float) -> float:
 	return lerpf(under, bib, front)
 
 
+# Both body and neck have fur over the bib. Give the strands a common
+# shadow at the same height to avoid speckles where those layers overlap.
+func _throat_ao(p: Vector3) -> float:
+	return lerpf(0.94, 0.37, smoothstep(-0.3, 0.72, (p.y - yb) / ry))
+
+
 func _build_body(part: Part) -> void:
 	var count := 22
 	var fit := _body_fit()
@@ -677,7 +685,11 @@ func _build_body(part: Part) -> void:
 		var stripe := p.z - 0.35 * (p.y - yb)
 		var presence := 1.0 - smoothstep(0.55, 0.9, under)
 		var dorsal := smoothstep(0.7, 0.98, nrm.y)
-		var ao := 1.0 - 0.3 * smoothstep(0.35, 1.0, -nrm.y) - 0.42 * chest * smoothstep(-0.55, 0.46, nrm.y)
+		# Paint contact shade where the shoulder, head and tail overlap the torso.
+		var chest_front := smoothstep(0.58, 0.96, t) * smoothstep(-0.54, -0.13, nrm.y)
+		var tail_root := (1.0 - smoothstep(0.0, 0.14, t)) * maxf(-nrm.z, 0.0)
+		var ao := (1.0 - 0.34 * smoothstep(0.24, 0.96, -nrm.y)) * (1.0 - 0.27 * tail_root)
+		ao = lerpf(ao, _throat_ao(p), chest_front)
 		return pt.add(p, nrm, Region.BODY, Vector4(under, 0.0, fur, stripe), Vector2(ang / TAU, t),
 			Vector2.ZERO, Color(presence, dorsal, ao, 0.0),
 			_chain_w(t, [0.2, 0.5, 0.8], [Bone.HIPS, Bone.SPINE, Bone.CHEST]))
@@ -702,7 +714,7 @@ func _build_neck(part: Part) -> void:
 		var fur := 1.0 + 1.6 * ruff
 		var presence := 0.85 * (1.0 - smoothstep(0.55, 0.9, under))
 		return pt.add(p, nrm, Region.NECK, Vector4(under, 0.0, fur, p.y), Vector2(ang / TAU, t),
-			Vector2.ZERO, Color(presence, smoothstep(0.7, 0.98, nrm.y) * 0.6, 1.0, 0.0),
+			Vector2.ZERO, Color(presence, smoothstep(0.7, 0.98, nrm.y) * 0.6, _throat_ao(p), 0.0),
 			_chain_w(t, [0.0, 0.5, 1.0], [Bone.CHEST, Bone.NECK, Bone.HEAD]))
 	_loft(part, pts, rad, PackedFloat32Array(), 20, Vector3.UP, 0.6, 0.6, cb)
 
@@ -727,13 +739,14 @@ func _build_head(part: Part) -> void:
 		if d.z > 0.45:
 			var rim := Vector2(absf(lp.x) - eye_centers[0].x, p.y - eye_centers[0].y)
 			var lips := (face + Vector2(0.0, 0.08)).length()
-			fur *= smoothstep(0.99, 1.55, rim.length() / re)
+			fur *= smoothstep(1.10, 1.62, rim.length() / re)
 			fur *= smoothstep(0.26, 0.50, lips)
 		var top := smoothstep(0.15, 0.6, d.y)
 		var stripe := lerpf(lp.y, lp.x, top)
 		var presence := (1.0 - _g(d, muzzle_dir, 0.42)) * (1.0 - 0.85 * _g(d, front_dir, 0.3))
 		var dorsal := smoothstep(0.55, 0.95, d.y) * smoothstep(-0.3, 0.4, -d.z) * 0.6
-		var ao := 1.0 - 0.3 * smoothstep(0.6, 0.95, -d.y)
+		var ao := 1.0 - 0.41 * smoothstep(0.45, 0.99, -d.y)
+		ao -= 0.29 * _g(Vector3(absf(d.x), d.y, d.z), Vector3(0.66, 0.72, 0.21).normalized(), 0.26)
 		var w := [Bone.HEAD, 1.0]
 		if d.y < -0.6 and d.z < 0.2:
 			w = [Bone.HEAD, 0.75, Bone.NECK, 0.25]
@@ -786,9 +799,9 @@ func _build_ear(part: Part, side: float) -> void:
 		var lh: Vector3 = fold_xf.call(hint_local, v, true)
 		var p: Vector3 = base + to_world.call(lp)
 		var h: Vector3 = to_world.call(lh)
-		var tuft := tufts * smoothstep(0.72, 1.0, v)
-		var fur := lerpf(0.28, 0.06, inner) + tuft * 0.95
-		var shade := lerpf(1.0, 0.8, inner) - 0.55 * tuft
+		var tuft := tufts * smoothstep(0.69, 1.0, v)
+		var fur := lerpf(0.27 - tuft * 0.18, 0.05, inner)
+		var shade := lerpf(1.0, 0.84, inner) - 0.46 * tuft - 0.32 * (1.0 - smoothstep(0.13, 0.57, v))
 		return part.add(p, h, Region.EAR, Vector4(0.0, 1.0, fur, 0.0), Vector2(local.x / W, v),
 			Vector2(inner, 0.0), Color(0.0, 0.0, shade, 0.0), [bone, 1.0])
 
@@ -817,6 +830,58 @@ func _build_ear(part: Part, side: float) -> void:
 	for i in rings.size() - 1:
 		part.connect_rings(rings[i], rings[i + 1])
 
+	# Give the lynx tips a tapered shape even with fur shells disabled.
+	if tufts > 0.0 and fold < 0.5:
+		var tip: Vector3 = base + to_world.call(fold_xf.call(Vector3(0, H, 0), 1.0, false))
+		var reach := H * tufts * (1.0 - 2.0 * fold)
+		for i in 2:
+			var sweep := right * side * (0.047 + 0.065 * i) - fwd * 0.068
+			_fur_lock(part, tip - up * H * 0.16, tip + up * reach * 0.09,
+				tip + (up * (0.222 - 0.084 * i) + sweep) * reach, H * (0.047 - 0.016 * i) * tufts, bone)
+
+
+## Shape the longer side locks of a ruff, following the cheekbones back to the jaw.
+func _build_ruff(part: Part) -> void:
+	var scale := smoothstep(0.45, 1.0, b.ruff)
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			var d := Vector3(side, -0.028 - 0.218 * i, 0.40 - 0.06 * i).normalized()
+			var root := head_surface(d)
+			var sweep := Vector3(side * (0.376 - 0.046 * i), -0.219 - i * 0.068, -0.285)
+			var end := root + sweep * Rh * scale
+			var mid := root + Vector3(side * 0.28, -0.025, -0.04) * Rh * scale
+			_fur_lock(part, hc + root * (1.0 - 0.23 * scale), hc + mid, hc + end, Rh * (0.189 - 0.011 * i) * scale, Bone.HEAD)
+
+
+## Sweep flattened, tapered locks through the coat. Use the same masks and
+## bone as the surrounding fur so they keep their markings during movement.
+func _fur_lock(part: Part, a: Vector3, mid: Vector3, tip: Vector3, width: float, bone: int) -> void:
+	var ear := bone != Bone.HEAD
+	var rings: Array[PackedInt32Array] = []
+	for i in 6:
+		var t := i / 5.0
+		var center := a.lerp(mid, t).lerp(mid.lerp(tip, t), t)
+		var axis := (mid - a).lerp(tip - mid, t).normalized()
+		var x := Vector3.BACK.cross(axis).normalized()
+		var y := axis.cross(x)
+		var r := width * (1.0 - t * t) * (1.0 - t * (0.58 if ear else 0.17))
+		var ring := PackedInt32Array()
+		for j in (1 if i == 5 else 8):
+			var ang := TAU * j / 8.0
+			var p := center + r * (x * cos(ang) + y * sin(ang) * 0.77)
+			var h := (x * cos(ang) + y * sin(ang) + axis * 0.27).normalized() if i < 5 else axis
+			var lp := p - hc
+			var d := lp.normalized()
+			var shade := 0.22 if ear else 0.92
+			var face := Vector2(lp.x, lp.y - nose_bottom_y) / Rh
+			ring.append(part.add(p, h, Region.EAR if ear else Region.HEAD,
+				Vector4(0.0, float(ear), (0.22 if ear else 0.73) * (1.0 - t), lp.y),
+				Vector2(0.0, 1.0) if ear else face, Vector2.ZERO if ear else Vector2(d.z, d.y),
+				Color(0.95, 0.0, shade, 0.0), [bone, 1.0]))
+		rings.append(ring)
+		if i > 0:
+			part.connect_rings(rings[i - 1], ring)
+
 
 func _build_leg(part: Part, leg: int) -> void:
 	var c: Dictionary = leg_ctrl[leg]
@@ -841,11 +906,12 @@ func _build_leg(part: Part, leg: int) -> void:
 		var under := clampf(0.12 + 0.88 * smoothstep(0.41, 0.92, t) + 0.25 * inner
 			+ (0.15 * maxf(0.0, nrm.z) if front else 0.0), 0.0, 1.0)
 		var point := 0.15 + 0.85 * smoothstep(0.1, 0.9, t)
-		var fur := (0.7 - 0.35 * t) if front else (0.95 - 0.5 * t + 0.5 * ruff * (1.0 - t))
+		var fur := (0.67 - 0.32 * t) if front else (0.95 - 0.5 * t + 0.5 * ruff * (1.0 - t))
 		if b.kittycorn:
 			# Fluffy feathers over her hooves.
 			fur = lerpf(fur, 1.0, smoothstep(0.45, 0.85, t))
-		var ao := 0.48 + 0.52 * smoothstep(0.0, 0.65, t) - 0.18 * inner
+		var ao := 0.61 + 0.39 * smoothstep(0.08, 0.69, t) - 0.3 * inner
+		ao -= 0.18 * smoothstep(0.84, 1.0, t)
 		return pt.add(p, nrm, Region.FRONT_LEG if front else Region.REAR_LEG,
 			Vector4(under, point, fur, p.y), Vector2(ang / TAU, t), Vector2.ZERO,
 			Color(0.9, 0.0, ao, 0.0), _chain_w(s, [0.5, 1.5, 2.5], [first, first + 1, first + 2]))
@@ -865,13 +931,14 @@ func _build_paw(part: Part, leg: int) -> void:
 			groove += exp(-pow(psi - k, 2.0) / 0.019)
 		groove *= smoothstep(-0.82, -0.25, d.y) * smoothstep(0.21, 0.77, d.z)
 		var toe := Vector3(d.x * (1.0 + 0.11 * d.z), d.y, d.z)
-		toe.z *= 1.0 - 0.17 * groove
+		toe.z *= 1.0 - 0.125 * groove
 		toe.y = maxf(-1.0, d.y * 1.19) if d.y < 0.0 else d.y * (1.0 - 0.18 * groove)
 		var p := center + toe * r
 		var h := Vector3(d.x / r.x, d.y / r.y, d.z / r.z).normalized()
 		var pad := smoothstep(0.35, 0.75, -d.y)
 		return pt.add(p, h, Region.PAW, Vector4(1.0, 1.0, 0.18, p.y), Vector2(d.x, d.z),
-			Vector2(0.0, pad), Color(0.0, 0.0, (1.0 if front else 0.95) - 0.6 * groove, 0.0), [bone, 1.0])
+			Vector2(0.0, pad), Color(0.0, 0.0, (1.0 if front else 0.95) - 0.54 * groove
+				- 0.22 * smoothstep(0.67, 1.0, d.y) - 0.24 * maxf(-d.y, 0.0), 0.0), [bone, 1.0])
 	_sphere(part, 12, 30, cb)
 
 
@@ -886,7 +953,8 @@ func _build_tail(part: Part) -> void:
 	var rad := PackedVector2Array()
 	for s in params:
 		var t := s / TAIL_SEGMENTS
-		var r := thick * (0.020 + 0.005 * b.tail_fluff * sin(PI * t) - 0.004 * smoothstep(0.6, 1.0, t))
+		var plume := smoothstep(0.25, 1.0, b.tail_fluff)
+		var r := thick * (0.019 + (0.004 + 0.007 * plume) * sin(PI * t) - 0.0045 * smoothstep(0.58, 1.0, t))
 		rad.append(Vector2(r, r))
 	var mids := []
 	var bones := []
@@ -897,7 +965,7 @@ func _build_tail(part: Part) -> void:
 	var cb := func(pt: Part, p: Vector3, nrm: Vector3, t: float, s: float, ang: float, _cap: float) -> int:
 		var under := 0.05 + 0.15 * maxf(0.0, -nrm.y) + 0.5 * pow(t, 8.0)
 		var point := 0.55 + 0.45 * t
-		var fur := (0.9 + 1.4 * fluff) * (0.75 + 0.25 * sin(PI * t)) + 0.3 * t
+		var fur := (0.88 + 1.4 * fluff) * (0.69 + 0.43 * sin(PI * t)) + 0.2 * t
 		var tip := smoothstep(0.82, 0.97, t)
 		var ao := 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.12, t))
 		return pt.add(p, nrm, Region.TAIL, Vector4(under, point, fur, t * tl), Vector2(ang / TAU, t),
@@ -918,7 +986,7 @@ func eye_point(index: int, uv: Vector2) -> Vector3:
 	if r <= 0.54:
 		return cap
 	var ray := (axis + offset / Rh).normalized()
-	var socket := hc + head_surface(ray) + ray * re * (1.02 - r) * 0.46
+	var socket := hc + head_surface(ray) + ray * re * (1.066 - r) * 0.58
 	return cap.lerp(socket, smoothstep(0.54, 1.13, r))
 
 
@@ -964,14 +1032,15 @@ func _build_whiskers(part: Part) -> void:
 	for side in [1.0, -1.0]:
 		for k in 3:
 			var root_dir := Vector3(side * (0.24 + 0.025 * k), -0.285 - 0.064 * k + 0.1 * flat, 0.93).normalized()
-			var root := hc + head_surface(root_dir) * 0.97
-			var out := Vector3(side, 0.125 - 0.14 * k, 0.14 - 0.085 * k).normalized()
+			var root := hc + head_surface(root_dir) * 0.978
+			var out := Vector3(side, 0.16 - 0.134 * k, 0.12 - 0.042 * k).normalized()
+			var span: float = length * [0.94, 1.05, 0.84][k]
 			var pts := PackedVector3Array()
 			var rad := PackedVector2Array()
 			for j in 7:
 				var s := j / 6.0
-				pts.append(root + out * length * s + Vector3.DOWN * length * 0.135 * s * s)
-				var wr := 0.00079 * (1.0 - 0.85 * s)
+				pts.append(root + out * span * s + Vector3.DOWN * span * (0.13 + 0.043 * k) * s * s)
+				var wr := 0.00068 * (1.0 - 0.91 * s)
 				rad.append(Vector2(wr, wr))
 			var cb := func(pt: Part, p: Vector3, nrm: Vector3, t: float, _s: float, _a: float, _c: float) -> int:
 				return pt.add(p, nrm, 0, Vector4.ZERO, Vector2(t, 0.0), Vector2.ZERO, Color.WHITE, [Bone.HEAD, 1.0])

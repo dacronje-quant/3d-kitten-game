@@ -1,8 +1,9 @@
 extends SceneTree
 ## Headless stress test: builds every catalog item standalone (RewardPop mode)
-## and dresses 7 extreme breeds in every wearable shape, verifying non-empty
+## and dresses eight representative breeds in every wearable shape, verifying non-empty
 ## surfaces, valid normals/tangents/UVs/skinning, and zero NaNs.
 ##   godot --headless --path . --script res://tools/test_outfits.gd
+## Append -- --all-cats to include every preset and both story cats.
 
 const TEST_BREEDS := [
 	"ginger_tabby",
@@ -37,9 +38,20 @@ func _init() -> void:
 		if not by_shape.has(it.shape):
 			by_shape[it.shape] = it
 
+	var slugs := PackedStringArray(TEST_BREEDS)
+	if "--all-cats" in OS.get_cmdline_user_args():
+		slugs.clear()
+		for dir in ["res://kittens/breeds", "res://kittens/npc"]:
+			for file in ResourceLoader.list_directory(dir):
+				if file.ends_with(".tres"):
+					slugs.append(file.get_basename())
+		if slugs.is_empty():
+			push_error("No cat presets found")
+			quit(1)
+			return
 	var max_dress_ms := 0.0
-	for slug in TEST_BREEDS:
-		var br := load("res://kittens/breeds/%s.tres" % slug) as KittenBreed
+	for slug in slugs:
+		var br := load(KittenBreed.path_of(slug)) as KittenBreed
 		var k := Kitten.new()
 		k.breed = br
 		k.fur_quality = 2
@@ -76,7 +88,7 @@ func _init() -> void:
 		root.remove_child(k)
 		k.free()
 	print("breed dress matrix: %d breeds x %d shapes (max %.2f ms/equip, failures=%d)" % [
-		TEST_BREEDS.size(), by_shape.size(), max_dress_ms, failures])
+		slugs.size(), by_shape.size(), max_dress_ms, failures])
 	print("failures: ", failures)
 	quit(1 if failures > 0 else 0)
 
