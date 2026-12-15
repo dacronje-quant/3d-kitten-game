@@ -632,18 +632,22 @@ Where the build differs from the plan above, and what is still to do.
 
 ### Changed while building
 
-- **Models:** each critter is a `Model` node whose children are its parts (body, head, tail,
-  wings...), built from a recipe in `world/critters/models/` (one file per place) by
-  `CritterModels`. The parts are animated by turning those nodes, not by a vertex shader;
-  `critter.gdshader` only shades them. Budgets are looser than section 7's table: 3,500 /
-  5,000 / 6,000 / 8,000 vertices by rarity (times the group size), flagged by
-  `tools/critter_sheet.tscn`. `docs/critter_sheets/` has a picture of every one.
-- **Looks:** the big body and head shapes are made finely (`CritterKit.FINE_RINGS` /
-  `FINE_SEGS`) and a painted marking's edge always fades over at least a triangle and a
-  bit, so bibs, masks and saddles don't smudge into zig-zags. Upright critters (penguin,
-  tamarin, tanuki...) get a tummy of their own set into the front, for a clean edge where
-  white meets dark fur. A few critters are a little over the budgets since; a whole
-  island is still only 25,000 to 53,000 triangles.
+- **Models** — `CritterModels` builds one animated model per Critter Book entry from
+  the recipes in `world/critters/models/`. Each part keeps its own pivot and one
+  mesh surface. `CritterKit` shares vertices around ellipsoids and bent tubes, so
+  the eyes, paw shapes, feather layers and other details fit the existing budgets
+  of 3,500 / 5,000 / 6,000 / 8,000 vertices by rarity, multiplied by group size.
+- **Appearance** — `critter.gdshader` uses the first UV channel for the surface
+  type and baked contact shading. The second carries the eye coordinates.
+  Vertex colours still hold markings and night glow. Keep the finish values
+  in the shader in sync with `CritterKit.Finish`.
+- **Pictures** — The book uses a saved portrait on the cards and a live model
+  on the turntable. After changing an animal, run `bash tools/bake_pictures.sh`
+  with `GODOT` set to the editor executable. The ten studio sheets in
+  `docs/critter_sheets/` are generated with `tools/critter_sheet.tscn`.
+- **Checks** — Run `godot --headless --script tools/test_critter_models.gd -- --fresh`
+  to check mesh data, catalog sizes, budgets, animation pivots and saved portraits.
+  Run `godot --headless --fixed-fps 60 -- --fresh --crittertest` to check discovery.
 - **Shadows:** critters under a metre cast no real shadow (cheaper on the tablet). Each
   gets a soft dark patch on the ground instead (`critter_shadow.gdshader`, laid along the
   slope under it, fainter under one that hovers), so it doesn't look like it floats.
