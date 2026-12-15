@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless stress test: builds every catalog item standalone (RewardPop mode)
-## and dresses eight representative breeds in every wearable shape, verifying non-empty
-## surfaces, valid normals/tangents/UVs/skinning, and zero NaNs.
+## and dresses eight representative breeds in every wearable shape, verifying fit,
+## non-empty surfaces, valid normals/tangents/UVs/skinning, and zero NaNs.
 ##   godot --headless --path . --script res://tools/test_outfits.gd
 ## Append -- --all-cats to include every preset and both story cats.
 
@@ -82,6 +82,8 @@ func _init() -> void:
 				failures += 1
 				continue
 			var err := _check_mesh(mi.mesh as ArrayMesh, is_skinned)
+			if err == "":
+				err = _check_fit(k, mi, it)
 			if err != "":
 				print("FAIL dress %s/%s: %s" % [slug, shape, err])
 				failures += 1
@@ -91,6 +93,39 @@ func _init() -> void:
 		slugs.size(), by_shape.size(), max_dress_ms, failures])
 	print("failures: ", failures)
 	quit(1 if failures > 0 else 0)
+
+
+func _check_fit(k: Kitten, mi: MeshInstance3D, item: Dictionary) -> String:
+	if item.slot == OutfitCatalog.Slot.PAWS:
+		# One skinned mesh, but every paw needs its own shoe centred under it.
+		var arrays := mi.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var boxes := {}
+		for i in verts.size():
+			var bone := bones[i * 4]
+			var box: AABB = boxes.get(bone, AABB(verts[i], Vector3.ZERO))
+			boxes[bone] = box.expand(verts[i])
+		for paw in k.info.paws:
+			if not boxes.has(paw.bone_paw) or not boxes[paw.bone_paw].has_point(paw.center):
+				return "shoe misses paw %d" % paw.bone_paw
+	elif item.shape == "headphones":
+		var bounds := mi.mesh.get_aabb()
+		if bounds.end.y < 0.05 or bounds.position.y < -1.1:
+			return "headphone band must arch over the crown"
+	elif item.slot == OutfitCatalog.Slot.FACE and item.shape in [
+			"round_glasses", "heart_glasses", "star_glasses", "sunglasses",
+			"cat_eye_glasses", "monocle", "pumpkin_shades"]:
+		if mi.mesh.get_surface_count() != 2:
+			return "missing lens"
+		var lens: PackedVector3Array = mi.mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
+		var rest := k.skeleton.get_bone_global_rest(k.skeleton.find_bone("head"))
+		var r := maxf(k.info.head_rx * 1.16, k.info.head_radius * 0.95)
+		for point in lens:
+			var v := rest * (mi.transform * point)
+			if v.z + v.x * v.x / (2.0 * r) < k.info.eye_front_z:
+				return "lens intersects eye envelope"
+	return ""
 
 
 func _check_mesh(m: ArrayMesh, expect_skinned: bool) -> String:
@@ -108,11 +143,17 @@ func _check_mesh(m: ArrayMesh, expect_skinned: bool) -> String:
 		if nrms.size() != verts.size() or uvs.size() != verts.size() or tans.size() != verts.size() * 4:
 			return "surface %d attribute size mismatch" % s
 		for v in verts:
-			if is_nan(v.x) or is_nan(v.y) or is_nan(v.z) or is_inf(v.x):
+			if not v.is_finite():
 				return "surface %d has NaN/Inf vertex" % s
 		for n in nrms:
-			if is_nan(n.x) or is_nan(n.y) or is_nan(n.z):
+			if not n.is_finite():
 				return "surface %d has NaN normal" % s
+		for uv in uvs:
+			if not uv.is_finite():
+				return "surface %d has invalid UV" % s
+		for t in tans:
+			if not is_finite(t):
+				return "surface %d has invalid tangent" % s
 		if expect_skinned:
 			var bi: PackedInt32Array = arr[Mesh.ARRAY_BONES]
 			var bw: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]

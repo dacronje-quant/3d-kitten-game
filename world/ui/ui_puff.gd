@@ -44,28 +44,30 @@ void fragment() {
 	}
 	g /= 20.0;
 	mass /= 60.0;
-	vec3 n = normalize(vec3(-g * 1.75, 0.85));
+	vec3 n = normalize(vec3(-g * 1.56, 0.88));
 	vec3 l = normalize(vec3(-0.42, -0.74, 0.62));
 	float diff = dot(n, l);
-	float spec = pow(max(dot(n, normalize(l + vec3(0.0, 0.0, 1.0))), 0.0), 26.0);
+	float spec = pow(max(dot(n, normalize(l + vec3(0.0, 0.0, 1.0))), 0.0), 33.0);
 	vec3 col = t.a > 0.003 ? t.rgb / t.a : vec3(1.0);
 	float cy = fract(uv.y / px.y / cell);
-	vec3 shade = mix(vec3(0.46, 0.34, 0.68), vec3(1.0), clamp(0.50 + diff * 0.78, 0.0, 1.0));
+	vec3 shade = mix(vec3(0.50, 0.46, 0.74), vec3(1.0), clamp(0.50 + diff * 0.78, 0.0, 1.0));
 	vec3 face = col * shade;
-	face = mix(face, vec3(1.0), clamp(spec * 0.55 + max(0.0, diff - 0.80) * 1.1, 0.0, 0.8) * 0.9);
-	face *= mix(1.03, 0.94, cy);
+	face = mix(face, vec3(1.0), clamp(spec * 0.39 + max(0.0, diff - 0.80) * 0.7, 0.0, 0.8) * 0.9);
+	// The crown reflects warm light, with a cooler rolled edge below.
+	face *= mix(vec3(1.08, 1.04, 1.01), vec3(0.84, 0.86, 0.99), cy);
+	face += vec3(0.05, 0.08, 0.12) * smoothstep(0.18, 0.62, n.y) * (1.0 - mass);
 	// The thick side: the shape swept down.
 	float side = 0.0;
 	for (int k = 1; k <= 6; k++) {
-		side = max(side, al(uv - vec2(0.0, float(k) * 1.5) * px));
+		side = max(side, al(uv - vec2(0.0, float(k) * 1.1) * px));
 	}
 	float soft = 0.0;
 	for (int i = 0; i < 14; i++) {
 		float a = 6.2831853 * float(i) / 14.0;
-		soft += al(uv - vec2(0.0, 12.0) * px + vec2(cos(a), sin(a)) * px * 5.0);
+		soft += al(uv - vec2(0.0, 9.0) * px + vec2(cos(a), sin(a)) * px * 5.0);
 	}
-	soft = soft / 14.0 * 0.26;
-	vec3 side_col = mix(col * vec3(0.46, 0.36, 0.62), vec3(0.26, 0.12, 0.42), 0.45);
+	soft = soft / 14.0 * 0.21;
+	vec3 side_col = mix(col * vec3(0.58, 0.51, 0.76), vec3(0.22, 0.18, 0.39), 0.42);
 	float under_a = max(side * 0.80, soft);
 	vec3 under = mix(vec3(0.10, 0.04, 0.24), side_col, clamp(side * 1.5, 0.0, 1.0));
 	float a = t.a + under_a * (1.0 - t.a);

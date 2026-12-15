@@ -176,19 +176,19 @@ static func new_studio() -> SubViewport:
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.85
+	env.ambient_light_energy = 0.57
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 4.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
+	env.adjustment_saturation = 1.10
 	env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new()
 	we.environment = env
 	vp.add_child(we)
-	var lights := [[Vector3(-48, -32, 0), 1.18, Color(1.0, 0.96, 0.90)],
-		[Vector3(-12, 62, 0), 0.40, Color(0.80, 0.86, 1.0)],
-		[Vector3(-22, 168, 0), 0.65, Color(1.0, 0.94, 0.98)]]
+	var lights := [[Vector3(-42, -38, 0), 1.06, Color(1.0, 0.96, 0.90)],
+		[Vector3(-15, 62, 0), 0.25, Color(0.80, 0.86, 1.0)],
+		[Vector3(-28, 146, 0), 0.84, Color(1.0, 0.94, 0.98)]]
 	for l in lights:
 		var dl := DirectionalLight3D.new()
 		dl.rotation_degrees = l[0]
