@@ -3,6 +3,7 @@ extends RefCounted
 ## Sky Castle's critters, #80 to #87.
 
 const K := preload("res://world/critters/critter_kit.gd")
+const Hoofed := preload("res://world/critters/hoofed.gd")
 
 
 static func make(id: String, k: CritterKit) -> bool:
@@ -343,38 +344,32 @@ static func luna_moth(k: CritterKit) -> void:
 static func pegasus(k: CritterKit) -> void:
 	var white := Color("#ecf0ff")
 	var sky := Color("#739eee")
-	var q := k.quad({"len": 0.85, "tall": 0.4, "wide": 0.34, "leg": 0.52, "leg_r": 0.06, "hooves": true, "hoof": K.glow(Color("#ffcf4a"), 0.5),
-		"head": 0.22, "snout": 0.0, "neck": 0.28, "neck_r": 0.128, "col": white, "belly": Color("#acb9e5"),
-		"face": {"iris": Color("#4a8ae8"), "smile": false}})
+	var q := Hoofed.build(k, {"len": 1.13, "tall": 0.52, "wide": 0.435, "leg": 0.48, "leg_r": 0.069,
+		"hoof": K.glow(Color("#e5b452"), 0.21), "equine": true, "muzzle": Color("#ecdce6"), "nose": Color("#714d72"),
+		"head": 0.218, "snout": 0.135, "neck": 0.36, "neck_r": 0.136, "col": white, "belly": Color("#bdc9ef"),
+		"face": {"iris": Color("#4a8ae8"), "eye": 0.247}})
 	var h := k.part("head")
 	var hc: Vector3 = q.head
 	var hr: float = q.hr
-	K.ears(h, "point", hc + Vector3(hr * 0.42, hr * 0.72, -hr * 0.3), hr * 0.42, white, Color("#e8d8f0"), 0.25)
-	var neck: Vector3 = q.neck
-	var top := hc + Vector3(0, hr * 0.8, -hr * 0.4)
-	var low := neck + Vector3(0, 0.06, -0.085)
 	var violet := Color("#8c76dc")
-	# A rounded equine muzzle with two nostrils above the smile.
-	var muzzle := hc + Vector3(0, -0.124, 0.244)
-	var radius := Vector3(0.144, 0.109, 0.132)
-	K.blob(h, muzzle, radius, Color("#ecdce6"), Color("#cdbad7"), Basis.IDENTITY, 10, 18)
-	K.smile(h, muzzle, radius, -0.022, 0.065, 0.015, 0.006, Color("#825477"))
 	for side: float in [-1, 1]:
-		K.patch(h, muzzle, radius, Vector3(side * 0.45, 0.28, 1), 0.022, Color("#6a4b6c"), Basis.IDENTITY, 0.41, 0.69)
-		var hip := Vector3(side*0.081, q.cy, -0.227)
-		K.blob(k.part("body"), hip, Vector3(0.104, 0.198, 0.145), white, Color("#bfbde5"), Basis(Vector3.RIGHT, -0.39))
-		for i in 5:
-			var root := top.lerp(low, i*0.244)
-			var tip := root + Vector3(side * (0.127 - i*0.008), -0.187, -0.151)
-			var lock := K.curve(root, root + Vector3(side*0.139, 0.026, -0.099), tip, 6)
-			K.sweep(h, lock, K.swell(lock.size(), 0.036, 0.058, 0.009, 0.35), sky.lerp(violet, i*0.231), Color("#d4b4ff"), 9)
+		var ear := hc + Vector3(side*0.50, 0.71, -0.21) * hr
+		K.ear_point(h, ear, Vector3(side*0.36, 1, 0.05), Vector3(side*0.52, 0, 1), hr*0.72, hr*0.235, white, Color("#c8b6e5"))
+		# Locks grow from the crest. The forelock alone follows the nodding head.
+		for i in 6:
+			var root: Vector3 = q.crest[i+1] + Vector3(0, 0.0, 0.043)
+			var tip := root + Vector3(side*(0.158 - 0.007*i), -0.217, -0.13)
+			var lock := K.curve(root, root + Vector3(side*0.143, 0.063, -0.108), tip, 7)
+			K.sweep(k.part("body"), lock, K.swell(lock.size(), 0.065, 0.086, 0.008, 0.47), violet.lerp(sky, i*0.19), Color("#ddc4ff"), 10)
 		var t: Vector3 = q.tail
-		K.fluffy(k.part("tail"), [t, t + Vector3(side * 0.032, 0.058, -0.146),
-			t + Vector3(side * 0.049, -0.18, -0.29), t + Vector3(side * 0.04, -0.435 + side*0.065, -0.33)], 0.08, sky if side == 1 else violet, Color("#deb5ff"))
+		var tail := K.smooth([t, t + Vector3(side*0.03, 0.018, -0.139),
+			t + Vector3(side*0.054, -0.205, -0.23), t + Vector3(side*0.066, -0.46, -0.31),
+			t + Vector3(side*0.03, -0.598 + side*0.048, -0.443)], 4)
+		K.sweep(k.part("tail"), tail, K.swell(tail.size(), 0.063, 0.105, 0.014, 0.49), sky if side == 1 else violet, Color("#deb5ff"), 14)
 	for i in [-1, 0, 1]:
-		var root := top + Vector3(i*0.058, 0, 0.027)
-		var fringe := K.curve(root, root + Vector3(0.012, 0.132, 0.125), hc + Vector3(i*0.052 + 0.033, 0.093 + absf(i)*0.042, 0.2), 9)
-		K.sweep(h, fringe, K.swell(fringe.size(), 0.051, 0.061, 0.009, 0.42), sky, Color("#a392f6"), 10)
+		var root := hc + Vector3(i*0.053, 0.179, -0.043)
+		var fringe := K.curve(root, root + Vector3(0.01, 0.13, 0.164), hc + Vector3(i*0.054 + 0.026, 0.095 + absf(i)*0.037, 0.193), 9)
+		K.sweep(h, fringe, K.swell(fringe.size(), 0.048, 0.059, 0.009, 0.42), sky, Color("#a392f6"), 10)
 	# Great feathered wings, held up.
 	var cy: float = q.cy
 	var H: float = q.H
@@ -382,8 +377,10 @@ static func pegasus(k: CritterKit) -> void:
 	var W: float = q.W
 	for sx: float in [-1.0, 1.0]:
 		var wname := "wing_r" if sx > 0 else "wing_l"
-		var sh := Vector3(sx * W * 0.32, cy + H * 0.35, L * 0.18)
+		var sh := Vector3(sx * W * 0.268, cy + H * 0.24, L * 0.15)
 		k.pivot(wname, sh)
-		var tilt := Basis(Vector3.BACK, sx * 0.6)
-		K.wing(k.part(wname), sh, sx, 0.95, 0.45, white, Color("#a39ceb"), 1.0, 6, tilt)
-		_coverts(k.part(wname), sh, sx, tilt, 0.95, Color("#a5beef"), white)
+		var tilt := Basis(Vector3.BACK, sx * 0.54) * Basis(Vector3.UP, sx * 0.43)
+		var wing := k.part(wname)
+		K.blob(wing, sh + tilt * Vector3(sx*0.105, 0.034, -0.067), Vector3(0.225, 0.092, 0.155), white, Color("#b8c6ed"), tilt)
+		K.wing(wing, sh, sx, 1.12, 0.54, white, Color("#a39ceb"), 1.0, 7, tilt)
+		_coverts(wing, sh, sx, tilt, 1.12, Color("#a5beef"), white)

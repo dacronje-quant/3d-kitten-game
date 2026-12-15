@@ -3,6 +3,7 @@ extends RefCounted
 ## Jungle Forest's critters, #69 to #79.
 
 const K := preload("res://world/critters/critter_kit.gd")
+const Hoofed := preload("res://world/critters/hoofed.gd")
 
 
 static func make(id: String, k: CritterKit) -> bool:
@@ -147,43 +148,67 @@ static func sloth(k: CritterKit) -> void:
 static func spider_monkey(k: CritterKit) -> void:
 	var fur := Color("#5a3c2c")
 	var tan := Color("#e0b88a")
-	var u := k.upright({"r": Vector3(0.164, 0.216, 0.14), "col": fur, "belly": tan, "leg": 0.36, "leg_r": 0.04, "head": 0.16,
-		"arms": false, "face_col": tan, "face": {"iris": Color("#3a2416"), "eye": 0.25, "smile_w": 0.4}})
+	var dark := fur.darkened(0.18)
 	var m := k.part("body")
-	var c: Vector3 = u.c
-	# One long arm waving, the other hanging down to the knee.
-	var sh_r := c + Vector3(0.12, 0.12, 0.0)
-	var elbow := c + Vector3(0.32, 0.3, 0.04)
-	var hand_r := c + Vector3(0.36, 0.58, 0.06)
-	K.limb(m, sh_r, elbow, 0.035, 0.032, fur, 8)
-	K.limb(m, elbow, hand_r, 0.032, 0.03, fur, 8)
-	K.ball(m, hand_r, 0.042, fur.darkened(0.2), 4, 8)
-	var hand_l := c + Vector3(-0.24, -0.32, 0.08)
-	K.limb(m, c + Vector3(-0.12, 0.12, 0.0), hand_l, 0.035, 0.03, fur, 8)
-	K.ball(m, hand_l, 0.042, fur.darkened(0.2), 4, 8)
-	var h := k.part("head")
-	var hc: Vector3 = u.head
-	var hr: float = u.hr
-	K.ears(h, "round", hc + Vector3(hr * 0.99, hr * 0.12, -hr * 0.09), hr * 0.31, fur, tan, 0.0)
-	K.forelock(h, hc, u.head_r, fur)
+	var c := Vector3(0, 0.55, 0)
+	K.blob(m, c, Vector3(0.164, 0.216, 0.14), fur, fur, Basis.IDENTITY, K.FINE_RINGS, K.FINE_SEGS)
+	K.blob(m, c + Vector3(0, -0.013, 0.056), Vector3(0.131, 0.186, 0.095), tan, tan.darkened(0.04), Basis.IDENTITY, 14, 22)
+	# Slightly bent knees over long, grasping feet.
 	for sx: float in [-1.0, 1.0]:
-		K.paint(h, u.head_rng, hc, u.head_r, Vector3(sx * 0.51, 0.125, 0.86), 0.66, tan)
-		K.patch(h, hc, u.head_r, Vector3(sx * 0.088, -0.068, 1), 0.009, fur)
-	# Long, splayed fingers distinguish the raised hand from the curl of the tail.
+		var hip := c + Vector3(sx * 0.077, -0.12, -0.018)
+		var knee := Vector3(sx * 0.119, 0.244, 0.078)
+		var ankle := Vector3(sx * 0.115, 0.055, -0.006)
+		K.sweep(m, K.smooth([hip, knee, ankle], 3), [0.075, 0.072, 0.059, 0.047, 0.048, 0.039, 0.034], fur, fur.darkened(0.08), 10)
+		var pad := ankle + Vector3(0, -0.024, 0.036)
+		K.blob(m, pad, Vector3(0.046, 0.031, 0.078), dark, dark, Basis.IDENTITY, 6, 10)
+		for i in 4:
+			var toe := pad + Vector3(sx * (i - 1.5) * 0.022, -0.015, 0.056)
+			K.limb(m, toe, toe + Vector3(sx * (i - 1.5) * 0.007, 0, 0.045 - 0.006 * i), 0.016, 0.014, dark, 5)
+	# One long arm waving, the other hanging down to the knee.
+	var hand_r := c + Vector3(0.353, 0.555, 0.088)
+	var hand_l := c + Vector3(-0.226, -0.31, 0.16)
+	for sx: float in [-1.0, 1.0]:
+		var shoulder := c + Vector3(sx * 0.115, 0.106, 0)
+		var elbow := c + (Vector3(0.32, 0.286, 0.013) if sx > 0 else Vector3(-0.228, -0.102, -0.03))
+		var hand := hand_r if sx > 0 else hand_l
+		K.sweep(m, K.smooth([shoulder, elbow, hand], 3), [0.053, 0.049, 0.039, 0.035, 0.039, 0.033, 0.026], fur, dark, 9)
+		K.blob(m, hand, Vector3(0.043, 0.049, 0.032), dark, dark, Basis.IDENTITY, 5, 9)
+	var h := k.part("head")
+	k.pivot("head", c + Vector3(0, 0.184, 0))
+	var hc := c + Vector3(0, 0.321, 0.033)
+	var hr := 0.171
+	var head_r := Vector3(hr, hr * 0.94, hr * 0.92)
+	var head_rng := K.blob(h, hc, head_r, fur, fur, Basis.IDENTITY, K.FINE_RINGS, K.FINE_SEGS)
+	K.paint(h, head_rng, hc, head_r, Vector3(0, -0.2, 1), 0.8, tan)
+	K.face(h, hc, hr, {"head_r": head_r, "iris": Color("#3a2416"), "eye": 0.25, "smile_w": 0.4})
+	K.ears(h, "round", hc + Vector3(hr * 0.99, hr * 0.12, -hr * 0.09), hr * 0.31, fur, tan, 0.0)
+	K.forelock(h, hc, head_r, fur)
+	for sx: float in [-1.0, 1.0]:
+		K.paint(h, head_rng, hc, head_r, Vector3(sx * 0.51, 0.125, 0.86), 0.66, tan)
+		K.patch(h, hc, head_r, Vector3(sx * 0.088, -0.068, 1), 0.009, fur)
+	# Splay the waving fingers and let the other hand curl naturally.
 	for i in 4:
 		var p := hand_r + Vector3((i - 1.5) * 0.017, 0.021, 0.014)
 		var ray := Vector3((i - 1.5) * 0.014, 0.068 - absf(i - 1.5) * 0.014, 0.01)
-		K.limb(m, p, p + ray, 0.012, 0.01, fur.darkened(0.18), 5)
+		K.limb(m, p, p + ray, 0.012, 0.01, dark, 5)
+		var finger := hand_l + Vector3((i - 1.5) * 0.019, -0.023, 0.008)
+		var knuckle := finger + Vector3(0.002, -0.027, 0.007)
+		var tip := knuckle + Vector3(0.016, -0.013 + 0.005 * absf(i - 1.5), 0.003)
+		K.sweep(m, [finger, knuckle, tip], [0.012, 0.011, 0.01], dark, K.NONE, 6)
 	# A long tail that curls up behind like a question mark.
 	var t0 := c + Vector3(0, -0.12, -0.11)
-	var tail := K.smooth([t0, t0 + Vector3(0, -0.06, -0.2), t0 + Vector3(-0.07, 0.18, -0.49), t0 + Vector3(-0.06, 0.48, -0.64), t0 + Vector3(-0.1, 0.59, -0.48), t0 + Vector3(-0.09, 0.47, -0.39)], 4)
-	K.sweep(k.part("tail"), tail, K.taper(tail.size(), 0.032, 0.022), fur, K.NONE, 8)
+	k.pivot("tail", t0)
+	var tail := K.smooth([t0, Vector3(0.17, 0.31, -0.37), Vector3(0.38, 0.364, -0.53),
+		Vector3(0.485, 0.482, -0.594), Vector3(0.496, 0.613, -0.558), Vector3(0.435, 0.698, -0.494),
+		Vector3(0.359, 0.718, -0.399), Vector3(0.286, 0.679, -0.325), Vector3(0.264, 0.615, -0.3),
+		Vector3(0.283, 0.56, -0.319), Vector3(0.344, 0.542, -0.375)], 3)
+	K.sweep(k.part("tail"), tail, K.taper(tail.size(), 0.039, 0.024), fur, dark, 8)
 
 
 static func jaguar(k: CritterKit) -> void:
 	var gold := Color("#e8a64a")
 	var spot := Color("#3a2a22")
-	var q := k.quad({"len": 0.96, "tall": 0.443, "wide": 0.412, "leg": 0.234, "leg_r": 0.083, "head": 0.27, "snout": 0.07, "neck": 0.05,
+	var q := k.quad({"standing": true, "len": 1.016, "tall": 0.456, "wide": 0.429, "leg": 0.284, "leg_r": 0.082, "head": 0.246, "snout": 0.07, "neck": 0.05,
 		"col": gold, "belly": Color("#f8ecd4"), "muzzle": Color("#f8ecd4"), "nose": Color("#c87a6a"), "face": {"iris": Color("#c8a03a")}})
 	K.rosettes(k.part("body"), q.c, q.r, 18, 0.05, spot, gold)
 	var h := k.part("head")
@@ -194,7 +219,7 @@ static func jaguar(k: CritterKit) -> void:
 		K.patch(h, q.head, q.head_r, Vector3(sx * 0.46, 0.49, 0.79), 0.024, Color("#ffefc8"), Basis.IDENTITY, 0.35, 1.63)
 		for i in 3:
 			K.patch(h, q.head, q.head_r, Vector3(sx, 0.31 - 0.209 * i, 0.54), 0.023, spot, Basis.IDENTITY, 0.3, 1.52)
-			var p := Vector3(sx * 0.173, 0.371 - 0.076 * i, 0.31 - 0.015 * i)
+			var p := Vector3(sx * 0.172, 0.424 - 0.076 * i, 0.322 - 0.009 * i)
 			K.blob(k.part("body"), p, Vector3(0.014, 0.016, 0.024), spot, spot, Basis.IDENTITY, 4, 8)
 		for i in 3:
 			K.patch(h, q.head, q.head_r, Vector3(sx * (0.1 + 0.09 * i), 0.29 + 0.14 * i, 0.93), 0.013, spot)
@@ -239,29 +264,26 @@ static func scarlet_macaw(k: CritterKit) -> void:
 static func okapi(k: CritterKit) -> void:
 	var choc := Color("#5a3428")
 	var white := Color("#f6f0e6")
-	var q := k.quad({"len": 0.85, "tall": 0.42, "wide": 0.32, "leg": 0.53, "leg_r": 0.075, "hooves": true, "hoof": Color("#3a2a24"),
-		"head": 0.21, "snout": 0.17, "neck": 0.3, "neck_r": 0.125, "col": choc, "belly": choc.lightened(0.08), "leg_col": white,
+	var q := Hoofed.build(k, {"len": 1.04, "tall": 0.481, "wide": 0.377, "leg": 0.515, "leg_r": 0.056, "hoof": Color("#3a2a24"),
+		"head": 0.193, "snout": 0.122, "neck": 0.47, "neck_r": 0.114, "reach": 0.573, "col": choc, "belly": choc.lightened(0.08), "leg_col": white,
 		"head_col": Color("#7a5a48"), "head_under": Color("#e8dccc"), "muzzle": Color("#e8dccc"), "nose": Color("#2a1e1c"),
 		"face": {"iris": Color("#2a1812")}})
 	var m := k.part("body")
-	# Zebra stripes on the rump and the tops of the legs.
-	# Follow the actual curved haunches so the bands never float off the legs.
+	# Bands follow the curved hindquarters and the narrow part of each leg.
 	for i in range(q.body_rng.y, m.verts.size()):
 		var p := m.verts[i]
-		if p.y < 0.159:
-			continue
-		var hind := p.z < 0.0
-		var y := p.y + (0.23 if hind else -0.15) * (absf(p.z) - 0.253)
-		if y > (0.31 if hind else 0.4) and sin(y * 61.0) > -0.23:
-			m.colors[i] = choc
+		if p.y > 0.15 and p.y < 0.54:
+			var y := p.y + 0.18 * (absf(p.z) - 0.315)
+			if y > (0.285 if p.z < 0.0 else 0.345) and sin(y * 56.0) > 0.0:
+				m.colors[i] = choc
 	for sx: float in [-1.0, 1.0]:
 		for i in 4:
 			var band := []
-			for j in 9:
-				var a := 0.52 + j * 0.133
-				var dir := Vector3(sx * cos(a), 0.24 - i * 0.164 + 0.06 * sin(3 * a), -sin(a))
-				band.append(K.on_blob(q.c, q.r, dir)[0])
-			K.chain(m, band, 0.008, 0.019, white, K.NONE, 6)
+			for j in 10:
+				var z := -0.491 + j*0.031
+				var angle := 0.84 - 0.249*i - 0.021*j
+				band.append(Hoofed.flank(q, sx, z, angle).origin)
+			K.sweep(m, band, K.swell(band.size(), 0.009, 0.014, 0.004, 0.43), white, K.NONE, 7)
 	var ta: Vector3 = q.tail
 	var tail := K.curve(ta, ta + Vector3(0, -0.26, -0.11), ta + Vector3(0.074, -0.535, -0.012), 8)
 	K.chain(k.part("tail"), tail, 0.025, 0.015, choc)
@@ -270,7 +292,7 @@ static func okapi(k: CritterKit) -> void:
 	var hc: Vector3 = q.head
 	var hr: float = q.hr
 	K.ears(h, "long", hc + Vector3(hr * 0.6, hr * 0.5, -hr * 0.3), hr * 1.08, Color("#7a5a48"), Color("#e8b8b0"), 0.93)
-	K.vane(h, q.neck + Vector3(0, 0, -0.084), Vector3(0, 0.5, 0.142), Vector3.FORWARD, 0.027, 0.047, choc, Color("#311e1a"))
+	K.sweep(m, q.crest, K.taper(q.crest.size(), 0.048, 0.023), choc.darkened(0.3), Color("#311e1a"), 8)
 	K.paint(h, q.head_rng, hc, q.head_r, Vector3(0, 0.16, 1), 0.89, Color("#e8dccc"))
 	for sx: float in [-1.0, 1.0]:
 		K.horn(h, hc + Vector3(sx * hr * 0.3, hr * 0.78, -hr * 0.2), Vector3(sx * 0.1, 1.0, -0.3), hr * 0.38, hr * 0.08, choc)
@@ -278,12 +300,39 @@ static func okapi(k: CritterKit) -> void:
 
 static func elephant_calf(k: CritterKit) -> void:
 	var grey := Color("#a4a6ba")
-	var q := k.quad({"len": 0.8, "tall": 0.6, "wide": 0.56, "leg": 0.28, "leg_r": 0.11, "head": 0.34, "snout": 0.0, "neck": 0.0,
-		"col": grey, "belly": grey.lightened(0.08), "paw": grey.lightened(0.05),
-		"face": {"iris": Color("#3a2a2a"), "eye": 0.2, "eye_y": 0.2, "eye_x": 0.45, "smile": false}})
+	var m := k.part("body")
+	var c := Vector3(0, 0.58, 0)
+	K.blob(m, c, Vector3(0.296, 0.303, 0.438), grey, grey.lightened(0.08), Basis.IDENTITY, K.FINE_RINGS, K.FINE_SEGS)
+	# A calf stands on broad, padded columns. Keep the knees soft and the soles flat.
+	for sx: float in [-1.0, 1.0]:
+		for fz: float in [-1.0, 1.0]:
+			var hip := c + Vector3(sx * 0.133, -0.015, fz * 0.248)
+			var knee := Vector3(sx * 0.154, 0.319, fz * 0.243)
+			var foot := Vector3(sx * 0.164, 0.041, fz * 0.27)
+			var ankle := foot + Vector3(0, 0.106, -0.01)
+			var leg := K.smooth([hip, knee, ankle], 3)
+			leg.append(foot + Vector3.UP * 0.055)
+			leg.append(foot)
+			var start := m.verts.size()
+			var thigh := 0.149 if fz > 0 else 0.165
+			K.sweep(m, leg, [thigh, thigh, 0.139, 0.121, 0.112, 0.109, 0.11, 0.12, 0.123], grey, grey.lightened(0.05), 14)
+			for i in range(start, m.verts.size()):
+				if m.verts[i].y < foot.y:
+					m.verts[i].y = foot.y + (m.verts[i].y - foot.y) / 3.0
+					m.normals[i] = (m.normals[i] * Vector3(1, 3, 1)).normalized()
+			for j in 3:
+				var turn := Basis(Vector3.UP, sx * 0.17 + (j - 1) * 0.58)
+				var nail := foot + turn * Vector3(0, -0.002, 0.109)
+				K.blob(m, nail, Vector3(0.033, 0.029, 0.019), Color("#ede6df"), Color("#d3c5c2"), turn, 6, 10)
 	var h := k.part("head")
-	var hc: Vector3 = q.head
-	var hr: float = q.hr
+	var neck := c + Vector3(0, 0.13, 0.356)
+	k.pivot("head", neck)
+	var hc := neck + Vector3(0, 0.159, 0.199)
+	var hr := 0.362
+	var head_r := Vector3(hr, hr * 0.92, hr * 0.94)
+	K.blob(h, hc, head_r, grey, grey.lightened(0.08), Basis.IDENTITY, K.FINE_RINGS, K.FINE_SEGS)
+	K.forelock(h, hc, head_r, grey, 0.93)
+	K.face(h, hc, hr, {"head_r": head_r, "iris": Color("#3a2a2a"), "eye": 0.2, "eye_y": 0.2, "eye_x": 0.45, "smile": false})
 	# Big flappy ears, pink inside.
 	for sx: float in [-1.0, 1.0]:
 		var b := K.frame(Vector3(sx * 0.15, 1, 0), Vector3(sx * 0.6, 0, 1))
@@ -309,19 +358,12 @@ static func elephant_calf(k: CritterKit) -> void:
 		var fold := []
 		for step in 11:
 			var x := 0.074 * (step - 5)
-			fold.append(K.on_blob(hc, q.head_r, Vector3(x, 0.51 + 0.151 * j - 0.76 * x * x, 1))[0])
+			fold.append(K.on_blob(hc, head_r, Vector3(x, 0.51 + 0.151 * j - 0.76 * x * x, 1))[0])
 		K.chain(h, fold, 0.0045, 0.0045, grey.darkened(0.19), K.NONE, 5)
 	for sx: float in [-1.0, 1.0]:
 		K.ball(h, trunk[-1] + Vector3(sx * 0.018, 0.034, 0.038), 0.012, grey.darkened(0.45), 4, 7)
-	var m := k.part("body")
-	var W: float = q.W
-	var L: float = q.L
-	for fx: float in [-1.0, 1.0]:
-		for fz: float in [-1.0, 1.0]:
-			var foot := Vector3(fx * W * 0.3, 0.0, fz * L * 0.31 + (0.02 if fz > 0 else 0.0))
-			for i in 3:
-				K.ball(m, foot + Vector3((i - 1) * 0.062, 0.049, 0.173 - 0.012 * absi(i - 1)), 0.029, Color("#f2eee4"), 4, 7)
-	var ta: Vector3 = q.tail
+	var ta := c + Vector3(0, 0.115, -0.406)
+	k.pivot("tail", ta)
 	K.limb(k.part("tail"), ta, ta + Vector3(0.02, -0.22, -0.08), 0.022, 0.016, grey, 6)
 	K.blob(k.part("tail"), ta + Vector3(0.02, -0.25, -0.09), Vector3(0.03, 0.045, 0.03), Color("#4a4652"))
 
@@ -453,19 +495,17 @@ static func qilin(k: CritterKit) -> void:
 	var jade := Color("#5ac89a")
 	var gold := Color("#ffd04a")
 	var flame := Color("#ff8a3a")
-	var q := k.quad({"len": 0.85, "tall": 0.36, "wide": 0.32, "leg": 0.5, "leg_r": 0.055, "hooves": true, "hoof": K.glow(gold, 0.6),
-		"head": 0.22, "snout": 0.16, "neck": 0.24, "neck_r": 0.09, "col": jade, "belly": Color("#f8e8b0"), "muzzle": Color("#f8e8b0"),
-		"nose": Color("#2a3a30"), "face": {"iris": Color("#c88a1a")}})
+	var q := Hoofed.build(k, {"len": 1.04, "tall": 0.46, "wide": 0.38, "leg": 0.45, "leg_r": 0.054, "hoof": K.glow(gold, 0.6),
+		"head": 0.212, "snout": 0.103, "neck": 0.31, "neck_r": 0.11, "col": jade, "belly": Color("#f8e8b0"),
+		"muzzle": Color("#f8e8b0"), "nose": Color("#2a3a30"), "face": {"iris": Color("#c88a1a")}})
 	var m := k.part("body")
 	# Scalloped jade scales, highlighted along their rear edges.
 	for side: float in [-1.0, 1.0]:
 		for row in 3:
 			for i in 6:
-				var z := -0.74 + 0.26 * i + (row % 2) * 0.13
-				var d := Vector3(side, 1.1 - row * 0.51, 0).normalized() * sqrt(1 - z * z)
-				d.z = z
-				var hit := K.on_blob(q.c, q.r, d * q.r)
-				_scale(m, hit[0], K.frame(hit[1], Vector3.BACK), 0.067, jade.lerp(gold, 0.19 * row))
+				var z := -0.355 + 0.119*i + (row%2)*0.059
+				var hit := Hoofed.flank(q, side, z, 1.04 - row*0.433)
+				_scale(m, hit.origin, hit.basis, 0.078, jade.lerp(gold, 0.19 * row))
 		K.paint(m, q.body_rng, q.c, q.r, Vector3(side, -0.15, 0), 0.66, Color("#48ab83"))
 	var h := k.part("head")
 	var hc: Vector3 = q.head
@@ -481,21 +521,16 @@ static func qilin(k: CritterKit) -> void:
 		var pts := K.smooth([tip + Vector3(sx * 0.05, -0.03, -0.03), tip + Vector3(sx * 0.16, -0.06, -0.08), tip + Vector3(sx * 0.26, -0.02, -0.2)], 3)
 		K.sweep(h, pts, K.taper(pts.size(), 0.009, 0.005), K.glow(gold, 0.5), K.NONE, 5)
 	# A flame mane along the neck and a flame tail.
-	var neck: Vector3 = q.neck
-	var top := hc + Vector3(0, hr * 0.7, -hr * 0.45)
-	var low := neck + Vector3(0, 0.08, -0.04)
 	for i in 5:
-		var p := top.lerp(low, i / 4.0)
+		var p: Vector3 = q.crest[5-i]
 		var pts := K.smooth([p, p + Vector3(0, 0.06, -0.06), p + Vector3(0, 0.12, -0.16)], 3)
-		K.sweep(h, pts, K.swell(pts.size(), 0.03, 0.045, 0.012, 0.35), K.glow(flame if i % 2 == 0 else gold, 0.45), K.glow(gold, 0.7), 8)
+		K.sweep(m, pts, K.swell(pts.size(), 0.044, 0.058, 0.012, 0.35), K.glow(flame if i % 2 == 0 else gold, 0.45), K.glow(gold, 0.7), 8)
 	var ta: Vector3 = q.tail
 	K.fluffy(k.part("tail"), [ta, ta + Vector3(0, 0.1, -0.12), ta + Vector3(0, 0.05, -0.3), ta + Vector3(0, 0.15, -0.42)], 0.07, K.glow(flame, 0.45), K.glow(gold, 0.7))
 	# Little clouds round the hooves.
-	var W: float = q.W
-	var L: float = q.L
 	for fx: float in [-1.0, 1.0]:
-		for fz: float in [-1.0, 1.0]:
-			var f := Vector3(fx * W * 0.3, 0.03, fz * L * 0.31)
+		for front in [false, true]:
+			var f := Hoofed.foot(q, fx, front) + Vector3.UP * 0.039
 			for i in 3:
 				var a := TAU * i / 3.0 + fx
 				K.ball(m, f + Vector3(cos(a) * 0.065, 0.0, sin(a) * 0.065), 0.035, K.glow(Color("#ffffff"), 0.3), 4, 7)

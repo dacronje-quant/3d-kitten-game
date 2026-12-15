@@ -637,6 +637,10 @@ Where the build differs from the plan above, and what is still to do.
   mesh surface. `CritterKit` shares vertices around ellipsoids and bent tubes, so
   the eyes, paw shapes, feather layers and other details fit the existing budgets
   of 3,500 / 5,000 / 6,000 / 8,000 vertices by rarity, multiplied by group size.
+  The deer, horses, mountain goat, okapi and qilin use `world/critters/hoofed.gd`.
+  It joins elliptical sections to shape the chest, waist, legs and neck, with
+  the head pivot behind the jaw. Keep all four soles at local Y = 0. Use
+  `Hoofed.flank()` to place markings across the ribs and haunches.
 - **Appearance** — `critter.gdshader` uses the first UV channel for the surface
   type and baked contact shading. The second carries local coordinates for
   eyes and flight feathers. Feather coordinates run across the vane in X and

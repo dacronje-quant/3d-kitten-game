@@ -18,6 +18,21 @@ func _check(ok: bool, issue: String) -> void:
 	failures += 1
 
 
+func _check_hooves(id: String, pos: PackedVector3Array) -> void:
+	# Hoofed builds the body around the origin with +Z forward. Each sole
+	# must have a flat contact patch of its own, clear of the other legs.
+	var contacts := [0, 0, 0, 0]
+	var stance := AABB()
+	for p in pos:
+		if absf(p.y) > 0.0001:
+			continue
+		var foot := (1 if p.x > 0 else 0) + (2 if p.z > 0 else 0)
+		contacts[foot] += 1
+		stance = stance.expand(p)
+	_check(contacts.min() >= 3, id + " missing a grounded hoof")
+	_check(stance.size.z > 1.5 * stance.size.x, id + " fore and hind hooves too close")
+
+
 func _run() -> void:
 	_check_cancelled_load()
 	var book = load("res://world/ui/pictures.res")
@@ -43,6 +58,9 @@ func _run() -> void:
 			surfaces += 1
 			var a := mi.mesh.surface_get_arrays(0)
 			var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			if node.name == "body" and id in ["pegasus", "white_stag", "fawn", "unicorn_foal",
+					"mountain_goat", "qilin", "okapi"]:
+				_check_hooves(id, pos)
 			var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 			var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
 			var detail: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]

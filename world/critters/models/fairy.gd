@@ -3,6 +3,7 @@ extends RefCounted
 ## Fairy Ballet Isle's critters, #60 to #68.
 
 const K := preload("res://world/critters/critter_kit.gd")
+const Hoofed := preload("res://world/critters/hoofed.gd")
 
 
 static func make(id: String, k: CritterKit) -> bool:
@@ -80,15 +81,21 @@ static func flamingo(k: CritterKit) -> void:
 		for i in 4:
 			var at := sh + Vector3(0.046 * sx, 0.016 - i * 0.031, -0.022 * i)
 			K.vane(wing, at, Vector3(0.008 * sx, -0.02, -0.159), Vector3(sx, 0, 0), 0.036, 0.015, pink, deep)
-	# Standing on one leg, the other tucked up.
-	K.bird_leg(m, c + Vector3(0.05, -0.1, 0.0), Vector3(0.05, 0, 0.02), 0.016, leg_col)
-	K.blob(m, Vector3(0.05, 0.01, 0.076), Vector3(0.04, 0.009, 0.046), leg_col)
-	K.ball(m, Vector3(0.05, 0.33, 0.01), 0.024, leg_col, 4, 8)
-	var knee := Vector3(-0.06, 0.42, 0.07)
-	K.limb(m, c + Vector3(-0.05, -0.1, 0.0), knee, 0.016, 0.016, leg_col, 6)
-	K.ball(m, knee, 0.024, leg_col, 4, 8)
-	K.limb(m, knee, Vector3(-0.06, 0.5, -0.13), 0.016, 0.014, leg_col, 6)
-	K.blob(m, Vector3(-0.06, 0.5, -0.15), Vector3(0.03, 0.012, 0.04), leg_col, leg_col, Basis.IDENTITY, 4, 7)
+	# The planted foot sits under the body. The raised hock points back
+	# and the long lower segment folds forward beneath the breast.
+	for raised: bool in [false, true]:
+		var knee := c + Vector3(0.061 if raised else -0.046, -0.08, 0.056)
+		var hock := Vector3(0.092, 0.383, -0.18) if raised else Vector3(-0.022, 0.318, -0.024)
+		var foot := Vector3(0.097, 0.436, 0.114) if raised else Vector3(0, 0.016, 0.008)
+		K.limb(m, knee, hock, 0.021, 0.015, leg_col, 8)
+		K.ball(m, hock, 0.024, deep, 5, 8)
+		K.limb(m, hock, foot, 0.016, 0.013, leg_col, 8)
+		var angle := Basis(Vector3.RIGHT, 0.34 if raised else 0.0)
+		K.blob(m, foot + angle * Vector3(0, -0.005, 0.054), Vector3(0.041, 0.009, 0.044), leg_col, deep, angle, 4, 10)
+		for toe in [-1, 0, 1]:
+			var tip := foot + angle * Vector3(toe * 0.048, -0.006, 0.111 - absi(toe) * 0.024)
+			K.limb(m, foot, tip, 0.013, 0.009, leg_col, 6)
+		K.limb(m, foot, foot + angle * Vector3(0, -0.006, -0.04), 0.011, 0.008, leg_col, 5)
 	# The S neck, a little head and the bent beak.
 	k.pivot("head", c + Vector3(0, 0.08, 0.22))
 	var h := k.part("head")
@@ -255,41 +262,32 @@ static func nightingale(k: CritterKit) -> void:
 static func unicorn_foal(k: CritterKit) -> void:
 	var white := K.glow(Color("#fdfbff"), 0.15)
 	var pastel := [Color("#ffa8d8"), Color("#c8a8ff"), Color("#9ad8ff"), Color("#ffe08a")]
-	var q := k.quad({"len": 0.6, "tall": 0.34, "wide": 0.3, "leg": 0.44, "leg_r": 0.05, "hooves": true, "hoof": Color("#e8c46a"),
-		"head": 0.19, "snout": 0.0, "neck": 0.2, "neck_r": 0.103, "col": white, "belly": white,
-		"face": {"iris": Color("#8a6ae8"), "eye": 0.3, "smile": false, "eye_x": 0.52}})
+	var q := Hoofed.build(k, {"len": 0.795, "tall": 0.385, "wide": 0.349, "leg": 0.415, "leg_r": 0.051,
+		"hoof": Color("#e8c46a"), "equine": true, "muzzle": Color("#ffbccf"), "nose": Color("#9c4d68"),
+		"head": 0.198, "snout": 0.078, "neck": 0.229, "neck_r": 0.104, "col": white, "belly": Color("#e6d6f3"),
+		"face": {"iris": Color("#8a6ae8"), "eye": 0.283}})
 	var h := k.part("head")
 	var hc: Vector3 = q.head
 	var hr: float = q.hr
-	K.ears(h, "point", hc + Vector3(hr * 0.48, hr * 0.72, -hr * 0.25), hr * 0.59, white, Color("#ed80ac"), 0.28)
-	# Foal muzzle with two soft nostrils and round, dappled haunches.
-	var snout := hc + Vector3(0, -0.43, 0.87) * hr
-	var muzzle := Vector3(0.57, 0.44, 0.59) * hr
-	K.blob(h, snout, muzzle, Color("#ffc8d4"), Color("#ee8aa7"), Basis.IDENTITY, 10, 16)
-	K.smile(h, snout, muzzle, -0.14 * hr, hr * 0.48, hr * 0.069, 0.033 * hr, Color("#9c4d68"))
 	for sx: float in [-1.0, 1.0]:
-		K.patch(h, snout, muzzle, Vector3(sx * 0.52, 0.19, 1.0), hr * 0.091, Color("#9c4d68"), Basis.IDENTITY, 0.52, 0.81)
-		var haunch := Vector3(sx * 0.067, q.cy - 0.025, -0.18)
-		var r := Vector3(0.10, 0.16, 0.129)
-		K.blob(k.part("body"), haunch, r, white, Color("#e4cffd"), Basis.IDENTITY, 8, 12)
+		var ear := hc + Vector3(sx * 0.5, 0.7, -0.22) * hr
+		K.ear_point(h, ear, Vector3(sx*0.4, 1, 0), Vector3(sx*0.48, 0, 1), hr*0.72, hr*0.26, white, Color("#ed80ac"))
 		for i in 5:
-			K.patch(k.part("body"), haunch, r, Vector3(sx, 0.25 + 0.44 * sin(i * 2.3), cos(i * 2.3) * 0.76), 0.014, pastel[i % 4])
+			var spot := Hoofed.flank(q, sx, -0.205 + cos(i*2.3)*0.079, 0.64 + 0.32*sin(i*2.3))
+			K.blob(k.part("body"), spot.origin, Vector3(0.018, 0.006, 0.018), pastel[i%4], K.NONE, spot.basis, 4, 8)
 	K.horn(h, hc + Vector3(0, hr * 0.82, hr * 0.25), Vector3(0, 1, 0.45), hr * 1.1, hr * 0.17, K.glow(Color("#fff4d8"), 0.4), K.glow(Color("#ffc86a"), 0.5))
 	# A pastel mane down the back of the neck, and a forelock.
-	var neck: Vector3 = q.neck
-	var top := hc + Vector3(0, hr * 0.8, -hr * 0.4)
-	var low := neck + Vector3(0, 0.08, -0.05)
-	for i in 5:
-		var p := top.lerp(low, float(i) / 4.0)
-		var pts := K.smooth([p, p + Vector3(0.035, 0.02, -0.07), p + Vector3(0.07, -0.05, -0.1)], 3)
-		K.sweep(h, pts, K.swell(pts.size(), 0.035, 0.05, 0.02, 0.4), pastel[i % 4], K.NONE, 10)
+	for i in 6:
+		var p: Vector3 = q.crest[6-i]
+		var pts := K.smooth([p, p + Vector3(0.03, 0.034, -0.067), p + Vector3(0.1, -0.085, -0.141)], 4)
+		K.sweep(k.part("body"), pts, K.swell(pts.size(), 0.051, 0.064, 0.012, 0.4), pastel[i%4], K.NONE, 10)
 	var lock := K.smooth([hc + Vector3(0, hr * 0.85, hr * 0.05), hc + Vector3(-0.03, hr * 0.8, hr * 0.5), hc + Vector3(-0.06, hr * 0.45, hr * 0.8)], 3)
 	K.sweep(h, lock, K.swell(lock.size(), 0.03, 0.04, 0.015, 0.4), pastel[0], K.NONE, 10)
 	var t := k.part("tail")
 	var ta: Vector3 = q.tail
 	for i in 3:
 		var sx := float(i) - 1.0
-		K.fluffy(t, [ta, ta + Vector3(sx * 0.04, -0.04, -0.12), ta + Vector3(sx * 0.07, -0.24, -0.17)], 0.055, pastel[i + 1])
+		K.fluffy(t, [ta, ta + Vector3(sx * 0.036, -0.011, -0.124), ta + Vector3(sx * 0.056, -0.212, -0.196), ta + Vector3(sx * 0.061, -0.316 + sx*0.042, -0.245)], 0.064, pastel[i + 1])
 
 
 static func dragonfly(k: CritterKit) -> void:

@@ -896,6 +896,7 @@ func quad(p: Dictionary) -> Dictionary:
 	var sn: float = p.get("snout", 0.12)
 	var neck: float = p.get("neck", 0.1)
 	var head_col: Color = p.get("head_col", col)
+	var standing: bool = p.get("standing", false)
 	var body := part("body")
 	var lie: bool = p.get("lie", false)
 	if lie:
@@ -913,20 +914,30 @@ func quad(p: Dictionary) -> Dictionary:
 		for fz: float in [-1.0, 1.0]:
 			var hip := Vector3(fx * W * 0.245, cy - H * 0.06, fz * L * 0.3)
 			var foot := Vector3(fx * W * 0.3, 0.0, fz * L * 0.31 + (0.02 if fz > 0 else 0.0))
-			if p.get("hooves", false):
-				hoof_leg(body, hip, foot, lr * 0.8, p.get("leg_col", col), p.get("hoof", Color(0.24, 0.18, 0.16)))
-			else:
-				leg(body, hip, foot, lr, p.get("leg_col", col), paw)
+			if standing:
+				# Let the upper leg merge with the ribs. A light step separates
+				# left and right paws without moving any of the soles off the floor.
+				hip.y += 0.108 * H
+				foot.z += (fx * fz * 0.036 + fz * 0.014) * L
+				foot.x *= 0.90
+			leg(body, hip, foot, lr, p.get("leg_col", col), paw)
 	var neck_at := Vector3(0, cy + H * 0.22, L * 0.4)
 	var head_c := neck_at + Vector3(0, neck + hr * 0.45, hr * 0.55 + neck * 0.3)
+	if standing:
+		# Withers run into the back of the skull. Turn at the upper neck,
+		# so a sideways glance never leaves a gap behind the cheek.
+		head_c.z += L * 0.048
+		var shoulder := Vector3(0, cy + H*0.095, L*0.286)
+		neck_at = head_c - Vector3(0, hr*0.32, hr*0.53)
+		limb(body, shoulder, neck_at, W*0.435, W*0.35, col, 14)
 	pivot("head", neck_at)
 	var h := part("head")
-	if neck > 0.04:
+	if not standing and neck > 0.04:
 		limb(h, neck_at, head_c + Vector3(0, -hr * 0.3, -hr * 0.2), p.get("neck_r", W * 0.26), hr * 0.5, col, 10)
 	var head_rng := blob(h, head_c, Vector3(hr, hr * 0.92, hr * 0.94), head_col, p.get("head_under", belly), Basis.IDENTITY, FINE_RINGS, FINE_SEGS)
 	var o: Dictionary = (p.get("face", {}) as Dictionary).duplicate()
 	o["head_r"] = Vector3(hr, hr * 0.92, hr * 0.94)
-	if species in ["bunny", "moon_rabbit", "wolpertinger", "arctic_fox", "red_squirrel", "ratatoskr", "cu_sith", "fawn", "elephant_calf"]:
+	if species in ["bunny", "moon_rabbit", "wolpertinger", "arctic_fox", "red_squirrel", "ratatoskr", "cu_sith"]:
 		forelock(h, head_c, o.head_r, head_col, 0.93)
 	var tip := head_c + Vector3(0, -hr * 0.1, hr * 0.94)
 	if sn > 0.0:

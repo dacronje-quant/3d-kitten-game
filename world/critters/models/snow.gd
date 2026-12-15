@@ -3,6 +3,7 @@ extends RefCounted
 ## Snowy Peaks' critters, #41 to #50.
 
 const K := preload("res://world/critters/critter_kit.gd")
+const Hoofed := preload("res://world/critters/hoofed.gd")
 
 
 static func make(id: String, k: CritterKit) -> bool:
@@ -62,14 +63,14 @@ static func _ruff(h: MeshKit, q: Dictionary, col: Color, tip: Color) -> void:
 static func arctic_fox(k: CritterKit) -> void:
 	var white := Color("#f6f8fc")
 	var silver := Color("#b3c6db")
-	var q := k.quad({"len": 0.6, "tall": 0.34, "wide": 0.34, "leg": 0.18, "leg_r": 0.055, "head": 0.24, "snout": 0.13, "neck": 0.04,
+	var q := k.quad({"standing": true, "len": 0.73, "tall": 0.357, "wide": 0.337, "leg": 0.236, "leg_r": 0.056, "head": 0.227, "snout": 0.13, "neck": 0.04,
 		"col": silver.lightened(0.37), "head_col": silver.lightened(0.28), "belly": white, "muzzle": Color("#ffffff"), "nose": Color("#2a2630"), "paw": Color("#eef0f6"),
 		"face": {"iris": Color("#6a5030")}})
 	var m := k.part("body")
 	for i in 9:
 		var a := TAU * i / 9
 		var out := Vector3(cos(a), sin(a), 0)
-		var base: Vector3 = q.c + Vector3(0, 0, 0.23) + out * 0.095
+		var base: Vector3 = q.c + Vector3(0, 0, 0.272) + out * 0.091
 		K.vane(m, base, out * 0.12 + Vector3(0, -0.03, -0.15), out, 0.073, 0.056, white, silver.lightened(0.4))
 	var h := k.part("head")
 	K.paint(h, q.head_rng, q.head, q.head_r, Vector3(0, -0.59, 0.75), 1.09, white)
@@ -117,7 +118,7 @@ static func snowy_owl(k: CritterKit) -> void:
 static func snow_leopard(k: CritterKit) -> void:
 	var grey := Color("#c4c9d1")
 	var spot := Color("#5c5c68")
-	var q := k.quad({"len": 0.85, "tall": 0.36, "wide": 0.36, "leg": 0.24, "leg_r": 0.07, "head": 0.25, "snout": 0.06, "neck": 0.06,
+	var q := k.quad({"standing": true, "len": 0.925, "tall": 0.391, "wide": 0.387, "leg": 0.296, "leg_r": 0.071, "head": 0.231, "snout": 0.06, "neck": 0.06,
 		"col": grey, "paw": Color("#f7f6f0"), "belly": Color("#f6f6f8"), "muzzle": Color("#f6f6f8"), "nose": Color("#f0a0b0"),
 		"face": {"iris": Color("#7aa6c4")}})
 	var m := k.part("body")
@@ -140,7 +141,7 @@ static func red_panda(k: CritterKit) -> void:
 	var rust := Color("#cc532b")
 	var dark := Color("#3c2622")
 	var white := Color("#fcf6ee")
-	var q := k.quad({"len": 0.62, "tall": 0.32, "wide": 0.32, "leg": 0.16, "leg_r": 0.06, "head": 0.25, "snout": 0.08, "neck": 0.04,
+	var q := k.quad({"standing": true, "len": 0.713, "tall": 0.356, "wide": 0.344, "leg": 0.19, "leg_r": 0.06, "head": 0.228, "snout": 0.08, "neck": 0.04,
 		"col": rust, "belly": dark, "leg_col": dark, "paw": dark, "muzzle": white, "nose": dark,
 		"face": {"iris": Color("#3a2416")}})
 	var h := k.part("head")
@@ -158,19 +159,19 @@ static func red_panda(k: CritterKit) -> void:
 
 static func mountain_goat(k: CritterKit) -> void:
 	var white := Color("#f7f5ef")
-	var q := k.quad({"len": 0.75, "tall": 0.46, "wide": 0.42, "leg": 0.3, "leg_r": 0.07, "hooves": true, "hoof": Color("#2a2626"),
-		"head": 0.22, "snout": 0.15, "neck": 0.1, "col": white, "belly": white, "muzzle": Color("#fffdf8"), "nose": Color("#3a3036"),
-		"face": {"iris": Color("#c89a3a")}})
+	var q := Hoofed.build(k, {"len": 0.92, "tall": 0.464, "wide": 0.42, "leg": 0.355, "leg_r": 0.061, "hoof": Color("#423735"),
+		"head": 0.201, "snout": 0.094, "neck": 0.172, "neck_r": 0.119, "col": white, "belly": Color("#e1d9ce"),
+		"muzzle": Color("#fffdf8"), "nose": Color("#3a3036"), "face": {"iris": Color("#c89a3a")}})
 	var m := k.part("body")
 	# Long guard hairs hang down from a heavier winter coat at the shoulders.
 	for sx: float in [-1.0, 1.0]:
 		for i in 4:
-			var shoulder: Vector3 = q.c + Vector3(sx * (0.144 - 0.01 * i), 0.112, 0.205 - 0.133 * i)
-			K.vane(m, shoulder, Vector3(sx * 0.043, -0.34 + 0.023 * i, -0.087), Vector3(sx, 0, 0), 0.098, 0.053, white, Color("#ded2c6"), 0.04)
+			var shoulder := Hoofed.flank(q, sx, 0.228 - 0.154*i, 0.57).origin
+			K.vane(m, shoulder, Vector3(sx * 0.016, -0.321 + 0.021 * i, -0.11), Vector3(sx, 0, 0), 0.098, 0.053, white, Color("#ded2c6"), 0.04)
 	var h := k.part("head")
 	var hc: Vector3 = q.head
 	var hr: float = q.hr
-	var chin := hc + Vector3(0, -hr * 0.55, hr * 0.9)
+	var chin := hc + Vector3(0, -hr * 0.67, hr * 1.08)
 	K.vane(h, chin, Vector3(0, -0.19, -0.077), Vector3.BACK, 0.066, 0.042, white, Color("#dacbbf"))
 	for sx: float in [-1.0, 1.0]:
 		var base := hc + Vector3(sx * hr * 0.32, hr * 0.78, -hr * 0.05)

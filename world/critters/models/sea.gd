@@ -377,52 +377,101 @@ static func nessie(k: CritterKit) -> void:
 	K.face(h, hc, hr, {"head_r": head_r, "eye": 0.3, "eye_x": 0.5, "eye_y": 0.25, "iris": Color("#3a2a1a"), "mouth_y": -0.3, "smile_w": 0.4})
 
 
+# Horizontal slices through the withers and poll share one skin. The shoulder
+# is broad and low, the crest curves forward under the animated head.
+static func _horse_section(t: float) -> Vector3:
+	var rise := smoothstep(-0.46, 0.44, t)
+	var poll := smoothstep(0.31, 0.83, t)
+	var width := 0.248 - 0.086 * rise + 0.037 * poll
+	var depth := 0.363 - 0.189 * rise + 0.058 * poll
+	var spine := 0.077 + 0.137 * rise + 0.065 * poll
+	return Vector3(width, depth, spine)
+
+
 static func hippocampus(k: CritterKit) -> void:
 	var teal := Color("#3cc0a8")
 	var pale := Color("#b8f0e0")
 	var gold := Color("#ffd04a")
 	var m := k.part("body")
-	var c := Vector3(0, 0.55, 0.12)
-	K.blob(m, c, Vector3(0.2, 0.22, 0.26), teal, pale, Basis(Vector3.RIGHT, 0.2), 10, 16)
-	# Front legs that end in golden flipper-hooves.
+	var c := Vector3(0, 0.686, 0)
+	var height := 0.427
+	var chest := K.blob(m, c, Vector3(1, height, 1), teal, pale, Basis.IDENTITY, 28, 22)
+	for i in range(chest.x, chest.y):
+		var p := m.verts[i] - c
+		var t := p.y / height
+		var section := _horse_section(t)
+		var slope := (_horse_section(t + 0.001) - _horse_section(t - 0.001)) * 500.0
+		m.verts[i] = c + Vector3(p.x * section.x, p.y, section.z + p.z * section.y)
+		var nx := p.x / section.x
+		var nz := p.z / section.y
+		var ny := (t - nx * p.x * slope.x - nz * (p.z * slope.y + slope.z)) / height
+		m.normals[i] = Vector3(nx, ny, nz).normalized()
+		var bib := smoothstep(0.63, 0.91, p.z - 0.22 * t)
+		m.colors[i] = teal.darkened(0.17 * maxf(0, -p.z)).lerp(pale, bib * 0.88)
+
+	# Rounded shoulders, bent knees, slim cannons and tipped golden hooves.
 	for sx: float in [-1.0, 1.0]:
-		for j in 3:
-			K.patch(m, c, Vector3(0.2, 0.22, 0.26), Vector3(sx, 0.39 - 0.22 * j, -0.16 - 0.21 * j),
-					0.032 - j * 0.004, pale, Basis(Vector3.RIGHT, 0.2))
-		var knee := Vector3(sx * 0.1, 0.36, 0.377)
-		K.limb(m, c + Vector3(sx * 0.1, -0.08, 0.12), knee, 0.05, 0.045, teal, 8)
-		var foot := Vector3(sx * 0.11, 0.2, 0.338)
-		K.limb(m, knee, foot, 0.045, 0.035, teal, 8)
-		K.blob(m, foot + Vector3(0, -0.02, 0.05), Vector3(0.07, 0.02, 0.09), K.glow(gold, 0.3), gold.darkened(0.1), Basis(Vector3.RIGHT, 0.3), 5, 9)
-	# A long fish tail with stripes and a golden tail fin.
-	var t := k.part("tail")
-	k.pivot("tail", c + Vector3(0, -0.05, -0.12))
-	var tail := K.smooth([c + Vector3(0, -0.05, -0.12), Vector3(0, 0.32, -0.35), Vector3(0, 0.15, -0.68), Vector3(0, 0.22, -0.98), Vector3(0, 0.42, -1.12)], 4)
-	K.sweep(t, tail, K.taper(tail.size(), 0.18, 0.05), teal, K.NONE, 12, Color("#2aa890"), 3)
-	K.fin_tail(t, tail[-1], 0.3, K.glow(gold, 0.25))
-	# The horse head on an arched neck, with a fin for a mane.
-	var neck0 := c + Vector3(0, 0.12, 0.15)
-	k.pivot("head", neck0)
+		for j in 4:
+			var t := -0.02 - j * 0.1
+			var section := _horse_section(t)
+			var z := -0.29 - j * 0.151
+			var x := sx * sqrt(1.0 - z * z - t * t)
+			var p := c + Vector3(x * section.x, height * t, section.z + z * section.y)
+			K.blob(m, p, Vector3(0.35, 1, 1) * (0.031 - j * 0.004), pale, pale, Basis(Vector3.UP, -sx * z), 5, 8)
+		var stride := 0.5 + 0.5 * sx
+		var shoulder := Vector3(sx * 0.113, 0.58, 0.192)
+		var elbow := Vector3(sx * 0.148, 0.408 + stride * 0.038, 0.204)
+		var knee := Vector3(sx * 0.137, 0.285 + stride * 0.066, 0.326 + stride * 0.096)
+		var ankle := Vector3(sx * 0.131, 0.13 + stride * 0.085, 0.272 + stride * 0.096)
+		var foot := ankle + Vector3(0, -0.061, 0.039)
+		var leg := K.smooth([shoulder, elbow, knee, ankle, foot], 3)
+		K.sweep(m, leg, [0.11, 0.103, 0.089, 0.073, 0.069, 0.061, 0.056, 0.043, 0.039, 0.044, 0.047, 0.042, 0.04],
+				teal, pale, 12)
+		var tilt := Basis(Vector3.RIGHT, 0.14 + stride * 0.28)
+		var boot := m.verts.size()
+		m.cylinder(Transform3D(tilt * Basis.from_scale(Vector3(1, 1, 1.28)), foot - tilt.y * 0.024 + tilt.z * 0.012),
+				0.064, 0.05, 0.068, 14, Color("#d99736"), true, 2, gold)
+		K.blob(m, foot + tilt.y * 0.041 + tilt.z * 0.009, Vector3(0.054, 0.021, 0.065), gold.lightened(0.26), gold, tilt, 5, 12)
+		(m as K.AnimalPart).coat(boot, K.Finish.LEATHER)
+
+	var tail := k.part("tail")
+	var root := Vector3(0, 0.511, -0.056)
+	k.pivot("tail", root)
+	var line := K.smooth([root, Vector3(0, 0.341, -0.415), Vector3(0, 0.185, -0.695), Vector3(0, 0.229, -0.979), Vector3(0, 0.431, -1.098)], 5)
+	K.sweep(tail, line, K.taper(line.size(), 0.207, 0.053), teal, K.NONE, 18, Color("#269c92"), 4)
+	for s: float in [-1.0, 1.0]:
+		var axis := Vector3(0, 0.12 + s * 0.216, -0.217 + s * 0.124)
+		K.vane(tail, line[-1] - axis * 0.121, axis * 1.14, Vector3.RIGHT, 0.101, 0.028,
+				Color("#e99f31"), K.glow(gold, 0.23), 0.019)
+
+	var hc := Vector3(0, 1.029, 0.416)
+	k.pivot("head", hc - Vector3.BACK * 0.097)
 	var h := k.part("head")
-	var hc := c + Vector3(0, 0.48, 0.3)
-	var hr := 0.17
-	var head_r := Vector3(hr, hr * 0.92, hr * 0.94)
-	var neck := K.curve(neck0, neck0 + Vector3(0, 0.285, -0.032), hc - Vector3.BACK * 0.039, 10)
-	K.sweep(h, neck, K.taper(10, 0.149, 0.111), teal, K.NONE, 14)
-	var face := K.blob(h, hc, head_r, teal, pale, Basis.IDENTITY, 12, 18)
-	K.paint(h, face, hc, head_r, Vector3(0, 0.61, 1), 0.36, pale)
-	var mc := hc + Vector3(0, -hr * 0.3, hr * 0.72 + 0.06)
-	var mr := Vector3(hr * 0.48, hr * 0.36, 0.06 + hr * 0.28)
-	K.blob(h, mc, mr, pale)
+	var hr := 0.19
+	var head_r := Vector3(hr, hr * 0.92, hr * 0.99)
+	var face := K.blob(h, hc, head_r, teal, pale, Basis.IDENTITY, 16, 28)
+	K.paint(h, face, hc, head_r, Vector3(0, 0.61, 1), 0.35, pale)
+	# Sloping nasal bridge between the cheeks, ending in a soft, broad muzzle.
+	var mc := hc + Vector3(0, -0.107, 0.235)
+	var mr := Vector3(0.101, 0.078, 0.085)
+	var bridge := K.curve(hc + Vector3(0, 0.009, 0.074), hc + Vector3(0, -0.014, 0.175), mc, 11)
+	K.sweep(h, bridge, K.taper(11, 0.117, 0.08), teal, pale, 16)
+	K.blob(h, mc, mr, pale, Color("#90dcc9"), Basis.IDENTITY, 12, 18)
 	for sx: float in [-1.0, 1.0]:
-		K.patch(h, mc, mr, Vector3(sx * 0.44, 0.27, 1), 0.012, Color("#1a6a5a"), Basis.IDENTITY, 0.46, 0.81)
-	K.ears(h, "point", hc + Vector3(hr * 0.42, hr * 0.72, -hr * 0.3), hr * 0.42, teal, K.glow(gold, 0.2), 0.25)
-	K.face(h, hc, hr, {"head_r": head_r, "iris": Color("#1a5aa8"), "mouth_c": mc, "mouth_r": mr, "smile_w": 0.3})
-	for i in range(1, 10):
-		var p: Vector3 = neck[i] - Vector3.BACK * 0.073
-		K.vane(h, p, Vector3(0, 0.101, -0.106 - i * 0.014), Vector3.RIGHT, 0.066, 0.024,
+		K.patch(h, mc, mr, Vector3(sx * 0.54, 0.26, 1), 0.015, Color("#186155"), Basis.IDENTITY, 0.52, 0.79)
+	K.ears(h, "point", hc + Vector3(hr * 0.49, hr * 0.68, -hr * 0.22), hr * 0.65, teal, K.glow(gold, 0.2), 0.34)
+	K.face(h, hc, hr, {"head_r": head_r, "iris": Color("#1a5aa8"), "eye": 0.26, "eye_x": 0.57,
+			"eye_y": 0.195, "look": 0.544, "blush_x": 0.74, "smile": false})
+	K.smile(h, mc, mr, -0.019, 0.114, 0.014, 0.006)
+	# The dorsal mane stays with the arch. The forelock turns with the ears.
+	for i in 9:
+		var t := 0.8 - i * 0.122
+		var section := _horse_section(t)
+		var root_z := section.z - section.y * sqrt(1.0 - t * t)
+		var at := c + Vector3(0, t * height, root_z + 0.059)
+		K.vane(m, at, Vector3(0, 0.137 - 0.015 * i, -0.253 + 0.012 * i), Vector3.RIGHT, 0.065, 0.033,
 				Color("#e5993b"), K.glow(gold, 0.25), 0.036)
-	K.forelock(h, hc, head_r, gold)
+	K.forelock(h, hc, head_r, gold, 1.59)
 
 
 static func selkie(k: CritterKit) -> void:

@@ -3,6 +3,7 @@ extends RefCounted
 ## Mushroom Forest's critters, #22 to #31.
 
 const K := preload("res://world/critters/critter_kit.gd")
+const Hoofed := preload("res://world/critters/hoofed.gd")
 
 
 static func make(id: String, k: CritterKit) -> bool:
@@ -24,9 +25,9 @@ static func make(id: String, k: CritterKit) -> bool:
 static func fawn(k: CritterKit) -> void:
 	var tan := Color("#c98d55")
 	var cream := Color("#f7e8d0")
-	var q := k.quad({"len": 0.62, "tall": 0.34, "wide": 0.3, "leg": 0.42, "leg_r": 0.05, "hooves": true, "hoof": Color("#4a3426"),
-		"head": 0.2, "snout": 0.12, "neck": 0.16, "neck_r": 0.075, "col": tan, "belly": cream, "muzzle": cream,
-		"nose": Color("#2e2224"), "face": {"iris": Color("#3a2416"), "eye": 0.29}})
+	var q := Hoofed.build(k, {"len": 0.78, "tall": 0.364, "wide": 0.296, "leg": 0.407, "leg_r": 0.042, "hoof": Color("#4a3426"),
+		"head": 0.19, "snout": 0.064, "neck": 0.201, "neck_r": 0.092, "col": tan, "belly": cream, "muzzle": cream,
+		"nose": Color("#2e2224"), "face": {"iris": Color("#3a2416"), "eye": 0.274}})
 	# Two uneven rows of pale dapples on either side of the dorsal stripe.
 	var m := k.part("body")
 	var h := k.part("head")
@@ -37,11 +38,12 @@ static func fawn(k: CritterKit) -> void:
 		K.paint(h, q.head_rng, q.head, q.head_r, Vector3(sx * 0.48, 0.23, 0.85), 0.53, cream)
 		for j in 2:
 			for i in 5:
-				var d := Vector3(sx, 0.29 + j * 0.62 + 0.09 * sin(i * 1.7), -1.98 + i * 0.68 + 0.24 * j)
-				K.patch(m, q.c, q.r, d, 0.019 + 0.009 * K.hash01(i + 5 * j), Color("#fff4d9"))
+				var mark := Hoofed.flank(q, sx, -0.285 + i * 0.096 + 0.032*j, 0.245 + j * 0.48 + 0.11 * sin(i * 1.7))
+				var r := 0.016 + 0.007 * K.hash01(i + 5 * j)
+				K.blob(m, mark.origin, Vector3(r, 0.0045, r), Color("#fff4d9"), K.NONE, mark.basis, 4, 7)
 	for sx: float in [-1.0, 1.0]:
 		var base: Vector3 = q.head + Vector3(sx * 0.6, 0.55, -0.25) * q.hr
-		K.ear_point(h, base, Vector3(sx, 0.61, -0.14), Vector3(0, 0.2, 1), q.hr * 0.94, q.hr * 0.31, Color("#8a502e"), Color("#f6d3ba"))
+		K.ear_point(h, base, Vector3(sx, 0.61, -0.34), Vector3(sx*0.49, 0.2, 1), q.hr * 0.94, q.hr * 0.31, Color("#8a502e"), Color("#f6d3ba"))
 	K.blob(k.part("tail"), q.tail + Vector3(0, 0.04, -0.02), Vector3(0.045, 0.07, 0.04), Color("#fffaf2"))
 
 
@@ -81,9 +83,10 @@ static func firefly(k: CritterKit) -> void:
 static func white_stag(k: CritterKit) -> void:
 	var white := Color("#f8f6f2")
 	var gold := K.glow(Color("#f5cd55"), 0.35)
-	var q := k.quad({"len": 0.85, "tall": 0.42, "wide": 0.36, "leg": 0.6, "leg_r": 0.06, "hooves": true, "hoof": Color("#d8b050"),
-		"head": 0.22, "snout": 0.16, "neck": 0.3, "neck_r": 0.1, "col": white, "belly": white, "muzzle": Color("#fffdf8"),
-		"nose": Color("#3a3036"), "face": {"iris": Color("#6a4a2a")}})
+	var q := Hoofed.build(k, {"len": 1.13, "tall": 0.485, "wide": 0.39, "leg": 0.52, "leg_r": 0.054, "hoof": Color("#c99f53"),
+		"head": 0.197, "snout": 0.123, "neck": 0.404, "neck_r": 0.116, "reach": 0.544,
+		"col": white, "belly": Color("#e2d7d1"), "muzzle": Color("#fffdf8"),
+		"nose": Color("#3a3036"), "face": {"iris": Color("#6a4a2a"), "eye": 0.241}})
 	var h := k.part("head")
 	var hc: Vector3 = q.head
 	var hr: float = q.hr
@@ -101,11 +104,13 @@ static func white_stag(k: CritterKit) -> void:
 			var tip := root + Vector3(sx * (0.1 if i == 3 else -0.058), 0.15 + i * 0.015, 0.19 - 0.047 * i)
 			var bow := root.lerp(tip, 0.39) + Vector3(-0.044 * sx, -0.025, 0.025)
 			K.sweep(h, K.curve(root, bow, tip, 7), K.taper(7, 0.031 - i * 0.003, 0.006), gold, Color("#fff4c4"), 8)
+		# The throat ruff tapers into the brisket.
 		for j in 3:
-			var neck: Vector3 = q.neck + Vector3(sx * (0.025 + 0.024 * j), 0.21, 0.114 - 0.035 * j)
-			K.vane(h, neck, Vector3(sx * 0.02, -0.26, -0.061), Vector3.BACK, 0.065, 0.038, Color("#dacac3"), white, 0.25)
-		K.ear_long(h, hc + Vector3(sx * hr * 0.7, hr * 0.4, -hr * 0.3), Vector3(sx, 0.4, -0.1).normalized(), Vector3(0, 0.2, 1), hr * 0.7, hr * 0.3, white, Color("#f6d8d0"))
-	K.blob(k.part("tail"), q.tail + Vector3(0, 0.03, -0.02), Vector3(0.05, 0.08, 0.04), white)
+			var root: Vector3 = q.c + Vector3(sx * (0.025 + 0.034 * j), 0.39, 0.587 - 0.024*j)
+			K.vane(k.part("body"), root, Vector3(sx * 0.014, -0.36 + 0.052*j, -0.025), Vector3.BACK, 0.062, 0.034, Color("#edddc9"), white, 0.125)
+		var ear := hc + Vector3(sx * 0.68, 0.42, -0.26) * hr
+		K.ear_point(h, ear, Vector3(sx, 0.47, -0.38), Vector3(sx*0.42, 0.12, 1), hr*1.08, hr*0.33, white, Color("#edc4ba"))
+	K.blob(k.part("tail"), q.tail + Vector3(0, -0.021, -0.058), Vector3(0.062, 0.114, 0.059), white, Color("#e2d7d1"), Basis(Vector3.RIGHT, 0.48))
 
 
 static func woodpecker(k: CritterKit) -> void:
@@ -167,7 +172,7 @@ static func mole(k: CritterKit) -> void:
 
 static func cu_sith(k: CritterKit) -> void:
 	var mint := Color("#8edcb8")
-	var q := k.quad({"len": 0.85, "tall": 0.48, "wide": 0.46, "leg": 0.3, "leg_r": 0.085, "head": 0.3, "snout": 0.17, "neck": 0.08,
+	var q := k.quad({"standing": true, "len": 0.956, "tall": 0.48, "wide": 0.46, "leg": 0.34, "leg_r": 0.086, "head": 0.286, "snout": 0.17, "neck": 0.08,
 		"col": mint, "belly": Color("#c8f2dc"), "muzzle": Color("#d2f6e4"), "nose": Color("#2e3a36"), "paw": Color("#6cc09a"),
 		"face": {"iris": Color("#2a6a5a")}})
 	# Shaggy hound with long guard hairs following the ribs.
@@ -196,7 +201,7 @@ static func cu_sith(k: CritterKit) -> void:
 
 static func cait_sith(k: CritterKit) -> void:
 	var black := Color("#2a2630")
-	var q := k.quad({"len": 0.7, "tall": 0.36, "wide": 0.34, "leg": 0.24, "leg_r": 0.06, "head": 0.27, "snout": 0.05, "neck": 0.05,
+	var q := k.quad({"standing": true, "len": 0.785, "tall": 0.38, "wide": 0.36, "leg": 0.27, "leg_r": 0.06, "head": 0.25, "snout": 0.05, "neck": 0.05,
 		"col": black, "belly": Color("#34303c"), "muzzle": Color("#3c3846"), "nose": Color("#f08aa0"), "paw": black,
 		"face": {"iris": K.glow(Color("#6cff7a"), 0.7), "eye": 0.28, "mouth_col": Color("#e0d8e8")}})
 	var m := k.part("body")
@@ -279,7 +284,7 @@ static func kitsune(k: CritterKit) -> void:
 	var gold := Color("#f2cc7a")
 	var red := Color("#e2463c")
 	var blue := K.glow(Color("#5ab8ff"), 0.85)
-	var q := k.quad({"len": 0.72, "tall": 0.34, "wide": 0.32, "leg": 0.26, "leg_r": 0.055, "head": 0.25, "snout": 0.17, "neck": 0.07,
+	var q := k.quad({"standing": true, "len": 0.808, "tall": 0.371, "wide": 0.333, "leg": 0.295, "leg_r": 0.056, "head": 0.229, "snout": 0.17, "neck": 0.07,
 		"col": white, "belly": Color("#fffaf0"), "muzzle": Color("#fffaf0"), "nose": Color("#3a2a30"), "paw": gold,
 		"face": {"iris": Color("#c63a2a"), "eye": 0.26}})
 	var m := k.part("body")
