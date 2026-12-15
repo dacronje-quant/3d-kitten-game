@@ -171,7 +171,8 @@ static func cloud_puppy(k: CritterKit) -> void:
 		K.blob(m, hit[0], Vector3.ONE * (0.1 + 0.04 * K.hash01(i)), white, shade, Basis.IDENTITY, 5, 9)
 	for sx: float in [-1.0, 1.0]:
 		for fz: float in [-1.0, 1.0]:
-			K.blob(m, Vector3(sx * 0.14, 0.08, fz * 0.17 - 0.03), Vector3(0.08, 0.08, 0.09), white, shade, Basis.IDENTITY, 5, 9)
+			var foot := Vector3(sx * 0.14, 0.0, fz * 0.17 - 0.03)
+			K.leg(m, foot + Vector3(-sx * 0.03, 0.25, -fz * 0.03), foot, 0.066, shade, white)
 	# A big puffy head with floppy cloud ears.
 	k.pivot("head", c + Vector3(0, 0.12, 0.22))
 	var h := k.part("head")
@@ -182,7 +183,8 @@ static func cloud_puppy(k: CritterKit) -> void:
 		var a := (i - 2) * 0.5
 		K.ball(h, hc + Vector3(sin(a) * hr * 0.8, hr * 0.72 + cos(a) * 0.03, -hr * 0.15), hr * 0.32, white, 5, 9)
 	for sx: float in [-1.0, 1.0]:
-		K.blob(h, hc + Vector3(sx * hr * 0.95, -hr * 0.15, -hr * 0.05), Vector3(hr * 0.3, hr * 0.5, hr * 0.28), white, shade, Basis(Vector3.BACK, sx * 0.25), 5, 9)
+		var root := hc + Vector3(sx * hr * 0.7, hr * 0.44, -hr * 0.05)
+		K.ear_long(h, root, Vector3(sx * 0.47, -1.0, 0.25), Vector3(sx, 0, 0.8), hr * 1.28, hr * 0.37, shade, Color("#c5d4fa"))
 	var mc := hc + Vector3(0, -hr * 0.3, hr * 0.72)
 	var mr := Vector3(hr * 0.45, hr * 0.32, hr * 0.32)
 	K.blob(h, mc, mr, white)

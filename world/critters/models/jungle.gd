@@ -66,7 +66,9 @@ static func tree_frog(k: CritterKit) -> void:
 		for foot: Vector3 in [front, back + Vector3(0, 0, 0.1)]:
 			for i in 3:
 				var a := (i - 1) * 0.6
-				K.ball(m, foot + Vector3(sin(a) * 0.055 + sx * 0.01, 0.012, cos(a) * 0.05), 0.02, toe, 4, 8)
+				var pad := foot + Vector3(sin(a) * 0.055 + sx * 0.01, 0.012, cos(a) * 0.05)
+				K.limb(m, foot + Vector3(0, 0.01, -0.02), pad, 0.012, 0.009, toe, 5)
+				K.ball(m, pad, 0.02, toe, 4, 8)
 
 
 static func sloth(k: CritterKit) -> void:
@@ -141,8 +143,8 @@ static func jaguar(k: CritterKit) -> void:
 		"col": gold, "belly": Color("#f8ecd4"), "muzzle": Color("#f8ecd4"), "nose": Color("#c87a6a"), "face": {"iris": Color("#c8a03a")}})
 	K.rosettes(k.part("body"), q.c, q.r, 18, 0.05, spot, gold)
 	var h := k.part("head")
-	K.spots(h, q.head, q.head_r, 6, 0.018, spot, 2.0, 0.35, 0.3)
-	K.ears(h, "round", q.head + Vector3(q.hr * 0.62, q.hr * 0.62, -q.hr * 0.25), q.hr * 0.24, gold, Color("#f0c8a0"), 0.3)
+	K.spots(h, q.head, q.head_r, 17, 0.026, spot, 2.0, 0.25, 0.85)
+	K.ears(h, "round", q.head + Vector3(q.hr * 0.62, q.hr * 0.62, -q.hr * 0.25), q.hr * 0.34, gold, Color("#cd8262"), 0.3)
 	var t: Vector3 = q.tail
 	var tail := K.smooth([t, t + Vector3(0.04, -0.2, -0.2), t + Vector3(0.1, -0.3, -0.5), t + Vector3(0.2, -0.22, -0.72), t + Vector3(0.24, -0.08, -0.8)], 4)
 	K.sweep(k.part("tail"), tail, K.taper(tail.size(), 0.065, 0.055), gold, spot, 12, spot, 4)
@@ -211,12 +213,13 @@ static func elephant_calf(k: CritterKit) -> void:
 	for sx: float in [-1.0, 1.0]:
 		var b := K.frame(Vector3(sx * 0.15, 1, 0), Vector3(sx * 0.6, 0, 1))
 		var at := hc + Vector3(sx * hr * 1.15, hr * 0.05, -hr * 0.3)
-		K.blob(h, at, Vector3(0.24, 0.28, 0.035), grey, grey, b, 6, 12)
-		K.blob(h, at + b.z * 0.022, Vector3(0.17, 0.2, 0.02), Color("#f0b8c4"), K.NONE, b, 5, 10)
+		K.ear_round(h, at, b.z, 0.246, grey, Color("#edb1c1"))
 	# The trunk, curled up at the end.
 	var base := hc + Vector3(0, -hr * 0.2, hr * 0.8)
 	var trunk := K.smooth([base, base + Vector3(0, -0.12, 0.08), base + Vector3(0, -0.28, 0.1), base + Vector3(0, -0.36, 0.18), base + Vector3(0, -0.3, 0.26)], 3)
-	K.sweep(h, trunk, K.taper(trunk.size(), 0.1, 0.055), grey, grey.lightened(0.1), 12)
+	K.sweep(h, trunk, K.taper(trunk.size(), 0.1, 0.055), grey, grey.lightened(0.1), 16)
+	for sx: float in [-1.0, 1.0]:
+		K.ball(h, trunk[-1] + Vector3(sx * 0.018, 0.034, 0.038), 0.012, grey.darkened(0.45), 4, 7)
 	var m := k.part("body")
 	var W: float = q.W
 	var L: float = q.L
@@ -224,7 +227,7 @@ static func elephant_calf(k: CritterKit) -> void:
 		for fz: float in [-1.0, 1.0]:
 			var foot := Vector3(fx * W * 0.3, 0.0, fz * L * 0.31 + (0.02 if fz > 0 else 0.0))
 			for i in 3:
-				K.ball(m, foot + Vector3((i - 1) * 0.06, 0.05, 0.15), 0.028, Color("#f2eee4"), 4, 7)
+				K.ball(m, foot + Vector3((i - 1) * 0.062, 0.049, 0.173 - 0.012 * absi(i - 1)), 0.029, Color("#f2eee4"), 4, 7)
 	var ta: Vector3 = q.tail
 	K.limb(k.part("tail"), ta, ta + Vector3(0.02, -0.22, -0.08), 0.022, 0.016, grey, 6)
 	K.blob(k.part("tail"), ta + Vector3(0.02, -0.25, -0.09), Vector3(0.03, 0.045, 0.03), Color("#4a4652"))

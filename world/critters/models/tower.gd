@@ -80,15 +80,18 @@ static func fire_salamander(k: CritterKit) -> void:
 	var yellow := Color("#ffd02a")
 	var m := k.part("body")
 	var line := K.smooth([Vector3(0.12, 0.06, -0.5), Vector3(-0.06, 0.07, -0.25), Vector3(0.0, 0.09, 0.0), Vector3(0.04, 0.1, 0.18)], 4)
-	K.sweep(m, line, K.swell(line.size(), 0.02, 0.08, 0.07, 0.65), black, K.NONE, 12, yellow, 4)
+	var width := K.swell(line.size(), 0.02, 0.08, 0.07, 0.65)
+	K.sweep(m, line, width, black, K.NONE, 12, yellow, 4)
 	for i in 5:
 		var p: Vector3 = line[3 + i * 2]
-		K.blob(m, p + Vector3(0.04 * (1 if i % 2 == 0 else -1), 0.07, 0), Vector3(0.035, 0.015, 0.045), yellow, yellow, Basis.IDENTITY, 4, 7)
+		var n := Vector3(0.4 if i % 2 == 0 else -0.4, 0.92, 0)
+		K.blob(m, p + n * width[3 + i * 2] * 0.96, Vector3(0.028, 0.012, 0.038), yellow, yellow, K.frame(n, Vector3.BACK), 5, 9)
 	for sx: float in [-1.0, 1.0]:
 		for z: float in [0.12, -0.18]:
-			var hip := Vector3(sx * 0.05, 0.08, z)
+			var hip := line[10 if z > 0 else 5] as Vector3
 			var foot := Vector3(sx * 0.15, 0.0, z + 0.05)
-			K.limb(m, hip, foot + Vector3(0, 0.02, 0), 0.03, 0.025, black, 7)
+			var knee := hip.lerp(foot, 0.53) + Vector3(sx * 0.05, 0.054, -0.032)
+			K.chain(m, K.curve(hip, knee, foot + Vector3(0, 0.02, 0), 6), 0.03, 0.021, black, K.NONE, 8)
 			K.blob(m, foot + Vector3(0, 0.015, 0.01), Vector3(0.035, 0.012, 0.035), black, black, Basis.IDENTITY, 4, 7)
 	var h := k.part("head")
 	var neck: Vector3 = line[-1]
@@ -148,9 +151,7 @@ static func bookworm(k: CritterKit) -> void:
 	var frame_col := Color("#3a2a30")
 	for sx: float in [-1.0, 1.0]:
 		var e := hc + Vector3(sx * hr * 0.4, hr * 0.15, hr * 0.98)
-		for i in 12:
-			var a := TAU * i / 12.0
-			K.ball(h, e + Vector3(cos(a) * hr * 0.3, sin(a) * hr * 0.3, 0), hr * 0.045, frame_col, 3, 5)
+		K.oval(h, e + Vector3.BACK * hr * 0.044, hr * 0.345, hr * 0.346, hr * 0.039, frame_col)
 		K.limb(h, e + Vector3(sx * hr * 0.3, 0, 0), hc + Vector3(sx * hr * 0.95, hr * 0.2, 0), hr * 0.03, hr * 0.03, frame_col, 4)
 	K.limb(h, hc + Vector3(-hr * 0.1, hr * 0.15, hr * 1.0), hc + Vector3(hr * 0.1, hr * 0.15, hr * 1.0), hr * 0.04, hr * 0.04, frame_col, 4)
 	K.ears(h, "point", hc + Vector3(hr * 0.35, hr * 0.85, 0), hr * 0.4, green, K.NONE, 0.3)
@@ -199,8 +200,12 @@ static func glowworm(k: CritterKit) -> void:
 	var h := k.part("head")
 	var hc: Vector3 = line[-1] + Vector3(0.04, 0.015, 0.02)
 	k.pivot("head", line[-1])
-	K.blob(h, hc, Vector3.ONE * 0.065, Color("#e8e0d0"))
-	K.face(h, hc, 0.065, {"eye": 0.3, "eye_x": 0.42, "iris": Color("#1a1a2a"), "blush": false})
+	K.blob(h, hc, Vector3.ONE * 0.078, Color("#e8e0d0"))
+	for sx: float in [-1.0, 1.0]:
+		var tip := hc + Vector3(sx * 0.06, 0.124, 0.015)
+		K.limb(h, hc + Vector3(sx * 0.025, 0.05, 0), tip, 0.007, 0.004, Color("#97b2a1"), 6)
+		K.ball(h, tip, 0.015, glow)
+	K.face(h, hc, 0.078, {"eye": 0.3, "eye_x": 0.42, "iris": Color("#1a1a2a"), "blush": false})
 
 
 static func baby_dragon(k: CritterKit) -> void:
@@ -220,7 +225,7 @@ static func baby_dragon(k: CritterKit) -> void:
 	var hr: float = q.hr
 	for sx: float in [-1.0, 1.0]:
 		K.cone(h, hc + Vector3(sx * hr * 0.42, hr * 0.7, -hr * 0.2), hc + Vector3(sx * hr * 0.55, hr * 1.12, -hr * 0.45), hr * 0.13, Color("#fff4d8"), 7)
-		K.ear_point(h, hc + Vector3(sx * hr * 0.85, hr * 0.3, -hr * 0.2), Vector3(sx, 0.4, -0.3).normalized(), Vector3(0, 0.3, 1), hr * 0.4, hr * 0.2, mint)
+		K.ear_point(h, hc + Vector3(sx * hr * 0.85, hr * 0.3, -hr * 0.2), Vector3(sx, 0.4, -0.3).normalized(), Vector3(0, 0.3, 1), hr * 0.54, hr * 0.25, mint, lilac)
 		var wname := "wing_r" if sx > 0 else "wing_l"
 		var sh := Vector3(sx * q.W * 0.3, q.cy + q.H * 0.4, 0.06)
 		k.pivot(wname, sh)

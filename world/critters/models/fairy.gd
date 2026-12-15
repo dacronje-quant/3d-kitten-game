@@ -40,13 +40,13 @@ static func swan(k: CritterKit) -> void:
 	var h := k.part("head")
 	var neck := K.smooth([c + Vector3(0, 0.06, 0.28), c + Vector3(0, 0.3, 0.44), c + Vector3(0, 0.5, 0.36), c + Vector3(0, 0.66, 0.3), c + Vector3(0, 0.74, 0.36)], 4)
 	K.sweep(h, neck, K.taper(neck.size(), 0.1, 0.06), white, K.NONE, 12)
-	var hr := 0.085
+	var hr := 0.107
 	var hc: Vector3 = neck[-1] + Vector3(0, 0.02, 0.03)
 	var head_r := Vector3(hr, hr * 0.9, hr * 1.1)
 	K.blob(h, hc, head_r, white)
 	var b0 := hc + Vector3(0, -0.01, hr * 0.95)
 	K.ball(h, b0 + Vector3(0, 0.008, -0.01), hr * 0.32, Color("#26222a"), 4, 8)
-	K.cone(h, b0, b0 + Vector3(0, -0.03, 0.12), hr * 0.3, Color("#ff8a2a"))
+	K.blob(h, b0 + Vector3(0, -0.019, 0.061), Vector3(0.036, 0.023, 0.076), Color("#ff952e"), Color("#bc4720"), Basis(Vector3.RIGHT, 0.20))
 	K.face(h, hc, hr, {"head_r": head_r, "eye": 0.3, "eye_x": 0.55, "look": 0.5, "smile": false, "iris": Color("#3a2a30")})
 
 
@@ -131,7 +131,7 @@ static func blue_morpho(k: CritterKit) -> void:
 static func hummingbird(k: CritterKit) -> void:
 	var green := Color("#2fbf7a")
 	var b := k.bird({"r": 0.2, "leg": 0.05, "col": green, "belly": Color("#eef4ea"), "upright": 0.6, "head": 0.15,
-		"head_col": green, "beak_len": 0.26, "beak_r": 0.09, "beak_col": Color("#2a2430"), "wings": false, "tail": 0.14,
+		"head_col": green, "beak_len": 0.26, "beak_r": 0.077, "beak_col": Color("#2a2430"), "wings": false, "tail": 0.14,
 		"tail_col": Color("#1f8a5a"), "leg_col": Color("#3a3036"), "leg_r": 0.01, "face": {"iris": Color("#201820"), "eye": 0.3}})
 	K.paint(k.part("head"), b.head_rng, b.head, b.head_r, Vector3(0, -0.75, 0.65), 0.6, K.glow(Color("#ff2a5a"), 0.2))
 	var wa: Vector3 = b.wing_at
@@ -158,7 +158,7 @@ static func peacock(k: CritterKit) -> void:
 	var t := k.part("tail")
 	var base: Vector3 = b.tail + Vector3(0, 0.04, 0)
 	var green := Color("#2f9a58")
-	var bronze := Color("#8ab848")
+	var bronze := Color("#55bfa0")
 	for row in 2:
 		var n := 11 if row == 0 else 8
 		var len := 0.82 if row == 0 else 0.6
@@ -167,8 +167,8 @@ static func peacock(k: CritterKit) -> void:
 			var dir := Vector3(sin(a), cos(a), -0.3 + row * 0.08).normalized()
 			var fb := K.frame(dir, Vector3.BACK)
 			var fwd := Vector3(0, 0, row * 0.03)
-			K.blob(t, base + dir * len * 0.5 + fwd, Vector3(0.085, len * 0.5, 0.012), bronze, green, fb, 4, 7)
-			var eye := base + dir * len * 0.84 + fb.z * 0.014 + fwd
+			K.vane(t, base + fwd, dir * len, fb.z, 0.106, 0.016, green, bronze, 0.012)
+			var eye := base + dir * len * 0.84 + fb.z * 0.017 + fwd
 			K.blob(t, eye, Vector3(0.06, 0.072, 0.01), Color("#e8c040"), K.NONE, fb, 3, 8)
 			K.blob(t, eye + fb.z * 0.007, Vector3(0.036, 0.044, 0.01), Color("#1a6ab0"), K.NONE, fb, 3, 8)
 

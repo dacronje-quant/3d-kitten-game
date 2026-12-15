@@ -72,25 +72,24 @@ static func woodpecker(k: CritterKit) -> void:
 	var h := k.part("head")
 	K.paint(h, b.head_rng, b.head, b.head_r, Vector3(0, 1, -0.2), 0.95, Color("#e5302a"), Basis.IDENTITY, 0.12)
 	K.paint(h, b.head_rng, b.head, b.head_r, Vector3(0, -0.5, 0.8), 0.7, white, Basis.IDENTITY, 0.12)
-	for sx: float in [-1.0, 1.0]:
-		var w := k.part("wing_r" if sx > 0 else "wing_l")
-		for i in 3:
-			K.ball(w, b.c + b.tilt * Vector3(sx * b.R * 0.9, b.R * (0.1 - i * 0.3), -b.R * 0.35), 0.022, white, 3, 6)
+	K.paint(h, b.head_rng, b.head, b.head_r, Vector3(0, -0.4, 0.9), 0.86, white)
 
 
 static func mole(k: CritterKit) -> void:
 	var black := Color("#3c3644")
 	var pink := Color("#f6a2b6")
 	var rb := k.round_body({"r": Vector3(0.28, 0.22, 0.38), "col": black, "belly": Color("#4c4656"), "feet": false, "face_y": 0.12,
-		"face_r": 0.62, "face": {"eye": 0.17, "eye_x": 0.42, "eye_y": 0.3, "mouth_y": -0.3, "mouth_col": pink, "iris": Color("#2a2030")}})
+		"face_r": 0.62, "face": {"eye": 0.225, "eye_x": 0.54, "eye_y": 0.3, "mouth_y": -0.3, "mouth_col": pink, "iris": Color("#2a2030")}})
 	var m := k.part("body")
 	var c: Vector3 = rb.c
 	var r: Vector3 = rb.r
 	var snout := c + Vector3(0, -0.01, r.z * 0.92)
-	K.limb(m, snout, snout + Vector3(0, 0.0, 0.1), 0.065, 0.05, pink, 10)
-	K.ball(m, snout + Vector3(0, 0.005, 0.12), 0.05, Color("#ff8aa6"), 5, 9)
+	K.limb(m, snout, snout + Vector3(0, 0.0, 0.1), 0.069, 0.035, pink, 10)
+	K.nose(m, snout + Vector3(0, 0.005, 0.12), 0.044, Color("#e8618a"))
 	for sx: float in [-1.0, 1.0]:
-		var paw := Vector3(sx * 0.3, 0.07, 0.16)
+		var paw := Vector3(sx * 0.273, 0.076, 0.16)
+		K.limb(m, c + Vector3(sx * 0.16, -0.06, 0.11), paw, 0.091, 0.062, black, 10)
+		K.limb(m, c + Vector3(sx * 0.11, -0.08, -0.18), Vector3(sx * 0.16, 0.056, -0.3), 0.078, 0.042, black, 8)
 		K.blob(m, paw, Vector3(0.12, 0.045, 0.11), pink, pink.darkened(0.1), Basis(Vector3.UP, sx * 0.4) * Basis(Vector3.BACK, sx * 0.3), 6, 10)
 		for i in 5:
 			var a := lerpf(-0.7, 0.7, i / 4.0)
@@ -128,10 +127,6 @@ static func cait_sith(k: CritterKit) -> void:
 	var hc: Vector3 = q.head
 	var hr: float = q.hr
 	K.ears(h, "point", hc + Vector3(hr * 0.5, hr * 0.62, -hr * 0.12), hr * 0.62, black, Color("#f4a6b8"), 0.22)
-	for sx: float in [-1.0, 1.0]:
-		for i in 2:
-			var a: Vector3 = hc + Vector3(sx * hr * 0.32, -hr * (0.32 + i * 0.1), hr * 0.98)
-			K.limb(h, a, a + Vector3(sx * hr * 0.55, hr * (0.08 - i * 0.12), -hr * 0.1), 0.006, 0.004, Color("#f0ecf4"), 4)
 	var t: Vector3 = q.tail
 	var tail := K.smooth([t, t + Vector3(0, 0.12, -0.18), t + Vector3(0.02, 0.45, -0.24), t + Vector3(0.06, 0.6, -0.12), t + Vector3(0.1, 0.56, -0.03)], 4)
 	K.sweep(k.part("tail"), tail, K.taper(tail.size(), 0.055, 0.045), black, K.NONE, 10)
@@ -158,7 +153,7 @@ static func tanuki(k: CritterKit) -> void:
 static func dormouse(k: CritterKit) -> void:
 	var gold := Color("#e9b565")
 	var rb := k.round_body({"r": Vector3(0.24, 0.22, 0.23), "col": gold, "belly": Color("#fcedd2"), "face_r": 0.9, "face_y": 0.12,
-		"face": {"eye": 0.4, "iris": Color("#120c10"), "eye_x": 0.42, "mouth_y": -0.42, "smile_w": 0.28}})
+		"face": {"eye": 0.325, "iris": Color("#6b3920"), "eye_x": 0.42, "mouth_y": -0.42, "smile_w": 0.28}})
 	var m := k.part("body")
 	var c: Vector3 = rb.c
 	var r: Vector3 = rb.r

@@ -19,6 +19,81 @@ const NONE := Color(0, 0, 0, 0)
 const FINE_RINGS := 14
 const FINE_SEGS := 24
 
+## Keep detail on the original animated surface. UV stores the finish and contact shade,
+## UV2 is the cornea coordinate. This leaves COLOR.a free for the existing night lights.
+enum Finish { FUR, DOWN, SCALE, SATIN, SHELL, JELLY, LEATHER, EYE, BEAD }
+
+class AnimalPart extends MeshKit:
+	var finish: int
+	var surface := PackedVector2Array()
+	var lens := PackedVector2Array()
+	var volumes: Array[Transform3D] = []
+
+	func fill(to: int, kind: int) -> void:
+		var start := surface.size()
+		surface.resize(to)
+		for i in range(start, to):
+			surface[i] = Vector2(kind, 1.0)
+
+	func coat(from: int, kind: int) -> void:
+		fill(from, finish)
+		fill(verts.size(), kind)
+
+	func bake(occluders: Array[Transform3D]) -> ArrayMesh:
+		fill(verts.size(), finish)
+		lens.resize(verts.size())
+		# Broad body and head volumes shade the nearby limbs, ears and neck in
+		# the rest pose. No light maps or extra passes on mobile.
+		for i in verts.size():
+			if surface[i].x >= Finish.EYE:
+				continue
+			var p := verts[i]
+			var shade := 1.0
+			for inv in occluders:
+				var q := inv * p
+				var d := q.length_squared()
+				if d > 2.0:
+					continue
+				var toward := -(inv.basis.transposed() * q).normalized()
+				var facing := smoothstep(-0.87, 0.5, toward.dot(normals[i]))
+				shade *= 1.0 - 0.47 * facing * (1.0 - smoothstep(0.85, 2.0, d))
+			surface[i].y = maxf(shade, 0.45)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_TEX_UV] = surface
+		arrays[Mesh.ARRAY_TEX_UV2] = lens
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return mesh
+
+
+var finish_kind := Finish.FUR
+var species: String
+
+func _init(id := "") -> void:
+	species = id
+	match id:
+		"duck", "robin", "barn_owl", "pelican", "sandpiper", "woodpecker", "penguin", "snowy_owl", \
+				"raven", "swan", "flamingo", "hummingbird", "peacock", "nightingale", "firebird", \
+				"toucan", "scarlet_macaw", "golden_hen", "griffin", "golden_eagle", "swift", "puffin", "albatross", "phoenix":
+			finish_kind = Finish.DOWN
+		"turtle_hatchlings", "pufferfish", "kappa", "chameleon", "fire_salamander", "baby_dragon", \
+				"pangolin", "qilin", "flying_fish", "nessie", "hippocampus", "zaratan":
+			finish_kind = Finish.SCALE
+		"garden_snail", "frog", "octopus", "tree_frog", "bookworm", "elephant_calf", "glowworm", \
+				"manta_ray", "whale_shark", "humpback_calf", "baby_kraken":
+			finish_kind = Finish.SATIN
+		"ladybug", "hermit_crab", "coconut_crab", "firefly", "honeybee", "ant", "clockwork_mouse", \
+				"blue_morpho", "dragonfly", "luna_moth":
+			finish_kind = Finish.SHELL
+		"jelly_bear", "gummy_worm", "potion_slime":
+			finish_kind = Finish.JELLY
+
+
 static var _mat: ShaderMaterial
 
 var parts: Dictionary = {}     # part name -> MeshKit
@@ -35,7 +110,8 @@ static func material() -> ShaderMaterial:
 ## The MeshKit for one part (made the first time it's asked for).
 func part(name := "body") -> MeshKit:
 	if not parts.has(name):
-		var m := MeshKit.new()
+		var m := AnimalPart.new()
+		m.finish = finish_kind
 		m.jitter = 0.0
 		parts[name] = m
 	return parts[name]
@@ -50,8 +126,10 @@ func pivot(name: String, at: Vector3) -> void:
 func finish(size: float) -> Node3D:
 	var box := AABB()
 	var first := true
+	var volumes: Array[Transform3D] = []
 	for name: String in parts:
-		var m: MeshKit = parts[name]
+		var m: AnimalPart = parts[name]
+		volumes.append_array(m.volumes)
 		for v in m.verts:
 			if first:
 				box = AABB(v, Vector3.ZERO)
@@ -77,7 +155,7 @@ func finish(size: float) -> Node3D:
 		holder.name = name
 		holder.position = at
 		var mi := MeshInstance3D.new()
-		mi.mesh = (parts[name] as MeshKit).commit()
+		mi.mesh = (parts[name] as AnimalPart).bake(volumes)
 		mi.material_override = material()
 		mi.position = -at
 		holder.add_child(mi)
@@ -113,22 +191,52 @@ func vertex_count() -> int:
 # Shapes
 # ---------------------------------------------------------------------------
 
-## A smooth squashed ball: centre `at`, radii `r`, turned by `rot`. `under` is the
-## colour it fades to underneath (a lighter belly, a darker underside).
+## Closed ellipsoid with shared seam and pole vertices. Its normals follow the
+## inverse radii, including on very flat shapes like wings and painted spots.
 static func blob(m: MeshKit, at: Vector3, r: Vector3, col: Color, under := NONE, rot := Basis.IDENTITY, rings := 8, segs := 14) -> Vector2i:
-	var xf := Transform3D(rot * Basis.from_scale(r), at)
-	var from := m.verts.size()
-	m.sphere(xf, 1.0, col, rings, segs, 0.0, 0.0, 1.0, under if under.a > 0.0 else col.darkened(0.07))
-	var back := xf.affine_inverse()
-	var turn := xf.basis.inverse().transposed()
-	for i in range(from, m.verts.size()):
-		m.normals[i] = (turn * (back * m.verts[i])).normalized()
-	return Vector2i(from, m.verts.size())
+	var base := m.verts.size()
+	var bottom := under if under.a > 0.0 else col.darkened(0.07)
+	if rings >= FINE_RINGS and segs >= FINE_SEGS:
+		var xf := Transform3D(rot * Basis.from_scale(r), at)
+		(m as AnimalPart).volumes.append(xf.affine_inverse())
+	var circle := PackedVector2Array()
+	for j in segs:
+		circle.append(Vector2.from_angle(TAU * j / segs))
+	m.add_vertex(at + rot.y * r.y, rot.y, col)
+	for i in range(1, rings):
+		var lat := PI * i / rings
+		var y := cos(lat)
+		var rad := sin(lat)
+		var tint := bottom.lerp(col, clampf(0.7 + 0.5 * y, 0.0, 1.0))
+		for direction in circle:
+			var v := Vector3(direction.x * rad, y, direction.y * rad)
+			m.add_vertex(at + rot * (v * r), rot * (v / r).normalized(), tint)
+	var last := m.add_vertex(at - rot.y * r.y, -rot.y, bottom.lerp(col, 0.2))
+	for j in segs:
+		var a := base + 1 + j
+		var b := base + 1 + (j + 1) % segs
+		m.add_tri_idx(base, a, b, rot.y)
+		for i in rings - 2:
+			var n := m.normals[a] + m.normals[b + segs]
+			m.add_tri_idx(a, b, b + segs, n)
+			m.add_tri_idx(a, b + segs, a + segs, n)
+			a += segs
+			b += segs
+		m.add_tri_idx(a, b, last, -rot.y)
+	return Vector2i(base, last + 1)
 
 
-## A round ball.
 static func ball(m: MeshKit, at: Vector3, r: float, col: Color, rings := 5, segs := 9) -> void:
-	m.sphere(Transform3D(Basis.IDENTITY, at), r, col, rings, segs, 0.0, 0.0, 1.0, col.darkened(0.06))
+	blob(m, at, Vector3.ONE * r, col, col.darkened(0.06), Basis.IDENTITY, rings, segs)
+
+
+## A smooth oval rim, for glasses and puckered fish mouths.
+static func oval(m: MeshKit, at: Vector3, width: float, height: float, radius: float, col: Color) -> void:
+	var path := []
+	for i in 25:
+		var a := TAU * i / 24.0
+		path.append(at + Vector3(cos(a) * width, sin(a) * height, 0))
+	chain(m, path, radius, radius, col, NONE, 6)
 
 
 ## A rounded stick from `a` to `b`: legs, necks, beaks, antlers.
@@ -136,12 +244,10 @@ static func limb(m: MeshKit, a: Vector3, b: Vector3, r0: float, r1: float, col: 
 	var d := b - a
 	if d.length() < 0.0001:
 		return
-	m.cylinder(Transform3D(BuiltLandmark.basis_y(d), a), r0, r1, d.length(), segs, col, not round_ends, 1, col)
 	if round_ends:
-		if r0 > 0.004:
-			ball(m, a, r0, col, 4, segs)
-		if r1 > 0.004:
-			ball(m, b, r1, col, 4, segs)
+		sweep(m, [a, b], [r0, r1], col, NONE, segs)
+	else:
+		m.cylinder(Transform3D(BuiltLandmark.basis_y(d), a), r0, r1, d.length(), segs, col, true, 1, col)
 
 
 ## A cone from `a` pointing to `b`.
@@ -155,18 +261,7 @@ static func cone(m: MeshKit, a: Vector3, b: Vector3, r: float, col: Color, segs 
 ## A bendy tube through `pts`, from radius r0 to r1. `stripe` paints every other
 ## segment (a tail's rings, a gummy worm).
 static func chain(m: MeshKit, pts: Array, r0: float, r1: float, col: Color, stripe := NONE, segs := 9, every := 2) -> void:
-	var n := pts.size()
-	for i in n:
-		var t := float(i) / maxf(n - 1, 1)
-		var c := stripe if stripe.a > 0.0 and i % every == every - 1 else col
-		var r := lerpf(r0, r1, t)
-		if r > 0.004:
-			ball(m, pts[i], r, c, 4, segs)
-		if i < n - 1:
-			var t1 := float(i + 1) / maxf(n - 1, 1)
-			var d: Vector3 = pts[i + 1] - pts[i]
-			if d.length() > 0.0001:
-				m.cylinder(Transform3D(BuiltLandmark.basis_y(d), pts[i]), r, lerpf(r0, r1, t1), d.length(), segs, c, false, 1, c)
+	sweep(m, pts, taper(pts.size(), r0, r1), col, NONE, segs, stripe, every)
 
 
 ## Points along a soft curve from a through b to c (a quadratic Bezier).
@@ -240,23 +335,47 @@ static func stripes(m: MeshKit, rng: Vector2i, at: Vector3, r: Vector3, axis: Ve
 # Faces
 # ---------------------------------------------------------------------------
 
-## A big friendly eye looking along `out`: white, coloured iris, pupil and two sparkles.
+## A continuous curved lens. The last rings wrap round the back of stalk eyes.
+## Keep the pupil on the front and stretch the dark edge around the sides.
+static func _lens(m: MeshKit, at: Vector3, out: Vector3, r: float, iris: Color, small: bool) -> void:
+	var o := out.normalized()
+	var right := (Vector3.UP if absf(o.y) < 0.99 else Vector3.BACK).cross(o).normalized()
+	var up := o.cross(right)
+	var sides := 10 if small else 18
+	var rings := 6 if small else 8
+	var part_mesh := m as AnimalPart
+	var start := m.verts.size()
+	part_mesh.lens.resize(start)
+	for i in rings + 1:
+		var angle := PI * i / rings
+		var rad := sin(angle)
+		var depth := cos(angle)
+		for j in sides:
+			var a := TAU * j / sides
+			var dir := Vector2(cos(a), sin(a))
+			var xy := dir * rad
+			var p := right * xy.x + up * (xy.y + 0.045 * xy.x * absf(xy.x) * signf(o.x))
+			var pos := p * 1.18 + o * (depth * 0.67 + 0.16)
+			m.add_vertex(at + pos * r, (p + o * depth * 1.4).normalized(), iris)
+			part_mesh.lens.append(dir * (rad if depth >= 0.0 else 1.0 - depth))
+	for i in range(1, rings + 1):
+		for j in sides:
+			var v := start + (i - 1) * sides + j
+			var w := start + (i - 1) * sides + (j + 1) % sides
+			var n := m.normals[v] + m.normals[w + sides]
+			if i > 1:
+				m.add_tri_idx(v, w, v + sides, n)
+			if i < rings:
+				m.add_tri_idx(w, w + sides, v + sides, n)
+	part_mesh.coat(start, Finish.BEAD if small else Finish.EYE)
+
+
 static func eye(m: MeshKit, at: Vector3, out: Vector3, r: float, iris := Color(0.36, 0.24, 0.14)) -> void:
-	var o := out.normalized()
-	var sx := signf(o.x) if absf(o.x) > 0.01 else 1.0
-	ball(m, at, r, Color.WHITE, 6, 10)
-	ball(m, at + o * r * 0.5, r * 0.66, iris, 6, 10)
-	ball(m, at + o * r * 0.78, r * 0.4, Color(0.05, 0.05, 0.09), 5, 8)
-	ball(m, at + o * r * 0.95 + Vector3(-sx * r * 0.12, r * 0.32, 0), r * 0.17, Color.WHITE, 3, 5)
-	ball(m, at + o * r * 0.98 + Vector3(sx * r * 0.18, -r * 0.18, 0), r * 0.08, Color.WHITE, 3, 4)
+	_lens(m, at, out, r, iris, false)
 
 
-## A shiny black bead eye with a sparkle (birds, bugs, small things).
 static func bead(m: MeshKit, at: Vector3, out: Vector3, r: float, col := Color(0.06, 0.05, 0.08)) -> void:
-	var o := out.normalized()
-	var sx := signf(o.x) if absf(o.x) > 0.01 else 1.0
-	ball(m, at, r, col, 5, 8)
-	ball(m, at + o * r * 0.78 + Vector3(-sx * r * 0.15, r * 0.35, 0), r * 0.3, Color.WHITE, 3, 5)
+	_lens(m, at, out, r, col, true)
 
 
 ## A pair of eyes on a head: `at` is the right eye (x > 0); the left mirrors it.
@@ -275,20 +394,28 @@ static func blush(m: MeshKit, at: Vector3, r: float, mid := 0.0) -> void:
 		blob(m, Vector3(mid + (at.x - mid) * sx, at.y, at.z), Vector3(r, r * 0.55, r * 0.6), Color(1.0, 0.6, 0.68), Color(1.0, 0.6, 0.68), Basis.IDENTITY, 3, 7)
 
 
-## A smile: a little arc of beads `w` wide, lying on the front of the ellipsoid (c, r)
-## at height `y` above its middle, sagging by `dip`.
-static func smile(m: MeshKit, c: Vector3, r: Vector3, y: float, w: float, dip: float, br: float, col := INK) -> void:
-	for i in 7:
-		var t := float(i) / 6.0
-		var x := lerpf(-w, w, t) * 0.5
-		var yy := y - dip * sin(t * PI)
-		var k := 1.0 - pow(x / r.x, 2) - pow(yy / r.y, 2)
-		ball(m, c + Vector3(x, yy, r.z * sqrt(maxf(k, 0.0)) + br * 0.2), br, col, 3, 5)
+## Continuous tapered strokes hug the curved face even at the corners.
+static func smile(m: MeshKit, c: Vector3, r: Vector3, y: float, w: float, dip: float, br: float, col := INK, split := false) -> void:
+	var pts := []
+	var widths := []
+	for i in 13:
+		var t := (i - 6) / 6.0
+		var x := t * w * 0.5
+		var curve_y := sin(absf(t) * PI) if split else cos(t * PI * 0.5)
+		var yy := y - dip * curve_y
+		pts.append(c + Vector3(x, yy, front(r, x, yy) + br * 0.18))
+		widths.append(br * (0.94 - 0.32 * pow(absf(t), 4)))
+	sweep(m, pts, widths, col, NONE, 6)
 
 
-## A little nose.
+## A rounded triangular nose with a softly shaded underside.
 static func nose(m: MeshKit, at: Vector3, r: float, col := Color(0.25, 0.16, 0.18)) -> void:
-	blob(m, at, Vector3(r * 1.25, r * 0.85, r * 0.8), col, col.darkened(0.2), Basis.IDENTITY, 4, 8)
+	var span := blob(m, at, Vector3(r * 1.26, r * 0.89, r * 0.76), col, col.darkened(0.29), Basis.IDENTITY, 7, 12)
+	for i in range(span.x, span.y):
+		var p := m.verts[i] - at
+		m.verts[i].x += p.x * p.y * 0.41 / r
+		m.normals[i] = (m.normals[i] - Vector3.UP * absf(p.x) * 0.25 / r).normalized()
+	(m as AnimalPart).coat(span.x, Finish.LEATHER)
 
 
 ## How far out the front of the ellipsoid (c, r) is at (x, y) from its middle.
@@ -314,18 +441,24 @@ static func face(m: MeshKit, c: Vector3, hr: float, o: Dictionary = {}) -> void:
 	var er: float = o.get("eye", 0.24) * hr
 	var ex: float = o.get("eye_x", 0.42) * hr
 	var ey: float = y0 + o.get("eye_y", 0.15) * hr
-	var ez: float = front(r, ex, ey) - er * o.get("sink", 0.35)
+	var ez: float = front(r, ex, ey) - er * o.get("sink", 0.41)
 	if o.get("eyes", true):
 		eyes(m, c + Vector3(ex, ey, ez), er, o.get("iris", Color(0.36, 0.24, 0.14)), o.get("look", 0.35), o.get("big", true), c.x)
 	if o.get("blush", true):
 		var bx: float = hr * o.get("blush_x", 0.6)
-		var by: float = y0 - hr * 0.12
+		var by: float = y0 - hr * 0.17
 		blush(m, c + Vector3(bx, by, front(r, bx, by) - hr * 0.06), hr * 0.15, c.x)
 	if o.get("smile", true):
 		var w: float = hr * o.get("smile_w", 0.36)
 		var col: Color = o.get("mouth_col", INK)
 		if o.has("mouth_c"):
-			smile(m, o.mouth_c, o.mouth_r, o.get("mouth_y", -0.16) * hr, w, hr * 0.07, hr * 0.035, col)
+			var y: float = o.get("mouth_y", -0.08) * hr
+			smile(m, o.mouth_c, o.mouth_r, y, w * 1.16, hr * 0.061, hr * 0.033, col, true)
+			var join := []
+			for i in 4:
+				var yy := lerpf(y, o.mouth_r.y * 0.34, i / 3.0)
+				join.append(o.mouth_c + Vector3(0, yy, front(o.mouth_r, 0, yy)))
+			chain(m, join, hr * 0.023, hr * 0.021, col, NONE, 5)
 		else:
 			smile(m, c, r, y0 + o.get("mouth_y", -0.3) * hr, w, hr * 0.08, hr * 0.035, col)
 
@@ -357,29 +490,56 @@ static func shag(m: MeshKit, c: Vector3, r: Vector3, n: int, size: float, col: C
 # Ears, horns, tails, wings and feet
 # ---------------------------------------------------------------------------
 
-## A pointed ear standing on `at`, leaning along `up`, its open side to `face`.
+## A hollow pinna with a padded lip. The same profile can be stretched for
+## rabbit ears, or narrowed at the crown for a pointed fox ear.
+static func _ear(m: MeshKit, at: Vector3, b: Basis, h: float, w: float, col: Color, inner: Color, point: bool) -> void:
+	var start := m.verts.size()
+	var lining := inner if inner.a > 0.0 else col.darkened(0.12)
+	var sections := [Vector2(0, -0.42), Vector2(0.68, -0.32), Vector2(0.94, -0.13),
+		Vector2(1.0, 0.09), Vector2(0.91, 0.3), Vector2(0.77, 0.34),
+		Vector2(0.67, 0.24), Vector2(0.5, 0.09), Vector2(0, 0.02)]
+	var segs := 16
+	for i in sections.size():
+		var v: Vector2 = sections[i]
+		var tangent: Vector2 = sections[mini(i + 1, sections.size() - 1)] - sections[maxi(i - 1, 0)]
+		for j in segs:
+			var a := float(j) * TAU / segs
+			var x := cos(a) * v.x
+			var y := sin(a) * v.x
+			var width := 1.0 - 0.56 * y if point else 1.0 + 0.09 * y
+			var height := 0.5 * (1.0 + y)
+			if point:
+				height = 0.26 + y * (0.74 if y > 0 else 0.4)
+			var p := Vector3(x * width * w, h * height, w * (v.y - y * y * 0.18))
+			var n := Vector3(cos(a) / width, sin(a) * w * 2.0 / h, 0) * tangent.y - Vector3.BACK * tangent.x
+			if v.x == 0.0:
+				n = Vector3.FORWARD if i == 0 else Vector3.BACK
+			var c := col.lightened(0.085) if i in [4, 5] else col
+			if i >= 6:
+				c = lining.darkened(0.13 if i == 6 else 0.0).lightened(maxf(0.0, y) * 0.26)
+			m.add_vertex(at + b * p, b * n.normalized(), c)
+		if i == 0:
+			continue
+		for j in segs:
+			var u := start + (i - 1) * segs + j
+			var v2 := start + (i - 1) * segs + (j + 1) % segs
+			var out := m.normals[u] + m.normals[v2 + segs]
+			if i > 1:
+				m.add_tri_idx(u, v2, u + segs, out)
+			if i < sections.size() - 1:
+				m.add_tri_idx(v2, v2 + segs, u + segs, out)
+
+
 static func ear_point(m: MeshKit, at: Vector3, up: Vector3, fwd: Vector3, h: float, w: float, col: Color, inner := NONE) -> void:
-	var b := frame(up, fwd) * Basis.from_scale(Vector3(1.0, 1.0, 0.45))
-	m.cylinder(Transform3D(b, at), w, 0.0, h, 10, col, true, 1, col)
-	if inner.a > 0.0:
-		var z := frame(up, fwd).z
-		m.cylinder(Transform3D(b, at + z * w * 0.22 + up.normalized() * h * 0.06), w * 0.62, 0.0, h * 0.78, 8, inner, true, 1, inner)
+	_ear(m, at, frame(up, fwd), h * 1.1, w, col, inner, true)
 
 
-## A long soft ear (bunnies, deer): a flat oval from `at` along `up`.
 static func ear_long(m: MeshKit, at: Vector3, up: Vector3, fwd: Vector3, len: float, w: float, col: Color, inner := NONE) -> void:
-	var b := frame(up, fwd)
-	blob(m, at + b.y * len * 0.5, Vector3(w, len * 0.5, w * 0.42), col, col, b, 6, 10)
-	if inner.a > 0.0:
-		blob(m, at + b.y * len * 0.52 + b.z * w * 0.2, Vector3(w * 0.62, len * 0.4, w * 0.3), inner, inner, b, 5, 9)
+	_ear(m, at, frame(up, fwd), len, w, col, inner, false)
 
 
-## A round ear (mice, bears, pandas) facing `fwd`.
 static func ear_round(m: MeshKit, at: Vector3, fwd: Vector3, r: float, col: Color, inner := NONE) -> void:
-	var b := frame(Vector3.UP, fwd)
-	blob(m, at, Vector3(r, r, r * 0.42), col, col, b, 5, 10)
-	if inner.a > 0.0:
-		blob(m, at + b.z * r * 0.2, Vector3(r * 0.66, r * 0.66, r * 0.25), inner, inner, b, 4, 9)
+	_ear(m, at - Vector3.UP * r, frame(Vector3.UP, fwd), r * 2.15, r * 1.1, col, inner, false)
 
 
 ## Both ears of a kind, mirrored: `at` is the right one.
@@ -397,16 +557,18 @@ static func ears(m: MeshKit, kind: String, at: Vector3, size: float, col: Color,
 				ear_round(m, p, f, size, col, inner)
 
 
-## A horn from `at` along `dir`, with a spiral of beads round it.
+## A horn from `at` along `dir`, with a raised spiral round it.
 static func horn(m: MeshKit, at: Vector3, dir: Vector3, len: float, r: float, col: Color, spiral := NONE) -> void:
 	var b := BuiltLandmark.basis_y(dir)
 	m.cylinder(Transform3D(b, at), r, r * 0.08, len, 10, col, true, 1, col)
 	if spiral.a > 0.0:
-		for k in 12:
-			var t := float(k) / 11.0
+		var helix := []
+		for k in 25:
+			var t := float(k) / 24.0
 			var a := t * TAU * 2.5
 			var rr := lerpf(r, r * 0.15, t)
-			ball(m, at + b * Vector3(cos(a) * rr, t * len * 0.92, sin(a) * rr), lerpf(r * 0.32, r * 0.12, t), spiral, 3, 5)
+			helix.append(at + b * Vector3(cos(a) * rr, t * len * 0.92, sin(a) * rr))
+		chain(m, helix, r * 0.24, r * 0.08, spiral, NONE, 6)
 
 
 ## A deer's antler on the right side (sx = 1) or the left: a curving beam with tines
@@ -422,43 +584,60 @@ static func antler(m: MeshKit, at: Vector3, sx: float, size: float, col: Color, 
 		sweep(m, tine, taper(tine.size(), size * 0.06, size * 0.03), col, NONE, 7)
 
 
-## A smooth soft tube along `pts`, `radii[i]` thick at each point, rounded at both
-## ends: tails, necks, trunks, worms. The colour goes from `col` to `tip` along the last
-## quarter (a fox's white tail tip). `every` paints a band of `band` every few rings.
+## Sweep a rounded profile with a parallel-transported frame. The last rings
+## share their vertices with the end caps, avoiding seams along a tapered tail.
 static func sweep(m: MeshKit, pts: Array, radii: Array, col: Color, tip := NONE, sides := 12, band := NONE, every := 0) -> void:
 	var n := pts.size()
 	if n < 2:
 		return
-	var t0: Vector3 = ((pts[1] as Vector3) - (pts[0] as Vector3)).normalized()
-	var side := t0.cross(Vector3.UP if absf(t0.y) < 0.95 else Vector3.RIGHT).normalized()
+	var side := Vector3.ZERO
 	var base := m.verts.size()
-	for i in n:
-		var t: Vector3 = ((pts[mini(i + 1, n - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
-		side = (side - t * side.dot(t)).normalized()
+	var cap := 3 if sides > 7 else 2
+	for j in range(-cap, n + cap):
+		var i := clampi(j, 0, n - 1)
+		var prev := maxi(i - 1, 0)
+		var next := mini(i + 1, n - 1)
+		var axis: Vector3 = pts[next] - pts[prev]
+		var t := axis.normalized()
+		if t.is_zero_approx():
+			t = Vector3.UP
+		side -= t * side.dot(t)
+		if side.length_squared() < 0.0001:
+			side = t.cross(Vector3.UP if absf(t.y) < 0.95 else Vector3.RIGHT)
+		side = side.normalized()
 		var up := t.cross(side)
 		var k := float(i) / (n - 1)
-		var c := col
-		if tip.a > 0.0:
-			c = col.lerp(tip, smoothstep(0.62, 0.8, k))
+		var c := col.lerp(tip, smoothstep(0.62, 0.84, k)) if tip.a > 0.0 else col
 		if every > 0 and band.a > 0.0 and i % every == every - 1:
 			c = band
-		var r: float = radii[i]
-		for s in sides + 1:
-			var a := TAU * float(s % sides) / sides
-			var d := side * cos(a) + up * sin(a)
-			m.add_vertex((pts[i] as Vector3) + d * r, d, c)
-	for i in n - 1:
+		var a := (j - i) * PI * 0.5 / cap
+		var slope := clampf((radii[prev] - radii[next]) / maxf(axis.length(), 0.0001), -0.85, 0.85)
+		var center: Vector3 = pts[i] + t * sin(a) * radii[i]
+		var radius: float = cos(a) * radii[i]
+		var pole := j == -cap or j == n + cap - 1
+		if pole:
+			m.add_vertex(center, t * signf(a), c)
+		for s in (0 if pole else sides):
+			var phi := TAU * s / sides
+			var d := side * cos(phi) + up * sin(phi)
+			var normal := (d * cos(a) + t * (sin(a) + slope * cos(a))).normalized()
+			m.add_vertex(center + d * radius, normal, c)
+		if j == -cap:
+			continue
+		if j == 1 - cap:
+			for s in sides:
+				m.add_tri_idx(base, base + 1 + s, base + 1 + (s + 1) % sides, -t)
+			continue
+		var row := base + 1 + (j + cap - 2) * sides
 		for s in sides:
-			var a := base + i * (sides + 1) + s
-			var out := m.normals[a] + m.normals[a + sides + 2]
-			m.add_tri_idx(a, a + 1, a + sides + 2, out)
-			m.add_tri_idx(a, a + sides + 2, a + sides + 1, out)
-	var c0 := m.colors[base]
-	var c1 := m.colors[m.verts.size() - 1]
-	if float(radii[0]) > 0.003:
-		ball(m, pts[0], radii[0], c0, 5, sides)
-	if float(radii[-1]) > 0.003:
-		ball(m, pts[-1], radii[-1], c1, 5, sides)
+			var v := row + s
+			var w := row + (s + 1) % sides
+			if pole:
+				m.add_tri_idx(v, w, row + sides, t)
+			else:
+				var out := m.normals[v] + m.normals[w + sides]
+				m.add_tri_idx(v, w, w + sides, out)
+				m.add_tri_idx(v, w + sides, v + sides, out)
 
 
 ## Points along a smooth line through all of `pts` (Catmull-Rom), `per` between each two.
@@ -503,18 +682,35 @@ static func fluffy(m: MeshKit, pts: Array, r: float, col: Color, tip := NONE, ro
 	sweep(m, line, swell(line.size(), r * root, r, r * 0.55, 0.55), col, tip, 14)
 
 
-## A leg from `hip` to `foot` with a round paw.
+## Curve the ankle back and give the haunches more weight than the shins.
+static func _shank(m: MeshKit, hip: Vector3, ankle: Vector3, r: float, col: Color, hoof: bool) -> void:
+	var hind := hip.z < 0.0
+	var axis := Vector3.BACK * minf(r, ankle.distance_to(hip) * 0.24)
+	var knee := hip.lerp(ankle, 0.37) + axis * (0.65 if hind else -0.16)
+	var hock := hip.lerp(ankle, 0.74) - axis * (0.52 if hind else 0.18)
+	var line := smooth([hip, knee, hock, ankle], 2)
+	var thick := 1.55 if hind else 1.23
+	var thin := 0.68 if hoof else 0.88
+	sweep(m, line, [r * thick, r * thick, r * 1.16, r, r * thin, r * thin, r * 0.89], col, NONE, 10)
+
+
 static func leg(m: MeshKit, hip: Vector3, foot: Vector3, r: float, col: Color, paw := NONE) -> void:
 	var pc := paw if paw.a > 0.0 else col
-	limb(m, hip, foot + Vector3(0, r * 0.4, 0), r, r * 0.85, col, 9, false)
-	ball(m, hip, r, col, 4, 9)
-	blob(m, foot + Vector3(0, r * 0.55, r * 0.25), Vector3(r * 1.1, r * 0.75, r * 1.35), pc, pc.darkened(0.1), Basis.IDENTITY, 5, 9)
+	_shank(m, hip, foot + Vector3.UP * r * 0.93, r, col, false)
+	var center := foot + Vector3(0, 0.78, 0.31) * r
+	blob(m, center, Vector3(1.19, 0.8, 1.36) * r, pc, pc.darkened(0.14), Basis.IDENTITY, 6, 12)
+	for i in [-1, 0, 1]:
+		var p := foot + Vector3(i * 0.61, 0.55, 1.21 - 0.22 * absf(i)) * r
+		blob(m, p, Vector3(0.5, 0.55, 0.67) * r, pc.lightened(0.035), pc.darkened(0.12), Basis.IDENTITY, 4, 7)
 
 
-## A hoofed leg (deer, horses, goats).
 static func hoof_leg(m: MeshKit, hip: Vector3, foot: Vector3, r: float, col: Color, hoof: Color) -> void:
-	limb(m, hip, foot + Vector3(0, r * 1.4, 0), r * 1.2, r * 0.8, col, 9)
-	m.cylinder(Transform3D(Basis.IDENTITY, foot), r * 1.05, r * 0.85, r * 1.5, 9, hoof, true, 1, hoof)
+	_shank(m, hip, foot + Vector3.UP * r * 1.58, r, col, true)
+	var base := m.verts.size()
+	var b := Basis.from_scale(Vector3(1.0, 1.0, 1.24))
+	m.cylinder(Transform3D(b, foot + Vector3.BACK * r * 0.13), r * 1.15, r * 0.88, r * 1.44, 12, hoof.darkened(0.22), true, 1, hoof)
+	blob(m, foot + Vector3.UP * r * 1.4, Vector3(1.02, 0.49, 1.09) * r, hoof.lightened(0.14), hoof, Basis.IDENTITY, 4, 10)
+	(m as AnimalPart).coat(base, Finish.LEATHER)
 
 
 ## A bird's thin leg with three toes.
@@ -526,54 +722,108 @@ static func bird_leg(m: MeshKit, hip: Vector3, foot: Vector3, r: float, col: Col
 	limb(m, foot + Vector3(0, r, 0), foot + Vector3(0, r * 0.6, -r * 3.5), r * 0.9, r * 0.7, col, 6)
 
 
-## A feathered wing from the shoulder `at`, folded back along the body (open = 0) or
-## spread out sideways (open = 1). `sx` is the side.
+## Tapered vanes with a soft arch and two-tone tips. Also useful for fins.
+static func vane(m: MeshKit, at: Vector3, axis: Vector3, normal: Vector3, w: float, depth: float, col: Color, tip: Color, bow := 0.08) -> void:
+	var b := frame(axis, normal)
+	var len := axis.length()
+	var span := blob(m, at + axis * 0.5, Vector3(w, len * 0.5, depth), col, col, b, 7, 10)
+	for i in range(span.x, span.y):
+		var p := b.transposed() * (m.verts[i] - at)
+		var t := clampf(p.y / len, 0.0, 1.0)
+		var ridge := 1.0 - smoothstep(0.0, 0.86, absf(p.x / w))
+		p.x *= 1.14 - 0.46 * t
+		p.z += len * bow * sin(PI * t)
+		m.verts[i] = at + b * p
+		var n := b.transposed() * m.normals[i]
+		n.y -= n.z * bow * PI * cos(PI * t)
+		m.normals[i] = b * n.normalized()
+		var c := col.lerp(tip, smoothstep(0.52, 1.0, t))
+		m.colors[i] = c.lightened(0.055 * ridge).darkened(0.16 * (1.0 - ridge))
+
+
+## Overlapping flight feathers and a shorter row of coverts at the shoulder.
 static func wing(m: MeshKit, at: Vector3, sx: float, span: float, chord: float, col: Color, tip := NONE, open := 0.0, feathers := 4, rot := Basis.IDENTITY) -> void:
-	var tc := tip if tip.a > 0.0 else col.darkened(0.12)
-	for k in feathers:
-		var t := float(k) / maxf(feathers - 1, 1)
-		var c := col.lerp(tc, t)
-		var len := span * lerpf(0.62, 1.0, t)
-		var w := chord * lerpf(0.5, 0.26, t)
-		var dir: Vector3
-		var flat_side: Vector3
-		var off := Vector3.ZERO
-		if open > 0.5:
-			# Spread: the feathers fan from out-and-forward to out-and-back.
-			dir = Vector3(sx, lerpf(0.25, 0.1, t), lerpf(0.1, -0.75, t)).normalized()
-			flat_side = Vector3.UP
-		else:
-			# Folded: the feathers lie along her side, the long ones lowest.
-			dir = Vector3(sx * 0.1, lerpf(-0.12, -0.3, t), -1.0).normalized()
-			flat_side = Vector3(sx, 0, 0)
-			off = Vector3(0, -t * chord * 0.08, 0)
-		dir = rot * dir
-		blob(m, at + dir * len * 0.46 + rot * off, Vector3(w, len * 0.5, chord * 0.08), c, c.darkened(0.08), frame(dir, rot * flat_side), 5, 10)
+	var tc := tip if tip.a > 0.0 else col.darkened(0.17)
+	var spread := open > 0.5
+	var face_dir := rot * (Vector3.UP if spread else Vector3(sx, 0, 0))
+	var start := m.verts.size()
+	for layer in 2:
+		var count := feathers if layer == 0 else mini(feathers - 1, 3)
+		for k in count:
+			var t := float(k) / maxf(count - 1, 1)
+			var width := chord * (0.31 if spread else 0.29)
+			var length := span * (1.0 - t * 0.32)
+			var dir := Vector3(sx, 0.40 - 0.46 * t, 0.09 - 0.95 * t)
+			var offset := Vector3(0, 0, -chord * t * 0.2)
+			if not spread:
+				dir = Vector3(sx * 0.075, 0.04 - 0.53 * t, -1.0)
+				offset = Vector3(0, chord * (0.04 - 0.30 * t), 0)
+			var shade := col.lerp(tc, 0.42 * t)
+			if layer == 1:
+				length *= 0.62
+				width *= 1.13
+				offset += rot.transposed() * face_dir * chord * 0.12
+				shade = col.lightened(0.07)
+			var edge := tc if layer == 0 else col.lerp(tc, 0.34)
+			vane(m, at + rot * offset, rot * dir.normalized() * length, face_dir, width, chord * 0.105, shade, edge)
+	(m as AnimalPart).coat(start, Finish.DOWN)
 
 
-
-## A leathery wing (bats, dragons): finger bones from the shoulder with scalloped skin.
+## Fold a continuous, two-sided sail between curved fingers. Each outer bay
+## scoops inward between its tips and rises off the plane of the wing.
 static func bat_wing(m: MeshKit, at: Vector3, sx: float, span: float, col: Color, skin: Color, lift := 0.35) -> void:
-	var tips: Array = []
-	for k in 4:
-		var a := lerpf(0.15, -0.75, float(k) / 3.0)
-		var d := Vector3(sx * cos(a), lift + sin(a) * 0.55, -0.25 - float(k) * 0.12).normalized()
-		tips.append(at + d * span * lerpf(1.0, 0.7, float(k) / 3.0))
-		limb(m, at, tips[k], span * 0.03, span * 0.015, col, 6)
-	for k in 3:
-		var a: Vector3 = tips[k]
-		var b: Vector3 = tips[k + 1]
-		var mid := (a + b + at) / 3.0
-		var along := (a + b) * 0.5 - at
-		var n := (a - at).cross(b - at).normalized()
-		var bb := frame(along, n)
-		blob(m, mid + along * 0.1, Vector3(a.distance_to(b) * 0.55, along.length() * 0.62, span * 0.025), skin, skin.darkened(0.12), bb, 5, 10)
+	var elbow := at + Vector3(sx * 0.44, lift * 0.88, -0.08) * span
+	var tips := [at + Vector3(sx * 1.07, lift * 1.17, -0.34) * span,
+		at + Vector3(sx * 0.85, lift * 0.36, -0.49) * span,
+		at + Vector3(sx * 0.51, -0.07, -0.55) * span,
+		at + Vector3(sx * 0.08, -0.32, -0.25) * span]
+	limb(m, at, elbow, span * 0.058, span * 0.04, col, 8)
+	var edges := []
+	for i in 4:
+		var mid: Vector3 = elbow.lerp(tips[i], 0.52) + Vector3(sx * 0.066, 0.09, 0.01) * span
+		var edge := curve(elbow, mid, tips[i], 6)
+		edges.append(edge)
+		chain(m, edge, span * 0.035, span * 0.012, col, NONE, 6)
+	edges.append(curve(elbow, elbow.lerp(at, 0.5), at, 6))
+	for bay in 4:
+		for side: float in [-1.0, 1.0]:
+			var start := m.verts.size()
+			for i in 6:
+				var t := i / 5.0
+				var a: Vector3 = edges[bay][i]
+				var b: Vector3 = edges[bay + 1][i]
+				var n := (a - elbow).cross(b - elbow).normalized()
+				if i == 0:
+					n = (edges[bay][1] - elbow).cross(edges[bay + 1][1] - elbow).normalized()
+				for j in 7:
+					var f := j / 6.0
+					var wave := sin(PI * f)
+					var v := a.lerp(b, f).lerp(elbow, 0.19 * wave * t * t)
+					v += n * span * 0.06 * wave * sin(PI * t)
+					var shade := skin.lerp(col, 0.34 * (1.0 - wave)).lightened(wave * 0.13)
+					m.add_vertex(v, n * side, shade)
+					if i > 0 and j > 0:
+						var u := start + i * 7 + j
+						m.add_tri_idx(u - 8, u - 1, u, n * side)
+						if i > 1:
+							m.add_tri_idx(u - 8, u, u - 7, n * side)
+			(m as AnimalPart).coat(start, Finish.LEATHER)
 
 
 ## A see-through-looking bug wing: a thin oval from `at` along `dir`, flat side to `up`.
 static func bug_wing(m: MeshKit, at: Vector3, dir: Vector3, len: float, w: float, col: Color, up := Vector3.UP) -> void:
 	var b := frame(dir, up)
-	blob(m, at + b.y * len * 0.5, Vector3(w, len * 0.5, maxf(w * 0.06, 0.004)), col, col.darkened(0.06), b, 5, 10)
+	var depth := maxf(w * 0.065, 0.004)
+	blob(m, at + b.y * len * 0.5, Vector3(w, len * 0.5, depth), col.lightened(0.09), col.darkened(0.12), b, 9, 16)
+	# Forked veins follow the oval of the membrane.
+	for i in [-1, 0, 1]:
+		var pts := []
+		for j in 7:
+			var t := j * 0.134 + 0.05
+			var x: float = i * t * 0.77
+			var z := depth * sqrt(maxf(0.0, 4.0 * t * (1.0 - t) - x * x))
+			pts.append(at + b * Vector3(w * x, t * len, z))
+		chain(m, pts, w * 0.032, w * 0.012, col.darkened(0.18), NONE, 4)
 
 
 ## A fish's tail fin, two lobes behind `at` (pointing -Z).
@@ -581,13 +831,13 @@ static func fin_tail(m: MeshKit, at: Vector3, size: float, col: Color, upright :
 	for s: float in [-1.0, 1.0]:
 		var dir := Vector3(0, s * 0.75, -1.0).normalized() if upright else Vector3(s * 0.75, 0, -1.0).normalized()
 		var b := frame(dir, Vector3.RIGHT if upright else Vector3.UP)
-		blob(m, at + dir * size * 0.45, Vector3(size * 0.32, size * 0.5, size * 0.06), col, col.darkened(0.1), b, 5, 10)
+		vane(m, at - dir * size * 0.15, dir * size * 1.22, b.z, size * 0.34, size * 0.084, col, col.lightened(0.21), 0.035)
 
 
 ## A flat fin from `at` along `dir`, its flat side facing `n`.
 static func fin(m: MeshKit, at: Vector3, dir: Vector3, len: float, w: float, col: Color, n := Vector3.RIGHT) -> void:
 	var b := frame(dir, n)
-	blob(m, at + b.y * len * 0.5, Vector3(w, len * 0.5, w * 0.18), col, col.darkened(0.08), b, 5, 9)
+	vane(m, at - b.y * len * 0.08, b.y * len * 1.12, n, w, w * 0.21, col, col.lightened(0.16), 0.035)
 
 
 # ---------------------------------------------------------------------------
@@ -605,7 +855,7 @@ func quad(p: Dictionary) -> Dictionary:
 	var col: Color = p.get("col", Color(0.7, 0.5, 0.3))
 	var belly: Color = p.get("belly", col.lightened(0.35))
 	var paw: Color = p.get("paw", col)
-	var hr: float = p.get("head", 0.3)
+	var hr: float = p.get("head", 0.3) * 1.065
 	var sn: float = p.get("snout", 0.12)
 	var neck: float = p.get("neck", 0.1)
 	var head_col: Color = p.get("head_col", col)
@@ -624,7 +874,7 @@ func quad(p: Dictionary) -> Dictionary:
 			blob(body, Vector3(fx * W * 0.46, lr * 0.8, -L * 0.02), Vector3(lr * 1.1, lr * 0.8, lr * 1.6), paw)
 	for fx: float in ([] if lie else [-1.0, 1.0]):
 		for fz: float in [-1.0, 1.0]:
-			var hip := Vector3(fx * W * 0.28, cy - H * 0.1, fz * L * 0.3)
+			var hip := Vector3(fx * W * 0.245, cy - H * 0.06, fz * L * 0.3)
 			var foot := Vector3(fx * W * 0.3, 0.0, fz * L * 0.31 + (0.02 if fz > 0 else 0.0))
 			if p.get("hooves", false):
 				hoof_leg(body, hip, foot, lr * 0.8, p.get("leg_col", col), p.get("hoof", Color(0.24, 0.18, 0.16)))
@@ -639,13 +889,18 @@ func quad(p: Dictionary) -> Dictionary:
 	var head_rng := blob(h, head_c, Vector3(hr, hr * 0.92, hr * 0.94), head_col, p.get("head_under", belly), Basis.IDENTITY, FINE_RINGS, FINE_SEGS)
 	var o: Dictionary = (p.get("face", {}) as Dictionary).duplicate()
 	o["head_r"] = Vector3(hr, hr * 0.92, hr * 0.94)
+	if species in ["bunny", "moon_rabbit", "wolpertinger", "arctic_fox", "red_squirrel", "ratatoskr", "cu_sith", "fawn", "elephant_calf"]:
+		forelock(h, head_c, o.head_r, head_col, 0.93)
 	var tip := head_c + Vector3(0, -hr * 0.1, hr * 0.94)
 	if sn > 0.0:
-		var mr := Vector3(hr * 0.48, hr * 0.36, sn * 0.5 + hr * 0.28)
-		var mc := head_c + Vector3(0, -hr * 0.3, hr * 0.72 + sn * 0.45)
-		blob(h, mc, mr, p.get("muzzle", belly), p.get("muzzle", belly))
+		var mr := Vector3(hr * 0.51, hr * 0.38, sn * 0.45 + hr * 0.26)
+		var mc := head_c + Vector3(0, -hr * 0.3, hr * 0.68 + sn * 0.36)
+		var muzzle: Color = p.get("muzzle", belly)
+		blob(h, mc, mr, muzzle, muzzle.darkened(0.09), Basis.IDENTITY, 10, 18)
 		tip = mc + Vector3(0, mr.y * 0.4, front(mr, 0.0, mr.y * 0.4))
-		nose(h, tip, hr * 0.1, p.get("nose", Color(0.25, 0.16, 0.18)))
+		nose(h, tip, hr * 0.112, p.get("nose", Color(0.25, 0.16, 0.18)))
+		if species in ["bunny", "moon_rabbit", "wolpertinger", "sugar_glider", "red_squirrel", "ratatoskr", "house_mouse", "clockwork_mouse", "arctic_fox", "cait_sith", "snow_leopard", "jaguar", "kitsune", "red_panda", "sphinx"]:
+			whiskers(h, mc, mr, hr * 0.79, Color("#fff2e2") if head_col.v < 0.92 else Color("#b89997"))
 		o["mouth_c"] = mc
 		o["mouth_r"] = mr
 		o["smile_w"] = o.get("smile_w", 0.3)
@@ -665,13 +920,14 @@ func bird(p: Dictionary) -> Dictionary:
 	var col: Color = p.get("col", Color(0.55, 0.42, 0.32))
 	var belly: Color = p.get("belly", col.lightened(0.3))
 	var up: float = p.get("upright", 0.35)      # 0 = level, 1 = standing straight up
-	var hr: float = p.get("head", R * 0.62)
+	var hr: float = p.get("head", R * 0.62) * 1.08
 	var body := part("body")
 	var cy := lg + R * 0.95
 	var tilt := Basis(Vector3.RIGHT, -up * 0.9)
 	var sh_k: Vector3 = p.get("shape", Vector3(0.86, 1.0, 1.18))
 	var body_r := R * sh_k
-	var body_rng := blob(body, Vector3(0, cy, 0), body_r, col, belly, tilt, FINE_RINGS, FINE_SEGS)
+	var family := species == "duck"
+	var body_rng := blob(body, Vector3(0, cy, 0), body_r, col, belly, tilt, 11 if family else FINE_RINGS, 18 if family else FINE_SEGS)
 	if lg > 0.0:
 		for sx: float in [-1.0, 1.0]:
 			bird_leg(body, Vector3(sx * R * 0.35, cy - R * 0.7, R * 0.05), Vector3(sx * R * 0.38, 0, R * 0.12), p.get("leg_r", 0.025), p.get("leg_col", Color(1.0, 0.62, 0.25)))
@@ -681,22 +937,36 @@ func bird(p: Dictionary) -> Dictionary:
 	var h := part("head")
 	if p.get("neck", 0.0) > 0.05:
 		limb(h, neck_at, head_c, R * 0.32, hr * 0.6, p.get("head_col", col), 10)
-	var head_rng := blob(h, head_c, Vector3(hr, hr * 0.95, hr), p.get("head_col", col), p.get("head_under", belly), Basis.IDENTITY, FINE_RINGS, FINE_SEGS)
+	var head_rng := blob(h, head_c, Vector3(hr, hr * 0.95, hr), p.get("head_col", col), p.get("head_under", belly), Basis.IDENTITY, 12 if family else FINE_RINGS, 20 if family else FINE_SEGS)
+	if species in ["duck", "robin", "sandpiper", "pelican", "raven", "nightingale", "woodpecker", "scarlet_macaw", "golden_eagle", "swift", "albatross"]:
+		var crown: Color = p.get("head_col", col)
+		forelock(h, head_c, Vector3(hr, hr * 0.95, hr), Color("#db2934") if species == "woodpecker" else crown)
 	var bk: String = p.get("beak", "short")
 	var bcol: Color = p.get("beak_col", Color(1.0, 0.68, 0.22))
 	var bl: float = p.get("beak_len", hr * 0.7)
 	var b0 := head_c + Vector3(0, -hr * 0.1, hr * 0.85)
+	var beak_start := h.verts.size()
 	match bk:
 		"none":
 			pass
 		"flat":
-			blob(h, b0 + Vector3(0, -hr * 0.05, bl * 0.45), Vector3(hr * 0.42, hr * 0.14, bl * 0.55), bcol, bcol.darkened(0.1))
-		"hook":
-			cone(h, b0 + Vector3(0, hr * 0.05, -bl * 0.2), b0 + Vector3(0, -bl * 0.45, bl * 0.7), hr * p.get("beak_r", 0.3), bcol)
+			for side in [-1, 1]:
+				var offset := Vector3(0, hr * (side * 0.066 - 0.05), bl * 0.45)
+				var bill := bcol if side > 0 else bcol.darkened(0.20)
+				blob(h, b0 + offset, Vector3(hr * 0.44, hr * 0.101, bl * 0.57), bill, bill.darkened(0.15))
+				ball(h, b0 + Vector3(hr * side * 0.17, hr * 0.10, bl * 0.39), hr * 0.042, bcol.darkened(0.38), 3, 6)
 		"big":
 			blob(h, b0 + Vector3(0, -hr * 0.05, bl * 0.48), Vector3(hr * 0.42, hr * 0.48, bl * 0.55), bcol, p.get("beak_under", bcol.darkened(0.1)))
 		_:
-			cone(h, b0, b0 + Vector3(0, -bl * 0.08, bl), hr * p.get("beak_r", 0.26), bcol)
+			var hook := bk == "hook"
+			var rad: float = hr * p.get("beak_r", 0.3 if hook else 0.25)
+			var bend := -0.44 if hook else -0.10
+			var bill := curve(b0, b0 + Vector3(0, rad * 0.48, bl * 0.87), b0 + Vector3(0, bend * bl, bl), 7)
+			sweep(h, bill, taper(bill.size(), rad, rad * 0.08), bcol, bcol.darkened(0.17), 12)
+			var base := b0 - Vector3.UP * rad * 0.44
+			limb(h, base, b0 + Vector3(0, bend * bl - rad * 0.11, bl * 0.81), rad * 0.81, rad * 0.13, bcol.darkened(0.24))
+	if h.verts.size() > beak_start:
+		(h as AnimalPart).coat(beak_start, Finish.LEATHER)
 	var o: Dictionary = (p.get("face", {}) as Dictionary).duplicate()
 	o["head_r"] = Vector3(hr, hr * 0.95, hr)
 	o["smile"] = false
@@ -722,7 +992,7 @@ func bird(p: Dictionary) -> Dictionary:
 		for k in 3:
 			var a := (float(k) - 1.0) * 0.35
 			var dir := Vector3(sin(a) * 0.6, 0.15 - up * 0.6, -1.0).normalized()
-			blob(t, tail_at + dir * tl * 0.5, Vector3(R * 0.2, tl * 0.5, R * 0.05), tc, tc.darkened(0.1), frame(dir, Vector3.UP), 4, 8)
+			vane(t, tail_at - dir * tl * 0.22, dir * tl * 1.31, Vector3.UP, R * 0.21, R * 0.055, tc, tc.darkened(0.2))
 	return {"cy": cy, "R": R, "head": head_c, "hr": hr, "tail": tail_at, "col": col, "belly": belly, "beak": b0,
 		"c": Vector3(0, cy, 0), "r": body_r, "tilt": tilt, "head_r": Vector3(hr, hr * 0.95, hr),
 		"body_rng": body_rng, "head_rng": head_rng, "wing_at": Vector3(R * 0.74, R * 0.32, R * 0.3)}
@@ -741,22 +1011,25 @@ func bug(p: Dictionary) -> Dictionary:
 	blob(body, Vector3(0, cy + R * 0.02, R * 0.72), Vector3(R * 0.42, R * 0.36, R * 0.32), p.get("thorax", dark))
 	for k in 3:
 		for sx: float in [-1.0, 1.0]:
-			var z := R * (0.75 - k * 0.45)
+			var z := R * (0.78 - k * 0.53)
 			var hip := Vector3(sx * R * 0.3, cy - R * 0.1, z)
-			var knee := Vector3(sx * R * 0.85, cy + R * 0.05, z + (k - 1) * R * 0.15)
-			var foot := Vector3(sx * R * 1.05, 0.02, z + (k - 1) * R * 0.3)
-			limb(body, hip, knee, R * 0.055, R * 0.05, dark, 6)
-			limb(body, knee, foot, R * 0.05, R * 0.04, dark, 6)
+			var knee := Vector3(sx * R * 0.85, cy + R * 0.05, z - (k - 1) * R * 0.15)
+			var foot := Vector3(sx * R * 1.05, 0.02, z - (k - 1) * R * 0.3)
+			var toe := foot + Vector3(sx * R * 0.04, -0.003, R * 0.08)
+			var line := smooth([hip, knee, foot, toe], 2)
+			sweep(body, line, taper(line.size(), R * 0.068, R * 0.04), dark, NONE, 7)
 	var hc := Vector3(0, cy + R * 0.12, R * 1.08)
 	pivot("head", Vector3(0, cy, R * 0.9))
 	var h := part("head")
-	var hr: float = p.get("head", R * 0.42)
+	var hr: float = p.get("head", R * 0.42) * 1.105
 	blob(h, hc, Vector3(hr, hr * 0.92, hr * 0.9), p.get("head_col", dark))
 	var o: Dictionary = (p.get("face", {}) as Dictionary).duplicate()
 	o["head_r"] = Vector3(hr, hr * 0.92, hr * 0.9)
-	o["eye"] = o.get("eye", 0.36)
+	o["eye"] = o.get("eye", 0.315)
 	o["eye_x"] = o.get("eye_x", 0.5)
-	o["iris"] = o.get("iris", Color(0.1, 0.08, 0.12))
+	o["iris"] = o.get("iris", Color("#5aa9c5"))
+	o["mouth_col"] = o.get("mouth_col", Color("#ffe6c8"))
+	o["mouth_y"] = -0.36
 	face(h, hc, hr, o)
 	if p.get("feelers", true):
 		for sx: float in [-1.0, 1.0]:
@@ -780,7 +1053,7 @@ func round_body(p: Dictionary) -> Dictionary:
 	var body_rng := blob(body, c, r, col, belly, Basis.IDENTITY, FINE_RINGS, FINE_SEGS)
 	if p.get("feet", true):
 		for sx: float in [-1.0, 1.0]:
-			blob(body, Vector3(sx * r.x * 0.45, lift + r.y * 0.1, r.z * 0.55), Vector3(r.x * 0.24, r.y * 0.16, r.z * 0.3), p.get("foot", col.darkened(0.05)))
+			blob(body, Vector3(sx * r.x * 0.42, lift + r.y * 0.16, r.z * 0.49), Vector3(r.x * 0.26, r.y * 0.24, r.z * 0.32), p.get("foot", col.darkened(0.05)))
 	var fr: float = minf(r.x, r.y) * p.get("face_r", 0.72)
 	var y0: float = r.y * p.get("face_y", 0.2)
 	var o: Dictionary = (p.get("face", {}) as Dictionary).duplicate()
@@ -865,7 +1138,7 @@ func upright(p: Dictionary) -> Dictionary:
 	var col: Color = p.get("col", Color(0.5, 0.35, 0.25))
 	var belly: Color = p.get("belly", col.lightened(0.35))
 	var lg: float = p.get("leg", 0.12)
-	var hr: float = p.get("head", 0.3)
+	var hr: float = p.get("head", 0.3) * 1.07
 	var body := part("body")
 	var c := Vector3(0, lg + r.y, 0)
 	var body_rng := blob(body, c, r, col, col, Basis.IDENTITY, FINE_RINGS, FINE_SEGS)
@@ -880,8 +1153,13 @@ func upright(p: Dictionary) -> Dictionary:
 			continue
 		var sh := c + Vector3(sx * r.x * 0.88, r.y * 0.45, 0)
 		var hand: Vector3 = sh + p.get("arm", Vector3(sx * r.x * 0.25, -r.y * 0.75, r.z * 0.45)) * Vector3(sx if p.has("arm") else 1.0, 1, 1)
-		limb(body, sh, hand, p.get("arm_r", r.x * 0.2), p.get("arm_r", r.x * 0.2) * 0.9, col, 9)
-		ball(body, hand, p.get("arm_r", r.x * 0.2) * 1.15, p.get("hand", col), 4, 9)
+		var arm_r: float = p.get("arm_r", r.x * 0.2)
+		var elbow := sh.lerp(hand, 0.52) + Vector3(sx * arm_r, 0, -arm_r * 0.64)
+		var arm := curve(sh, elbow, hand, 6)
+		sweep(body, arm, taper(6, arm_r * 1.21, arm_r * 0.88), col, NONE, 10)
+		var glove: Color = p.get("hand", col)
+		blob(body, hand, Vector3(1.1, 1.27, 1.1) * arm_r, glove, glove.darkened(0.1), Basis.IDENTITY, 6, 10)
+		ball(body, hand + Vector3(-sx * 0.7, 0.2, 0.69) * arm_r, arm_r * 0.58, glove)
 	var neck_at := c + Vector3(0, r.y * 0.85, 0)
 	var hc := neck_at + Vector3(0, hr * 0.8, hr * 0.1)
 	pivot("head", neck_at)
@@ -923,7 +1201,16 @@ func tentacles(p: Dictionary) -> Dictionary:
 				hc + d * hr * 1.7 + Vector3(0, -hr * 1.12, 0), hc + d * hr * 1.95 + s * hr * 0.3 + Vector3(0, -hr * 0.82, 0),
 				hc + d * hr * 1.72 + s * hr * 0.45 + Vector3(0, -hr * 0.68, 0)]
 		var line := smooth(pts, 3)
-		sweep(body, line, taper(line.size(), hr * 0.25, hr * 0.05), col, p.get("tip", NONE), 10)
+		var sizes := taper(line.size(), hr * 0.26, hr * 0.05)
+		sweep(body, line, sizes, col, p.get("tip", NONE), 10)
+		if wave.has(k):
+			for i in range(4, 11, 2):
+				var tangent: Vector3 = (line[i + 1] - line[i - 1]).normalized()
+				var toward := (Vector3.BACK - tangent * tangent.z).normalized()
+				var cup: Vector3 = line[i] + toward * sizes[i] * 0.92
+				var rad: float = sizes[i] * 0.50
+				blob(body, cup, Vector3(rad, rad * 0.4, rad), under, under, frame(toward, tangent), 4, 8)
+				ball(body, cup + toward * rad * 0.26, rad * 0.35, col, 3, 6)
 	var o: Dictionary = (p.get("face", {}) as Dictionary).duplicate()
 	o["head_r"] = Vector3(hr, hr * 1.12, hr * 1.02)
 	o["y0"] = -hr * 0.15
@@ -940,6 +1227,27 @@ static func dome_shell(m: MeshKit, at: Vector3, r: Vector3, col: Color, plate :=
 		var a := TAU * (i + 0.5) / 6.0
 		patch(m, at, r, Vector3(sin(a), 0.9, cos(a)), minf(r.x, r.z) * 0.24, pc, Basis.IDENTITY, 0.2)
 	blob(m, at + Vector3(0, -r.y * 0.05, 0), Vector3(r.x * 1.07, r.y * 0.16, r.z * 1.07), rim if rim.a > 0.0 else col.darkened(0.12))
+
+
+## Curved, tapered whiskers rooted in the actual muzzle surface.
+static func whiskers(m: MeshKit, c: Vector3, r: Vector3, reach: float, col: Color) -> void:
+	for sx: float in [-1.0, 1.0]:
+		for i in 3:
+			var x := sx * r.x * (0.59 + 0.04 * (i % 2))
+			var y := r.y * (0.11 - 0.22 * i)
+			var p := c + Vector3(x, y, front(r, x, y))
+			var end := p + Vector3(sx, 0.14 - 0.175 * i, -0.21) * reach
+			var mid := p.lerp(end, 0.5) + Vector3(0, 0.064, 0.109) * reach
+			chain(m, curve(p, mid, end, 6), reach * 0.014, reach * 0.003, col, NONE, 4)
+
+
+## A small cluster of swept locks that grows out of the crown.
+static func forelock(m: MeshKit, c: Vector3, r: Vector3, col: Color, amount := 1.0) -> void:
+	for i: int in [-1, 0, 1]:
+		var start := c + r * Vector3(i * 0.105, 0.83, 0.2)
+		var len := amount * r.y * (0.48 - absf(i) * 0.095)
+		var axis := Vector3(0.31 + i * 0.24, 0.61, -0.64).normalized()
+		vane(m, start, axis * len, Vector3.BACK, r.x * 0.106, r.y * 0.103, col, col.lightened(0.18), 0.095)
 
 
 ## A little five-pointed star (a hair clip, a magic sparkle) facing `out`.

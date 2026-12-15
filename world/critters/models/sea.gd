@@ -99,17 +99,15 @@ static func manta_ray(k: CritterKit) -> void:
 		K.patch(m, c, r, Vector3(sx * 0.6, 0.75, 0.25), 0.07, white, Basis.IDENTITY, 0.2, 1.5)
 		K.blob(m, c + Vector3(sx * 0.2, 0.0, r.z * 0.92), Vector3(0.035, 0.03, 0.1), navy, navy, Basis(Vector3.UP, -sx * 0.3), 5, 9)
 	K.blob(m, c + Vector3(0, -0.02, r.z * 0.96), Vector3(0.13, 0.028, 0.03), Color("#1a2030"))
-	K.face(m, c, 0.1, {"head_r": r, "eye": 0.45, "eye_x": 2.2, "eye_y": 0.55, "smile": false, "blush_x": 1.6, "iris": Color("#1a2030")})
+	K.face(m, c, 0.1, {"head_r": r, "eye": 0.55, "eye_x": 1.85, "eye_y": 0.28, "smile": false, "blush_x": 1.6, "iris": Color("#1a2030")})
 	# Wide flat wings with pointed tips.
 	for sx: float in [-1.0, 1.0]:
 		var wname := "wing_r" if sx > 0 else "wing_l"
 		var sh := c + Vector3(sx * 0.25, 0.0, 0.0)
 		k.pivot(wname, sh)
 		var w := k.part(wname)
-		var dir := Vector3(sx, 0.1, -0.2).normalized()
-		K.blob(w, sh + dir * 0.25, Vector3(0.24, 0.32, 0.06), navy, navy, K.frame(dir, Vector3.UP), 6, 12)
-		var tip := Vector3(sx, 0.22, -0.5).normalized()
-		K.blob(w, sh + dir * 0.42 + tip * 0.2, Vector3(0.09, 0.24, 0.035), navy, navy, K.frame(tip, Vector3.UP), 5, 10)
+		var dir := Vector3(sx, 0.18, -0.36).normalized()
+		K.vane(w, sh - dir * 0.19, dir * 1.0, Vector3.UP, 0.26, 0.064, navy, Color("#5778a2"), -0.08)
 	var t := k.part("tail")
 	k.pivot("tail", c + Vector3(0, 0, -r.z))
 	var tail := K.smooth([c + Vector3(0, 0, -r.z * 0.9), c + Vector3(0, 0.0, -0.6), c + Vector3(0.04, -0.02, -0.85)], 3)
@@ -162,7 +160,8 @@ static func humpback_calf(k: CritterKit) -> void:
 	var t0 := c + Vector3(0, 0, -r.z * 0.8)
 	k.pivot("tail", t0)
 	var end := c + Vector3(0, 0.04, -r.z * 1.3)
-	K.limb(t, t0, end, 0.17, 0.08, grey, 12)
+	var spine := K.curve(t0, t0.lerp(end, 0.52) + Vector3.DOWN * 0.065, end, 7)
+	K.sweep(t, spine, K.taper(7, 0.17, 0.08), grey, grey.lightened(0.1), 16)
 	K.fin_tail(t, end + Vector3(0, 0, 0.04), 0.55, grey, false)
 
 
@@ -300,7 +299,7 @@ static func selkie(k: CritterKit) -> void:
 			K.star(m, (hit[0] as Vector3) + (hit[1] as Vector3) * 0.01, hit[1], 0.05, spark)
 	# One flipper up in a wave, the other down; flippers at the back.
 	K.blob(m, c + Vector3(0.3, 0.22, 0.36), Vector3(0.075, 0.19, 0.035), grey, grey, K.frame(Vector3(0.5, 0.85, 0.2), Vector3(0, 0, 1)), 5, 9)
-	K.blob(m, c + Vector3(-0.24, -0.15, 0.28), Vector3(0.14, 0.03, 0.07), grey, grey, Basis(Vector3.UP, -0.5), 5, 9)
+	K.blob(m, c + Vector3(-0.20, -0.095, 0.26), Vector3(0.19, 0.045, 0.08), grey, grey, Basis(Vector3.UP, -0.5), 5, 9)
 	var t := k.part("tail")
 	k.pivot("tail", c + Vector3(0, -0.08, -0.45))
 	for sx: float in [-1.0, 1.0]:

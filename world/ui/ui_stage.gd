@@ -260,8 +260,10 @@ static func build_prop(what: String, live := false) -> Node3D:
 	if what.begins_with("critter:"):
 		# A hidden critter, a little turned so its face and side both show.
 		var root := Node3D.new()
-		var m := CritterModels.build(what.substr(8))
-		m.rotation.y = 0.5
+		var id := what.substr(8)
+		var m := CritterModels.build(id)
+		# Show the ducklings, trailing ants and the near side of curled tails.
+		m.rotation.y = -0.52 if id in ["duck", "ant", "red_squirrel", "house_mouse", "red_panda", "merkitten", "gummy_worm", "sugar_glider", "bookworm"] else 0.5
 		root.add_child(m)
 		return root
 	if what.begins_with("medal"):

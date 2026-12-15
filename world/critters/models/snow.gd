@@ -35,7 +35,7 @@ static func penguin(k: CritterKit) -> void:
 	var h := k.part("head")
 	var hc: Vector3 = u.head
 	var hr: float = u.hr
-	K.cone(h, hc + Vector3(0, -hr * 0.12, hr * 0.85), hc + Vector3(0, -hr * 0.2, hr * 1.25), hr * 0.17, orange, 8)
+	K.limb(h, hc + Vector3(0, -hr * 0.13, hr * 0.86), hc + Vector3(0, -hr * 0.2, hr * 1.22), hr * 0.19, hr * 0.054, orange, 10)
 	K.paint(h, u.head_rng, hc, u.head_r, Vector3(0, 0.45, 1), 0.3, black, Basis.IDENTITY, 0.1)
 
 
@@ -57,14 +57,11 @@ static func snowy_owl(k: CritterKit) -> void:
 	var b := k.bird({"r": 0.3, "leg": 0.05, "col": white, "belly": white, "upright": 1.0, "head": 0.24, "beak": "hook", "beak_r": 0.13,
 		"beak_col": Color("#3a3a44"), "beak_len": 0.06, "wing_col": Color("#f4f4fa"), "tail": 0.1, "leg_col": white,
 		"face": {"iris": Color("#ffcf2a"), "eye": 0.24, "eye_x": 0.38, "look": 0.2, "eye_y": 0.08}})
-	var fleck := Color("#3a3a46")
+	var fleck := Color("#6d6376")
 	for i in 16:
 		var d := Vector3(sin(i * 2.4) * 0.9, -0.3 + 0.08 * (i % 9), -0.2 - 0.5 * K.hash01(i))
 		K.patch(k.part("body"), b.c, b.r, d, 0.022, fleck, b.tilt, 0.3, 1.8)
-	for sx: float in [-1.0, 1.0]:
-		var w := k.part("wing_r" if sx > 0 else "wing_l")
-		for i in 6:
-			K.ball(w, b.c + b.tilt * Vector3(sx * b.R * 0.92, b.R * (0.25 - i * 0.14), -b.R * (0.2 + 0.1 * (i % 2))), 0.018, fleck, 3, 5)
+	K.paint(k.part("head"), b.head_rng, b.head, b.head_r, Vector3(0, 0.8, -0.12), 0.95, Color("#d4d5e2"))
 
 
 static func snow_leopard(k: CritterKit) -> void:
@@ -76,8 +73,8 @@ static func snow_leopard(k: CritterKit) -> void:
 	var m := k.part("body")
 	K.rosettes(m, q.c, q.r, 16, 0.045, spot, grey)
 	var h := k.part("head")
-	K.spots(h, q.head, q.head_r, 6, 0.018, spot, 2.0, 0.35, 0.3)
-	K.ears(h, "round", q.head + Vector3(q.hr * 0.62, q.hr * 0.62, -q.hr * 0.25), q.hr * 0.24, grey, Color("#f0c8d0"), 0.3)
+	K.spots(h, q.head, q.head_r, 14, 0.023, spot, 2.0, 0.31, 0.85)
+	K.ears(h, "round", q.head + Vector3(q.hr * 0.62, q.hr * 0.62, -q.hr * 0.25), q.hr * 0.32, grey, Color("#cda4b1"), 0.3)
 	var t: Vector3 = q.tail
 	var tail := K.smooth([t, t + Vector3(0.05, -0.2, -0.22), t + Vector3(0.18, -0.25, -0.6), t + Vector3(0.36, -0.05, -0.78), t + Vector3(0.42, 0.15, -0.66)], 4)
 	K.sweep(k.part("tail"), tail, K.taper(tail.size(), 0.07, 0.085), grey, K.NONE, 12, spot, 4)
@@ -93,9 +90,9 @@ static func red_panda(k: CritterKit) -> void:
 	var h := k.part("head")
 	var hc: Vector3 = q.head
 	for sx: float in [-1.0, 1.0]:
-		K.paint(h, q.head_rng, hc, q.head_r, Vector3(sx * 0.4, 0.55, 0.75), 0.2, white, Basis.IDENTITY, 0.08)
-		K.paint(h, q.head_rng, hc, q.head_r, Vector3(sx * 0.65, -0.25, 0.7), 0.3, white, Basis.IDENTITY, 0.1)
-	K.ears(h, "point", hc + Vector3(q.hr * 0.6, q.hr * 0.6, -q.hr * 0.2), q.hr * 0.42, white, rust, 0.4)
+		K.paint(h, q.head_rng, hc, q.head_r, Vector3(sx * 0.4, 0.55, 0.75), 0.31, white, Basis.IDENTITY, 0.11)
+		K.paint(h, q.head_rng, hc, q.head_r, Vector3(sx * 0.65, -0.25, 0.7), 0.45, white, Basis.IDENTITY, 0.1)
+	K.ears(h, "point", hc + Vector3(q.hr * 0.6, q.hr * 0.6, -q.hr * 0.2), q.hr * 0.69, white, rust.darkened(0.14), 0.4)
 	var t: Vector3 = q.tail
 	var tail := K.smooth([t, t + Vector3(0, -0.06, -0.2), t + Vector3(0.1, 0.0, -0.45), t + Vector3(0.18, 0.14, -0.55)], 4)
 	K.sweep(k.part("tail"), tail, K.swell(tail.size(), 0.06, 0.1, 0.07, 0.5), rust, K.NONE, 12, Color("#8a3a20"), 3)
@@ -107,7 +104,7 @@ static func mountain_goat(k: CritterKit) -> void:
 		"head": 0.22, "snout": 0.15, "neck": 0.1, "col": white, "belly": white, "muzzle": Color("#fffdf8"), "nose": Color("#3a3036"),
 		"face": {"iris": Color("#c89a3a")}})
 	var m := k.part("body")
-	K.shag(m, q.c, q.r, 60, 0.09, white, -0.5)
+	K.shag(m, q.c, q.r, 36, 0.106, white, -0.5)
 	var h := k.part("head")
 	var hc: Vector3 = q.head
 	var hr: float = q.hr
@@ -133,11 +130,11 @@ static func seal_pup(k: CritterKit) -> void:
 		for i in 3:
 			var a := c + Vector3(sx * 0.05, r.y * (-0.04 - i * 0.05), K.front(r, 0.05, -r.y * 0.05))
 			K.limb(m, a, a + Vector3(sx * 0.14, (1 - i) * 0.02, -0.02), 0.004, 0.003, Color("#c8c8d0"), 4)
-		K.blob(m, Vector3(sx * 0.27, 0.05, 0.12), Vector3(0.12, 0.03, 0.07), white.darkened(0.04), white.darkened(0.08), Basis(Vector3.UP, sx * 0.6), 5, 9)
+		K.blob(m, Vector3(sx * 0.24, 0.126, 0.115), Vector3(0.17, 0.053, 0.091), white.darkened(0.04), white.darkened(0.14), Basis(Vector3.BACK, -sx * 0.49) * Basis(Vector3.UP, -sx * 0.3), 8, 14)
 	var t := k.part("tail")
-	K.blob(t, Vector3(0, 0.15, -0.42), Vector3(0.18, 0.13, 0.2), white)
+	K.blob(t, Vector3(0, 0.17, -0.36), Vector3(0.2, 0.145, 0.26), white)
 	for sx: float in [-1.0, 1.0]:
-		K.blob(t, Vector3(sx * 0.09, 0.07, -0.64), Vector3(0.07, 0.025, 0.12), white.darkened(0.05), white.darkened(0.1), Basis(Vector3.UP, sx * 0.4), 5, 9)
+		K.blob(t, Vector3(sx * 0.063, 0.091, -0.58), Vector3(0.07, 0.025, 0.12), white.darkened(0.05), white.darkened(0.1), Basis(Vector3.UP, sx * 0.4), 5, 9)
 
 
 static func ratatoskr(k: CritterKit) -> void:

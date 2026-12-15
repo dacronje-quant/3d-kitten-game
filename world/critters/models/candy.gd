@@ -84,11 +84,11 @@ static func _sheep(m: MeshKit, at: Vector3, s: float, face_col: Color, seed: flo
 		for sz: float in [-1.0, 1.0]:
 			K.limb(m, at + Vector3(sx * s * 0.22, s * 0.36, sz * s * 0.26), at + Vector3(sx * s * 0.22, s * 0.04, sz * s * 0.26), s * 0.07, s * 0.07, face_col, 8)
 	var hc := at + Vector3(0, s * 0.66, s * 0.5)
-	var hr := s * 0.23
+	var hr := s * 0.269
 	K.blob(m, hc, Vector3(hr, hr * 0.92, hr * 0.85), face_col)
 	K.face(m, hc, hr, {"head_r": Vector3(hr, hr * 0.92, hr * 0.85), "eye": 0.28, "iris": face_col.darkened(0.6)})
 	for i in 3:
-		K.ball(m, hc + Vector3((i - 1) * hr * 0.45, hr * 0.85, -hr * 0.2), hr * 0.35, wool, 5, 9)
+		K.ball(m, hc + Vector3((i - 1) * hr * 0.45, hr * 0.85, -hr * 0.2), hr * 0.38, wool, 5, 9)
 	for sx: float in [-1.0, 1.0]:
 		K.blob(m, hc + Vector3(sx * hr * 1.05, hr * 0.2, -hr * 0.2), Vector3(hr * 0.42, hr * 0.18, hr * 0.22), face_col, face_col, Basis(Vector3.BACK, sx * 0.4), 4, 8)
 
@@ -102,6 +102,9 @@ static func jelly_bear(k: CritterKit) -> void:
 	var hr: float = u.hr
 	K.ears(h, "round", hc + Vector3(hr * 0.7, hr * 0.68, -hr * 0.1), hr * 0.3, red, K.NONE, 0.4)
 	K.nose(h, hc + Vector3(0, -hr * 0.12, hr * 0.92), hr * 0.1, Color("#c02040"))
+	K.blob(k.part("body"), u.c + Vector3(0, 0.038, u.r.z * 1.045), Vector3(0.084, 0.054, 0.029), Color("#ed355e"))
+	for sx: float in [-1.0, 1.0]:
+		K.ball(k.part("body"), u.c + Vector3(sx * 0.037, 0.081, u.r.z * 1.044), 0.049, Color("#ed355e"), 6, 10)
 	var shine := K.glow(Color("#ffe8ee"), 0.4)
 	K.blob(h, hc + Vector3(-hr * 0.45, hr * 0.55, hr * 0.55), Vector3(hr * 0.14, hr * 0.08, hr * 0.06), shine, shine, Basis(Vector3.BACK, 0.6), 4, 7)
 	var c: Vector3 = u.c

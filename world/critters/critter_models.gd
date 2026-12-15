@@ -9,7 +9,7 @@ extends RefCounted
 ## its own middle. Meta: "height", "bottom", "scale" and "verts".
 static func build(id: String) -> Node3D:
 	var info := CritterCatalog.by_id(id)
-	var k := CritterKit.new()
+	var k := CritterKit.new(id)
 	if not (CrittersMeadow.make(id, k) or CrittersBeach.make(id, k) or CrittersForest.make(id, k)
 			or CrittersCandy.make(id, k) or CrittersSnow.make(id, k) or CrittersTower.make(id, k)
 			or CrittersFairy.make(id, k) or CrittersJungle.make(id, k) or CrittersSky.make(id, k)

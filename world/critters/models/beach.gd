@@ -32,8 +32,9 @@ static func _stalk_eye(m: MeshKit, base: Vector3, sx: float, h: float, r: float,
 static func _crab_leg(m: MeshKit, hip: Vector3, sx: float, reach: float, up: float, r: float, col: Color) -> void:
 	var knee := hip + Vector3(sx * reach * 0.55, up, hip.z * 0.25)
 	var foot := Vector3(hip.x + sx * reach, 0.0, hip.z * 1.45)
-	K.limb(m, hip, knee, r, r * 0.9, col, 7)
-	K.limb(m, knee, foot, r * 0.9, r * 0.55, col, 7)
+	var leg := K.smooth([hip, knee, foot + Vector3(0, r * 0.7, 0)], 3)
+	K.sweep(m, leg, K.taper(leg.size(), r, r * 0.53), col, col.darkened(0.31), 8)
+	K.ball(m, knee, r * 0.95, col.lightened(0.1), 5, 8)
 
 
 ## A claw: an arm out to `at`, then a fat pincer that opens a little.
@@ -50,8 +51,9 @@ static func _claw(m: MeshKit, from: Vector3, at: Vector3, size: float, col: Colo
 static func hermit_crab(k: CritterKit) -> void:
 	var red := Color("#ef5a3c")
 	var m := k.part("body")
-	K.spiral_shell(m, Vector3(0, 0.27, -0.1), 0.44, Color("#f7aac6"), Color("#e27aa6"), 2.6, Vector3(0, 0.55, -0.85), 1.0)
-	var bc := Vector3(0, 0.15, 0.14)
+	K.spiral_shell(m, Vector3(0, 0.27, -0.172), 0.347, Color("#f7aac6"), Color("#cd5581"), 2.6, Vector3(0.64, 0.52, -0.68), 1.0)
+	var bc := Vector3(0, 0.15, 0.223)
+	K.limb(m, Vector3(0, 0.16, -0.09), bc, 0.122, 0.111, red, 12)
 	var br := Vector3(0.17, 0.12, 0.13)
 	K.blob(m, bc, br, red, red.darkened(0.15))
 	K.face(m, bc, 0.12, {"eyes": false, "head_r": br, "mouth_y": -0.25, "smile_w": 0.6})
@@ -155,9 +157,8 @@ static func pufferfish(k: CritterKit) -> void:
 		if i % 4 == 0 and d.y > -0.2:
 			K.patch(m, c, r, d, 0.035, Color("#b07838"))
 	var mouth := c + Vector3(0, -0.02, K.front(r, 0.0, -0.02) + 0.005)
-	for i in 8:
-		var a := TAU * i / 8.0
-		K.ball(m, mouth + Vector3(cos(a) * 0.035, sin(a) * 0.03, 0), 0.014, Color("#f08a6a"), 3, 5)
+	K.blob(m, mouth, Vector3(0.034, 0.029, 0.01), Color("#703845"))
+	K.oval(m, mouth + Vector3.BACK * 0.008, 0.035, 0.029, 0.013, Color("#f08a6a"))
 
 
 static func merkitten(k: CritterKit) -> void:
@@ -171,6 +172,7 @@ static func merkitten(k: CritterKit) -> void:
 	var rng := K.blob(m, bc, br, cream, cream, Basis.IDENTITY, 10, 16)
 	K.paint(m, rng, bc, br, Vector3(-1, 0.3, -0.4), 0.7, orange, Basis.IDENTITY, 0.15)
 	K.paint(m, rng, bc, br, Vector3(0.9, 0.5, -0.6), 0.5, dark, Basis.IDENTITY, 0.15)
+	var tail_start := m.verts.size()
 	var tail := K.smooth([Vector3(0, 0.26, 0.0), Vector3(0.05, 0.1, -0.2), Vector3(0.22, 0.08, -0.38), Vector3(0.38, 0.22, -0.42)], 4)
 	K.sweep(m, tail, K.taper(tail.size(), 0.18, 0.05), teal, teal.lightened(0.25), 12, teal.darkened(0.12), 3)
 	var end: Vector3 = tail[-1]
@@ -178,12 +180,14 @@ static func merkitten(k: CritterKit) -> void:
 	var side := dir.cross(Vector3.UP).normalized()
 	for s: float in [-1.0, 1.0]:
 		K.fin(m, end, (dir + Vector3.UP * s * 0.9).normalized(), 0.2, 0.09, teal.lightened(0.2), side)
+	(m as K.AnimalPart).coat(tail_start, K.Finish.SCALE)
 	var h := k.part("head")
 	k.pivot("head", Vector3(0, 0.6, 0.02))
 	var hc := Vector3(0, 0.78, 0.05)
 	var hr := 0.23
 	var hrng := K.blob(h, hc, Vector3(hr, hr * 0.9, hr * 0.9), cream, cream, Basis.IDENTITY, 10, 16)
 	K.paint(h, hrng, hc, Vector3(hr, hr * 0.9, hr * 0.9), Vector3(-0.8, 0.8, 0), 0.6, orange, Basis.IDENTITY, 0.15)
+	K.whiskers(h, hc + Vector3(0, -hr * 0.23, hr * 0.65), Vector3(0.11, 0.07, 0.061), hr * 0.85, Color("#b5816a"))
 	K.nose(h, hc + Vector3(0, -hr * 0.12, hr * 0.92), hr * 0.08, Color("#f28aa0"))
 	K.face(h, hc, hr, {"head_r": Vector3(hr, hr * 0.9, hr * 0.9), "iris": Color("#2a9a9a"), "eye": 0.27, "mouth_y": -0.32, "smile_w": 0.3})
 	K.ear_point(h, hc + Vector3(hr * 0.5, hr * 0.6, -hr * 0.1), Vector3(0.3, 1, -0.1).normalized(), Vector3.BACK, hr * 0.62, hr * 0.38, dark, Color("#f6b0bf"))

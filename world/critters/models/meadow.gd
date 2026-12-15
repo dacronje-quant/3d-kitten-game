@@ -30,9 +30,11 @@ static func ladybug(k: CritterKit) -> void:
 	var c: Vector3 = b.c
 	var r: Vector3 = b.r
 	# The line where the wing cases meet, and seven spots.
-	for i in 11:
-		var a := lerpf(-1.3, 1.35, i / 10.0)
-		K.ball(m, c + Vector3(0, r.y * cos(a), r.z * sin(a)) * 1.0, 0.014, K.INK, 3, 5)
+	var seam := []
+	for i in 25:
+		var a := lerpf(-1.3, 1.35, i / 24.0)
+		seam.append(c + Vector3(0, r.y * cos(a), r.z * sin(a)))
+	K.chain(m, seam, 0.008, 0.009, K.INK, K.NONE, 5)
 	for d: Vector3 in [Vector3(0.0, 0.5, 0.86), Vector3(0.5, 0.75, 0.3), Vector3(-0.5, 0.75, 0.3), Vector3(0.75, 0.5, -0.25),
 			Vector3(-0.75, 0.5, -0.25), Vector3(0.35, 0.65, -0.7), Vector3(-0.35, 0.65, -0.7)]:
 		K.patch(m, c, r, d, 0.07, K.INK)
@@ -56,7 +58,7 @@ static func bunny(k: CritterKit) -> void:
 
 static func duck(k: CritterKit) -> void:
 	var b := k.bird({"r": 0.25, "leg": 0.0, "col": Color("#a98260"), "belly": Color("#dcc5a0"), "upright": -0.15, "head": 0.15,
-		"neck": 0.07, "shape": Vector3(0.82, 0.8, 1.3), "head_col": Color("#8f6c4b"), "beak": "flat", "beak_col": Color("#f59b2f"),
+		"neck": 0.07, "feathers": 3, "shape": Vector3(0.82, 0.8, 1.3), "head_col": Color("#8f6c4b"), "beak": "flat", "beak_col": Color("#f59b2f"),
 		"beak_len": 0.17, "wing_col": Color("#8e6b4a"), "tail": 0.13})
 	for sx: float in [-1.0, 1.0]:
 		K.patch(k.part("body"), b.c, b.r, Vector3(sx, 0.4, -0.3), 0.06, Color("#3f66cf"), b.tilt)
@@ -65,17 +67,18 @@ static func duck(k: CritterKit) -> void:
 		_chick(m, Vector3(0.24 + i * 0.13, 0, -0.34 - i * 0.27), 0.2, Color("#ffd84a"), Color("#f59b2f"))
 
 
-## A duckling: a round yellow ball with a little flat beak.
+## The whole family shares one model budget. Small eyes still get the
+## cornea shader, with fewer rings than the mother's eyes.
 static func _chick(m: MeshKit, at: Vector3, s: float, col: Color, beak: Color) -> void:
-	K.blob(m, at + Vector3(0, s * 0.45, 0), Vector3(s * 0.5, s * 0.42, s * 0.58), col, col.lightened(0.2))
+	K.blob(m, at + Vector3(0, s * 0.45, 0), Vector3(s * 0.5, s * 0.42, s * 0.58), col, col.lightened(0.2), Basis.IDENTITY, 6, 10)
 	var hc := at + Vector3(0, s * 0.95, s * 0.28)
-	var hr := s * 0.34
-	K.blob(m, hc, Vector3(hr, hr, hr), col)
-	K.blob(m, hc + Vector3(0, -hr * 0.2, hr * 0.98), Vector3(hr * 0.42, hr * 0.13, hr * 0.38), beak)
-	K.face(m, hc, hr, {"smile": false, "eye": 0.27, "eye_x": 0.48, "look": 0.5})
+	var hr := s * 0.36
+	K.ball(m, hc, hr, col, 7, 10)
+	K.blob(m, hc + Vector3(0, -hr * 0.2, hr * 0.98), Vector3(hr * 0.42, hr * 0.13, hr * 0.38), beak, K.NONE, Basis.IDENTITY, 4, 8)
 	for sx: float in [-1.0, 1.0]:
-		K.blob(m, at + Vector3(sx * s * 0.46, s * 0.5, -s * 0.05), Vector3(s * 0.1, s * 0.2, s * 0.3), col.darkened(0.08))
-	K.blob(m, at + Vector3(0, s * 0.62, -s * 0.56), Vector3(s * 0.14, s * 0.08, s * 0.14), col)
+		K.bead(m, hc + Vector3(sx * 0.48, 0.1, 0.79) * hr, Vector3(sx * 0.5, 0.1, 1), hr * 0.26, Color("#784620"))
+		K.blob(m, at + Vector3(sx * s * 0.46, s * 0.5, -s * 0.05), Vector3(s * 0.1, s * 0.2, s * 0.3), col.darkened(0.08), K.NONE, Basis.IDENTITY, 4, 7)
+	K.blob(m, at + Vector3(0, s * 0.62, -s * 0.56), Vector3(s * 0.14, s * 0.08, s * 0.14), col, K.NONE, Basis.IDENTITY, 3, 6)
 
 
 static func red_squirrel(k: CritterKit) -> void:
@@ -88,15 +91,17 @@ static func red_squirrel(k: CritterKit) -> void:
 	var hr: float = q.hr
 	K.ears(h, "point", hc + Vector3(hr * 0.48, hr * 0.62, -hr * 0.12), hr * 0.62, col, Color("#f0b8a0"), 0.12)
 	for sx: float in [-1.0, 1.0]:
-		K.ball(h, hc + Vector3(sx * hr * 0.55, hr * 1.3, -hr * 0.16), hr * 0.11, col.darkened(0.25), 4, 7)
+		var root := hc + Vector3(sx * hr * 0.55, hr * 1.12, -hr * 0.16)
+		K.vane(h, root, Vector3(sx * 0.08, 0.39, -0.12) * hr, Vector3.BACK, hr * 0.09, hr * 0.05, col, col.darkened(0.36))
 	var t: Vector3 = q.tail
 	var pts := K.curve(t, t + Vector3(0, 0.26, -0.3), t + Vector3(0, 0.58, -0.08), 5)
 	pts.append(t + Vector3(0, 0.66, 0.06))
-	K.fluffy(k.part("tail"), pts, 0.14, col.lightened(0.04), col.lightened(0.18), 0.4)
+	var tail := K.smooth(pts, 3)
+	K.sweep(k.part("tail"), tail, K.swell(tail.size(), 0.056, 0.14, 0.077, 0.55), col.lightened(0.04), col.lightened(0.18), 12)
 	var m := k.part("body")
 	var a: Vector3 = Vector3(0, 0.1, q.L * 0.5 + 0.05)
-	K.blob(m, a, Vector3(0.04, 0.05, 0.04), Color("#b07a3e"))
-	K.blob(m, a + Vector3(0, 0.04, 0), Vector3(0.046, 0.024, 0.046), Color("#6b4a2a"))
+	K.blob(m, a, Vector3(0.04, 0.05, 0.04), Color("#b07a3e"), K.NONE, Basis.IDENTITY, 5, 8)
+	K.blob(m, a + Vector3(0, 0.04, 0), Vector3(0.046, 0.024, 0.046), Color("#6b4a2a"), K.NONE, Basis.IDENTITY, 4, 8)
 	K.limb(m, a + Vector3(0, 0.06, 0), a + Vector3(0, 0.085, 0), 0.008, 0.008, Color("#6b4a2a"), 5)
 
 
@@ -128,7 +133,17 @@ static func garden_snail(k: CritterKit) -> void:
 		K.limb(h, hc + Vector3(sx * 0.045, 0.06, 0.0), tip, 0.018, 0.015, skin)
 		K.eye(h, tip + Vector3(0, 0.02, 0), Vector3(sx * 0.3, 0.1, 1), 0.045, Color("#4a3020"))
 	K.face(h, hc, 0.11, {"eyes": false, "mouth_y": -0.15, "smile_w": 0.5})
-	K.spiral_shell(m, Vector3(0.02, 0.33, -0.1), 0.31, Color("#b0703a"), Color("#6e3f20"), 2.4, Vector3.RIGHT, 0.3)
+	var shell := Vector3(0, 0.33, -0.1)
+	K.blob(m, shell, Vector3(0.18, 0.28, 0.28), Color("#ce8140"), Color("#814038"), Basis.IDENTITY, 12, 20)
+	for sx: float in [-1.0, 1.0]:
+		var stripe := []
+		for i in 41:
+			var f := i / 40.0
+			var a := f * 2.1 * TAU
+			var radius := 0.96 - 0.91 * f
+			var x := sqrt(1.0 - radius * radius)
+			stripe.append(shell + Vector3(sx * x * 0.18, radius * sin(a) * 0.28, radius * cos(a) * 0.28))
+		K.chain(m, stripe, 0.025, 0.009, Color("#ffcb77"), K.NONE, 8)
 
 
 static func robin(k: CritterKit) -> void:
@@ -148,7 +163,7 @@ static func hedgehog(k: CritterKit) -> void:
 	var r: Vector3 = rb.r
 	K.nose(m, c + Vector3(0, -0.01, r.z + 0.01), 0.035, Color("#3a2a2a"))
 	var spikes := [Color("#7a5638"), Color("#5e4028"), Color("#a07a55")]
-	var n := 220
+	var n := 226
 	for i in n:
 		var y := 1.0 - 2.0 * (i + 0.5) / n
 		var a := i * 2.39996
@@ -158,19 +173,19 @@ static func hedgehog(k: CritterKit) -> void:
 		var hit := K.on_blob(c, r, d)
 		var nn: Vector3 = hit[1]
 		var out := (nn + Vector3(0, 0.15, -0.45)).normalized()
-		K.cone(m, hit[0] - nn * 0.02, hit[0] + out * 0.13, 0.036, spikes[i % 3], 5)
+		K.limb(m, hit[0] - nn * 0.006, hit[0] + out * (0.082 + 0.026 * K.hash01(i)), 0.043, 0.013, spikes[i % 3], 6)
 
 
 static func barn_owl(k: CritterKit) -> void:
-	var gold := Color("#d9a45f")
+	var gold := Color("#c28b4e")
 	var white := Color("#fcf6ea")
 	var b := k.bird({"r": 0.3, "leg": 0.06, "col": gold, "belly": white, "upright": 1.0, "head": 0.25,
 		"beak": "hook", "beak_r": 0.13, "beak_col": Color("#e6cdb8"), "beak_len": 0.07, "wing_col": Color("#cc9653"), "tail": 0.1,
-		"leg_col": Color("#efe4d8"), "face": {"iris": Color("#140d12"), "eye": 0.22, "eye_x": 0.36, "look": 0.2, "eye_y": 0.08}})
+		"leg_col": Color("#efe4d8"), "face": {"iris": Color("#573620"), "eye": 0.285, "eye_x": 0.36, "look": 0.2, "eye_y": 0.08}})
 	K.paint(k.part("body"), b.body_rng, b.c, b.r, Vector3(0, -0.2, 1), 1.05, white, b.tilt)
 	var h := k.part("head")
 	for d: Vector3 in [Vector3(0.4, 0.15, 1), Vector3(-0.4, 0.15, 1), Vector3(0, -0.35, 1)]:
-		K.paint(h, b.head_rng, b.head, b.head_r, d, 0.5, white, Basis.IDENTITY, 0.12)
+		K.paint(h, b.head_rng, b.head, b.head_r, d, 0.735, white, Basis.IDENTITY, 0.18)
 	for d: Vector3 in [Vector3(0.6, 0.5, -0.4), Vector3(-0.5, 0.3, -0.6), Vector3(0.2, 0.7, -0.6)]:
 		K.patch(k.part("body"), b.c, b.r, d, 0.025, Color("#7a5a3a"), b.tilt)
 
@@ -192,7 +207,11 @@ static func frog(k: CritterKit) -> void:
 		K.blob(m, c + Vector3(sx * r.x * 0.82, -r.y * 0.35, -r.z * 0.3), Vector3(0.11, 0.12, 0.19), col)
 		K.blob(m, Vector3(sx * r.x * 0.86, 0.025, r.z * 0.05), Vector3(0.08, 0.025, 0.13), col.darkened(0.05))
 		K.limb(m, c + Vector3(sx * r.x * 0.5, -r.y * 0.3, r.z * 0.5), Vector3(sx * r.x * 0.56, 0.03, r.z * 0.72), 0.035, 0.03, col)
-		K.blob(m, Vector3(sx * r.x * 0.58, 0.02, r.z * 0.8), Vector3(0.05, 0.02, 0.05), col.darkened(0.05))
+		var palm := Vector3(sx * r.x * 0.58, 0.02, r.z * 0.8)
+		K.blob(m, palm, Vector3(0.05, 0.02, 0.05), col.darkened(0.05))
+		for i in 3:
+			var pad := palm + Vector3((i - 1) * 0.035, 0, 0.059 - absf(i - 1) * 0.016)
+			K.limb(m, palm, pad, 0.014, 0.019, col.lightened(0.12), 6)
 	for d: Vector3 in [Vector3(0.5, 0.8, -0.3), Vector3(-0.4, 0.85, -0.5), Vector3(0.1, 0.9, -0.6)]:
 		K.patch(m, c, r, d, 0.035, col.darkened(0.2))
 
