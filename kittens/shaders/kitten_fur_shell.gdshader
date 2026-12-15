@@ -20,7 +20,7 @@ void vertex() {
 void fragment() {
 	// Strand mask: one tapered strand per cell of a rotated 3D lattice.
 	vec3 q = mat3(vec3(0.8, 0.36, -0.48), vec3(-0.6, 0.48, -0.64), vec3(0.0, 0.8, 0.6))
-		* (v_rest * 420.0 * fur_density);
+		* (v_rest * 580.0 * fur_density);
 	vec3 cell = floor(q);
 	vec3 rnd = k_hash3(cell);
 	vec3 fp = fract(q) - 0.5 - (rnd - 0.5) * 0.45;
@@ -29,12 +29,12 @@ void fragment() {
 	// Strands finer than a pixel would sparkle along her outline with every step. From
 	// there on the fur closes into a soft solid coat, whose edge is smoothed properly.
 	float close_up = 1.0 - smoothstep(0.35, 0.85, footprint);
-	float strand_len = mix(0.70, 0.45 + 0.55 * rnd.x, close_up);
+	float strand_len = mix(0.70, 0.49 + 0.50 * rnd.x, close_up);
 	float hh = shell_h / strand_len;
 	if (hh > 1.0) {
 		discard;
 	}
-	float radius = mix(2.0, mix(mix(0.78, 0.08, hh), mix(1.2, 0.5, hh), footprint), close_up);
+	float radius = mix(2.0, mix(mix(0.88, 0.055, hh), mix(1.2, 0.5, hh), footprint), close_up);
 	if (length(fp) > radius) {
 		discard;
 	}
@@ -50,13 +50,13 @@ void fragment() {
 	float mt;
 	kitten_coat(v_rest, v_mask, v_region, COLOR, UV, UV2, shell_h, TIME, alb, emi, r, mt);
 	// Self-shadowing: dark roots and light, airy tips.
-	alb *= mix(root_shade, 1.06, shell_h) * (0.94 + 0.12 * mix(0.5, rnd.y, close_up));
+	alb *= mix(root_shade, 1.035, shell_h) * (0.987 + 0.026 * mix(0.5, rnd.y, close_up));
 	ALBEDO = alb;
 	EMISSION = emi * (0.6 + 0.4 * shell_h);
 	ROUGHNESS = r;
 	METALLIC = mt * 0.7;
-	SPECULAR = 0.2;
-	RIM = 0.35 * shell_h;
+	SPECULAR = 0.12;
+	RIM = 0.065;
 	RIM_TINT = 0.7;
 	if (v_region == 5) {
 		BACKLIGHT = inner_ear_color * 0.25 * UV2.x;

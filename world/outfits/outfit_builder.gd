@@ -186,8 +186,7 @@ static func garment_mesh(item: Dictionary, kitten: Kitten, icon := false) -> Arr
 static func _measure_kitten(kitten: Kitten) -> Dictionary:
 	var info := kitten.info
 	var br := kitten.get_breed()
-	var has_shells := br.fur_length > 0.01 and kitten.fur_quality > 0
-	var fur_m := ((0.003 + 0.024 * br.fur_length) * clampf(1.0 / maxf(br.size, 0.01), 0.75, 1.0)) if has_shells else 0.0
+	var fur_m := br.fur_metres() if kitten.fur_quality > 0 else 0.0
 	var ruff := br.ruff
 	var soft := br.fur_softness
 
@@ -208,7 +207,7 @@ static func _measure_kitten(kitten: Kitten) -> Dictionary:
 	var body_rx: float = float(info.get("body_rx", 0.065))
 	var body_len: float = float(info.get("body_length", 0.25))
 
-	var fur_crown := fur_m * 0.60 * 0.86
+	var fur_crown := fur_m * 0.48 * 0.86
 	var fur_brow := fur_m * 0.42 * 0.84
 	var fur_temple := fur_m * (0.67 + 0.32 * ruff) * 0.86
 	var fur_cheek := fur_m * (0.80 + 0.90 * ruff) * 0.82

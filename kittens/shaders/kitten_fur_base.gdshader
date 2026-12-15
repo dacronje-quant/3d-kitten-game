@@ -27,8 +27,8 @@ void fragment() {
 	EMISSION = emi;
 	ROUGHNESS = r;
 	METALLIC = mt;
-	SPECULAR = 0.25;
-	RIM = 0.3;
+	SPECULAR = 0.12;
+	RIM = 0.065;
 	RIM_TINT = 0.6;
 	if (v_region == 5) {
 		BACKLIGHT = inner_ear_color * 0.35 * UV2.x;

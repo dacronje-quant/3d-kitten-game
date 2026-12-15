@@ -16,7 +16,7 @@ extends RefCounted
 ##   CUSTOM1      (underside, colour-point, fur-length multiplier, stripe coordinate)
 ##   COLOR        (stripe presence, dorsal line, ambient occlusion, tail tip)
 ##   UV           face coordinates (head) / bean coordinates (paws) / (around, along)
-##   UV2          (inner-ear mask or face-front, paw-pad mask)
+##   UV2          head direction (z, y), inner-ear mask (x) or paw-pad mask (y)
 
 enum Region { BODY, HEAD, FRONT_LEG, REAR_LEG, TAIL, EAR, PAW, NECK }
 
@@ -158,6 +158,8 @@ var Rh := 0.08
 var hc := Vector3.ZERO
 var re := 0.025
 var flat := 0.0
+var ear_height: float
+var ear_width: float
 var eye_dirs: Array[Vector3] = []
 var eye_centers: Array[Vector3] = []
 var nose_dir := Vector3.FORWARD
@@ -224,13 +226,18 @@ func build() -> Result:
 	res.bone_parents = BONE_PARENTS
 	res.bone_rest = bone_pos
 	var front_shoulder: Vector3 = bone_pos[Bone.FL_UPPER]
+	var mid := body_section(_body_fit(), 0.5)
 	var ear_l := _ear_frame(1.0)
 	var ear_r := _ear_frame(-1.0)
-	var ear_h := 0.07 * b.ear_size * b.head_size
-	var ear_w := 0.064 * b.ear_size * b.head_size * b.ear_width
-	var ear_top_y := (ear_l.base as Vector3).y + (ear_l.up as Vector3).y * ear_h * lerpf(1.0, 0.35, b.ear_fold)
+	var ear_top_y := (ear_l.base as Vector3).y + (ear_l.up as Vector3).y * ear_height * lerpf(1.0, 0.35, b.ear_fold)
 	var head_top := head_surface(Vector3.UP)
 	var head_side := head_surface(Vector3.RIGHT)
+	# Glasses curve back from their bridge. Find the first plane that
+	# clears the entire fitted eye, including its raised inner corner.
+	var curve_radius := maxf(head_side.x * 1.16, Rh * 0.95)
+	var eye_front_z := -INF
+	for point in eyes.v:
+		eye_front_z = maxf(eye_front_z, point.z + point.x * point.x / (2.0 * curve_radius))
 	var head_front := head_surface(Vector3.BACK)
 	var head_back := head_surface(Vector3.FORWARD)
 	var cheek_pt := head_surface(cheek_dirs[0])
@@ -279,23 +286,23 @@ func build() -> Result:
 		"nose_r": nose_r,
 		"eye_l": eye_centers[0],
 		"eye_r": eye_centers[1],
-		"eye_front_z": eye_centers[0].z + re * 1.07,
+		"eye_front_z": eye_front_z,
 		"ear_base_l": ear_l.base,
 		"ear_base_r": ear_r.base,
 		"ear_up_l": ear_l.up,
 		"ear_up_r": ear_r.up,
-		"ear_height": ear_h,
-		"ear_width": ear_w,
+		"ear_height": ear_height,
+		"ear_width": ear_width,
 		"ear_fold": b.ear_fold,
 		"ear_top_y": ear_top_y,
-		"ear_gap_x": maxf(0.014, (ear_l.base as Vector3).x - ear_w * 0.38),
+		"ear_gap_x": maxf(0.014, (ear_l.base as Vector3).x - ear_width * 0.38),
 		"neck_base": neck_a,
 		"neck_top": neck_c,
 		"neck_r_mid": neck_r_mid,
 		"neck_r_base": neck_r_base,
 		"chubby": b.chubby,
 		"ruff": b.ruff,
-		"spine_top_y": yb + 0.005 - 0.008 * b.chubby + ry * (1.0 + 0.08 * b.chubby),
+		"spine_top_y": mid.center.y + mid.ry,
 		"chest_front_z": L * 0.5 + ry * 0.78,
 		"mouth_pos": mouth_pos,
 		"paws": paws_info,
@@ -313,31 +320,34 @@ func build() -> Result:
 
 func _layout() -> void:
 	var ch := b.chubby
-	leg_h = 0.095 * b.leg_length
-	ry = 0.068 * (1.0 + 0.3 * ch)
+	leg_h = 0.100 * b.leg_length
+	ry = 0.065 * (1.0 + 0.3 * ch)
 	rx = 0.06 * (1.0 + 0.45 * ch)
-	L = 0.25 * b.body_length
+	L = 0.235 * b.body_length
 	yb = leg_h + ry * 0.9
 	Rh = 0.082 * b.head_size
 	hc = Vector3(0.0, yb + ry * 0.95 + Rh * 0.42, L * 0.5 + Rh * 0.32)
 	flat = b.face_flat
-	re = Rh * 0.3 * b.eye_size
+	ear_height = 0.073 * b.ear_size * b.head_size
+	ear_width = 0.085 * b.ear_size * b.head_size * b.ear_width
+	# Keep room for the nose bridge even on narrow faces with the largest eye setting.
+	re = Rh * 0.285 * pow(b.eye_size, 0.6) * minf(b.head_width, 1.0)
 
-	var eye_up := 0.06 + 0.04 * flat
-	eye_dirs = [Vector3(0.4, eye_up, 0.915).normalized(), Vector3(-0.4, eye_up, 0.915).normalized()]
+	var eye_up := 0.063 + 0.04 * flat
+	eye_dirs = [Vector3(0.45, eye_up, 0.90).normalized(), Vector3(-0.45, eye_up, 0.90).normalized()]
 	muzzle_dir = Vector3(0.0, -0.42 + 0.12 * flat, 0.91).normalized()
 	chin_dir = Vector3(0.0, -0.78, 0.62).normalized()
 	cheek_dirs = [Vector3(0.72, -0.34, 0.6).normalized(), Vector3(-0.72, -0.34, 0.6).normalized()]
-	nose_dir = Vector3(0.0, -0.2 + 0.14 * flat, 1.0).normalized()
+	nose_dir = Vector3(0.0, -0.19 + 0.12 * flat, 1.0).normalized()
 
 	eye_centers = []
 	for i in 2:
 		var d: Vector3 = eye_dirs[i]
-		eye_centers.append(hc + head_surface(d) - d * re * 0.5)
+		eye_centers.append(hc + head_surface(d))
 
 	var ns := b.head_size * b.nose_size
-	nose_r = Vector3(0.0165, 0.011, 0.009) * ns
-	nose_pos = hc + head_surface(nose_dir) + nose_dir * 0.0015
+	nose_r = Vector3(0.0134, 0.0074, 0.006) * ns
+	nose_pos = hc + head_surface(nose_dir) + nose_dir * 0.0021
 	nose_bottom_y = (nose_pos - hc).y - nose_r.y * 0.9
 
 	bone_pos.resize(BONE_NAMES.size())
@@ -369,7 +379,7 @@ func _layout() -> void:
 	tail_pitch = []
 	for i in TAIL_SEGMENTS:
 		var t := (i + 0.5) / TAIL_SEGMENTS
-		var pitch := deg_to_rad(KittycornParts.TAIL_PITCH[i] if b.kittycorn else 12.0 + 62.0 * pow(t, 1.4))
+		var pitch := deg_to_rad(KittycornParts.TAIL_PITCH[i] if b.kittycorn else 12.0 + 107.0 * smoothstep(0.0, 1.1, t))
 		tail_pitch.append(pitch)
 		tail_pts.append(tail_pts[i] + Vector3(0.0, sin(pitch), -cos(pitch)) * seg)
 	for i in TAIL_SEGMENTS:
@@ -384,27 +394,27 @@ func _leg_layout(leg: int) -> Dictionary:
 	var pts: PackedVector3Array
 	var radii: PackedVector2Array
 	if leg < 2:
-		var x := side * rx * 0.52
+		var x := side * rx * 0.54
 		var z := L * 0.36
 		var ys := yb - ry * 0.2
-		pts = PackedVector3Array([Vector3(x, ys, z), Vector3(x, ys * 0.5, z - 0.006 * ll),
+		pts = PackedVector3Array([Vector3(x, ys, z), Vector3(x, ys * 0.58, z - 0.004 * ll),
 			Vector3(x, 0.03, z + 0.003), Vector3(x, 0.014, z + 0.01)])
-		radii = PackedVector2Array([Vector2(0.031, 0.034) * lt * (1.0 + 0.25 * ch),
+		radii = PackedVector2Array([Vector2(0.031, 0.038) * lt * (1.0 + 0.25 * ch),
 			Vector2(0.023, 0.024) * lt, Vector2(0.019, 0.02) * lt, Vector2(0.02, 0.02) * lt])
 	else:
-		var x := side * rx * 0.48
-		var z := -L * 0.3
+		var x := side * rx * 0.52
+		var z := -L * 0.39
 		var yh := yb + ry * 0.05
-		pts = PackedVector3Array([Vector3(x, yh, z), Vector3(x, yh * 0.5, z + 0.03 * ll),
-			Vector3(x, maxf(0.045 * ll, 0.032), z - 0.02 * ll), Vector3(x, 0.014, z - 0.004)])
-		radii = PackedVector2Array([Vector2(0.033, 0.044) * lt * (1.0 + 0.3 * ch),
-			Vector2(0.026, 0.03) * lt, Vector2(0.017, 0.019) * lt, Vector2(0.02, 0.02) * lt])
+		pts = PackedVector3Array([Vector3(x, yh, z), Vector3(x, yh * 0.54, z + 0.021 * ll),
+			Vector3(x, maxf(0.051 * ll, 0.032), z - 0.015 * ll), Vector3(x, 0.014, z - 0.004)])
+		radii = PackedVector2Array([Vector2(0.036, 0.052) * lt * (1.0 + 0.3 * ch),
+			Vector2(0.028, 0.032) * lt, Vector2(0.017, 0.019) * lt, Vector2(0.02, 0.02) * lt])
 	if b.kittycorn:
 		# (Her legs end in hooves, which begin higher up.)
 		pts[3].y = 0.026
 		radii[2] *= 1.12
 		radii[3] *= 1.10
-	var paw_r := Vector3(0.024 * lt, 0.016, 0.03 * lt)
+	var paw_r := Vector3(0.027 * lt, 0.018, 0.032 * lt)
 	return {
 		"pts": pts, "radii": radii, "side": side,
 		"paw_r": paw_r, "paw_center": Vector3(pts[3].x, paw_r.y, pts[3].z + 0.008),
@@ -422,29 +432,24 @@ func head_surface(d: Vector3) -> Vector3:
 static func head_point(br: KittenBreed, d: Vector3) -> Vector3:
 	var rh := 0.082 * br.head_size
 	var fl := br.face_flat
-	var eye_up := 0.06 + 0.04 * fl
-	var ed0 := Vector3(0.4, eye_up, 0.915).normalized()
-	var ed1 := Vector3(-0.4, eye_up, 0.915).normalized()
-	var m_dir := Vector3(0.0, -0.42 + 0.12 * fl, 0.91).normalized()
-	var c_dir := Vector3(0.0, -0.78, 0.62).normalized()
-	var ck0 := Vector3(0.72, -0.34, 0.6).normalized()
-	var ck1 := Vector3(-0.72, -0.34, 0.6).normalized()
-	var e := Vector3(d.x * 1.08 * br.head_width, d.y * 0.92, d.z * 0.96) * rh
-	var add := 0.0
-	var ch := 0.1 * (0.35 + br.cheeks)
-	add += ch * (_g(d, ck0, 0.36) + _g(d, ck1, 0.36))
-	var mz := (0.06 + 0.16 * br.muzzle) * (1.0 - 0.75 * fl)
-	add += mz * _g(d, m_dir, 0.26)
-	var pad := (0.05 + 0.05 * br.muzzle) * (1.0 - 0.5 * fl)
-	add += pad * (_g(d, Vector3(0.21, -0.4 + 0.1 * fl, 0.89).normalized(), 0.17)
-		+ _g(d, Vector3(-0.21, -0.4 + 0.1 * fl, 0.89).normalized(), 0.17))
-	add += 0.05 * _g(d, c_dir, 0.22)
-	add -= 0.075 * (_g(d, ed0, 0.2) + _g(d, ed1, 0.2))
-	add += 0.03 * _g(d, Vector3(0.0, 0.45, 0.89).normalized(), 0.3)
-	var p := e + d * add * rh
+	# Broad cheekbones taper into a small, rounded chin. Mirror each landmark
+	# across the nose to keep the two sides identical.
+	var q := Vector3(absf(d.x), d.y, d.z)
+	var p := Vector3(d.x * 1.04 * br.head_width, d.y * 0.96, d.z * 0.94)
+	var cheek := _g(q, Vector3(0.82, -0.27, 0.54).normalized(), 0.36)
+	p.x *= 1.0 + (0.085 + 0.13 * br.cheeks) * cheek - 0.13 * maxf(0.0, -d.y)
+	p.z += 0.06 * cheek
+	var brow := _g(q, Vector3(0.43, 0.36, 0.83).normalized(), 0.21)
+	var socket := _g(q, Vector3(0.435, 0.02, 0.90).normalized(), 0.25)
+	p.z += 0.054 * brow - 0.05 * socket
+	var pad := _g(q, Vector3(0.165, -0.335 + 0.06 * fl, 0.93).normalized(), 0.165)
+	var bridge := _g(d, Vector3(0.0, -0.17 + 0.07 * fl, 0.98).normalized(), 0.19)
+	var muzzle := _g(d, Vector3(0, -0.42, 0.91).normalized(), 0.32)
+	var chin := _g(d, Vector3(0, -0.63, 0.77).normalized(), 0.18)
+	p.z += (0.12 * pad + 0.088 * bridge + (0.065 + 0.14 * br.muzzle) * muzzle + 0.1 * chin) * (1.0 - 0.65 * fl)
 	if p.z > 0.0:
-		p.z *= 1.0 - 0.28 * fl
-	return p
+		p.z *= 1.0 - 0.21 * fl
+	return p * rh
 
 
 ## Exact torso cross-section at parameter u in [0..1] (0 = rump, 1 = chest),
@@ -456,11 +461,12 @@ static func body_section(info: Dictionary, u: float) -> Dictionary:
 	var rx_v: float = float(info.get("body_rx", 0.06))
 	var ry_v: float = float(info.get("body_ry", 0.07))
 	var len_v: float = float(info.get("body_length", 0.25))
-	var knots := [Vector2(0.0, 0.84), Vector2(0.2, 0.97), Vector2(0.48, 0.88 + 0.1 * ch),
+	var knots := [Vector2(0.0, 0.88), Vector2(0.16, 1.0), Vector2(0.45, 0.82 + 0.13 * ch),
 		Vector2(0.78, 1.0), Vector2(1.0, 0.9)]
 	var g := _profile(uc, knots)
 	var sag := sin(PI * uc)
-	var center := Vector3(0.0, yb_v + 0.005 * sag - 0.008 * ch * sag + 0.01 * uc * uc, -len_v * 0.5 + uc * len_v)
+	var arch := (0.005 - 0.012 * ch) * sag + 0.01 * uc * uc + 0.009 * (1.0 - uc) * (1.0 - uc)
+	var center := Vector3(0.0, yb_v + arch, (uc - 0.5) * len_v)
 	return {
 		"center": center,
 		"rx": rx_v * g,
@@ -640,33 +646,42 @@ func _commit(mesh: ArrayMesh, part: Part) -> void:
 # Body parts
 # ---------------------------------------------------------------------------
 
+func _body_fit() -> Dictionary:
+	return {"chubby": b.chubby, "body_y": yb, "body_rx": rx, "body_ry": ry, "body_length": L}
+
+
+## The neck and chest overlap as the cat bends. Use a common rest-space
+## bib across both lofts so the throat stays continuous through the fur.
+func _bib(p: Vector3, under: float) -> float:
+	var front := smoothstep(0.40, 0.59, p.z / L) * smoothstep(-0.65, 0.0, (p.y - yb) / ry)
+	var bib := 1.0 - smoothstep(0.34, 0.95, absf(p.x) / rx)
+	return lerpf(under, bib, front)
+
+
 func _build_body(part: Part) -> void:
-	var ch := b.chubby
 	var count := 22
-	var knots := [Vector2(0.0, 0.84), Vector2(0.2, 0.97), Vector2(0.48, 0.88 + 0.1 * ch),
-		Vector2(0.78, 1.0), Vector2(1.0, 0.9)]
+	var fit := _body_fit()
 	var pts := PackedVector3Array()
 	var rad := PackedVector2Array()
 	for i in count:
-		var u := float(i) / (count - 1)
-		var g := _profile(u, knots)
-		var sag := sin(PI * u)
-		pts.append(Vector3(0.0, yb + 0.005 * sag - 0.008 * ch * sag + 0.01 * u * u, -L * 0.5 + u * L))
-		rad.append(Vector2(rx * g, ry * g * (1.0 + 0.08 * ch * sag + 0.05 * smoothstep(0.5, 0.95, u))))
+		var section := body_section(fit, float(i) / (count - 1))
+		pts.append(section.center)
+		rad.append(Vector2(section.rx, section.ry))
 	var ruff := b.ruff
 	var cb := func(pt: Part, p: Vector3, nrm: Vector3, t: float, _s: float, ang: float, cap: float) -> int:
 		var chest := clampf(smoothstep(0.62, 1.0, t) + (0.3 if cap > 0.0 else 0.0), 0.0, 1.0)
-		var under := clampf(0.42 - 0.6 * nrm.y, 0.0, 1.0)
+		var under := clampf(0.3 - 0.7 * nrm.y, 0.0, 1.0)
 		under = clampf(under + 0.55 * chest * clampf(0.75 - nrm.y, 0.0, 1.0) * clampf(nrm.z + 0.4, 0.0, 1.0), 0.0, 1.0)
-		var fur := 1.0 + 0.25 * under + ruff * 0.8 * chest
+		under = _bib(p, under)
+		var fur := 0.85 + 0.14 * under + ruff * 0.8 * chest
 		var stripe := p.z - 0.35 * (p.y - yb)
 		var presence := 1.0 - smoothstep(0.55, 0.9, under)
 		var dorsal := smoothstep(0.7, 0.98, nrm.y)
-		var ao := 1.0 - 0.15 * smoothstep(0.5, 1.0, -nrm.y)
+		var ao := 1.0 - 0.3 * smoothstep(0.35, 1.0, -nrm.y) - 0.42 * chest * smoothstep(-0.55, 0.46, nrm.y)
 		return pt.add(p, nrm, Region.BODY, Vector4(under, 0.0, fur, stripe), Vector2(ang / TAU, t),
 			Vector2.ZERO, Color(presence, dorsal, ao, 0.0),
 			_chain_w(t, [0.2, 0.5, 0.8], [Bone.HIPS, Bone.SPINE, Bone.CHEST]))
-	_loft(part, pts, rad, PackedFloat32Array(), 26, Vector3.UP, 0.95, 0.8, cb)
+	_loft(part, pts, rad, PackedFloat32Array(), 26, Vector3.UP, 0.90, 0.74, cb)
 
 
 func _build_neck(part: Part) -> void:
@@ -683,6 +698,7 @@ func _build_neck(part: Part) -> void:
 	var ruff := b.ruff
 	var cb := func(pt: Part, p: Vector3, nrm: Vector3, t: float, _s: float, ang: float, _cap: float) -> int:
 		var under := clampf(0.3 + 0.65 * nrm.z - 0.35 * nrm.y, 0.0, 1.0)
+		under = _bib(p, under)
 		var fur := 1.0 + 1.6 * ruff
 		var presence := 0.85 * (1.0 - smoothstep(0.55, 0.9, under))
 		return pt.add(p, nrm, Region.NECK, Vector4(under, 0.0, fur, p.y), Vector2(ang / TAU, t),
@@ -698,35 +714,40 @@ func _build_head(part: Part) -> void:
 		var lp := head_surface(d)
 		var p := hc + lp
 		var under := maxf(0.9 * _g(d, muzzle_dir, 0.3), 0.95 * _g(d, chin_dir, 0.33))
-		var blaze := exp(-d.x * d.x / 0.01) * smoothstep(0.5, 0.9, d.z) * 0.62
+		var blaze := exp(-d.x * d.x / 0.014) * smoothstep(0.5, 0.9, d.z) * (1.0 - smoothstep(-0.15, 0.45, d.y)) * 0.67
 		under = clampf(maxf(under, blaze) + 0.3 * maxf(0.0, -d.y - 0.3), 0.0, 1.0)
 		var point := smoothstep(0.2, 0.7, _g(d, front_dir, 0.55))
-		var fur := 0.6 + 0.35 * maxf(0.0, -d.z)
-		fur = lerpf(fur, 0.22, _g(d, front_dir, 0.42))
+		var fur := 0.48 + 0.4 * maxf(0.0, -d.z)
+		fur = lerpf(fur, 0.035, smoothstep(0.45, 0.89, d.z))
 		var cheek := _g(d, cheek_dirs[0], 0.42) + _g(d, cheek_dirs[1], 0.42)
-		fur += (0.2 + 0.9 * ruff) * cheek
-		fur *= 1.0 - 0.9 * clampf(_g(d, eye_dirs[0], 0.17) + _g(d, eye_dirs[1], 0.17), 0.0, 1.0)
-		fur *= 1.0 - 0.8 * _g(d, nose_dir, 0.14)
+		fur += (0.3 + 0.9 * ruff) * cheek
+		# Keep the visible coat off the eyelids and the animated smile.
+		# Apply the trim after the ruff so it also works on long-haired cats.
+		var face := Vector2(lp.x, lp.y - nose_bottom_y) / Rh
+		if d.z > 0.45:
+			var rim := Vector2(absf(lp.x) - eye_centers[0].x, p.y - eye_centers[0].y)
+			var lips := (face + Vector2(0.0, 0.08)).length()
+			fur *= smoothstep(0.99, 1.55, rim.length() / re)
+			fur *= smoothstep(0.26, 0.50, lips)
 		var top := smoothstep(0.15, 0.6, d.y)
 		var stripe := lerpf(lp.y, lp.x, top)
 		var presence := (1.0 - _g(d, muzzle_dir, 0.42)) * (1.0 - 0.85 * _g(d, front_dir, 0.3))
 		var dorsal := smoothstep(0.55, 0.95, d.y) * smoothstep(-0.3, 0.4, -d.z) * 0.6
 		var ao := 1.0 - 0.3 * smoothstep(0.6, 0.95, -d.y)
-		var face := Vector2(lp.x, lp.y - nose_bottom_y) / Rh
 		var w := [Bone.HEAD, 1.0]
 		if d.y < -0.6 and d.z < 0.2:
 			w = [Bone.HEAD, 0.75, Bone.NECK, 0.25]
 		return pt.add(p, d, Region.HEAD, Vector4(under, point, fur, stripe), face,
-			Vector2(d.z, 0.0), Color(presence, dorsal, ao, 0.0), w)
-	_sphere(part, 26, 40, cb)
+			Vector2(d.z, d.y), Color(presence, dorsal, ao, 0.0), w)
+	_sphere(part, 32, 48, cb)
 
 
 func _ear_frame(side: float) -> Dictionary:
 	var sp := b.ear_spread
-	var d := Vector3(side * (0.5 + 0.16 * sp), 0.8 - 0.14 * sp, 0.08 - 0.06 * b.ear_fold).normalized()
+	var d := Vector3(side * (0.56 + 0.16 * sp), 0.8 - 0.14 * sp, 0.055 - 0.06 * b.ear_fold).normalized()
 	var base := hc + head_surface(d) * 0.86
-	var up := Vector3(side * (0.3 + 0.45 * sp), 1.0, -0.06).normalized()
-	var fwd := Vector3(side * 0.32, 0.0, 1.0)
+	var up := Vector3(side * (0.28 + 0.32 * sp), 1.0, -0.06).normalized()
+	var fwd := Vector3(side * 0.46, 0.0, 1.0)
 	var right := up.cross(fwd).normalized()
 	fwd = right.cross(up).normalized()
 	return {"base": base, "up": up, "fwd": fwd, "right": right}
@@ -739,15 +760,15 @@ func _build_ear(part: Part, side: float) -> void:
 	var fwd: Vector3 = f.fwd
 	var right: Vector3 = f.right
 	var es := b.ear_size * b.head_size
-	var H := 0.07 * es
-	var W := 0.064 * es * b.ear_width
+	var H := ear_height
+	var W := ear_width
 	var D := 0.03 * es
-	var pointy := lerpf(0.55, 1.05, b.ear_pointiness)
+	var pointy := lerpf(0.36, 0.74, b.ear_pointiness)
 	var fold := b.ear_fold
 	var tufts := b.ear_tufts
 	var bone := Bone.EAR_L if side > 0.0 else Bone.EAR_R
-	var nv := 11
-	var segs := 18
+	var nv := 14
+	var segs := 24
 
 	# Bends the tip of the ear forward and down for Scottish Folds.
 	var fold_xf := func(local: Vector3, v: float, is_dir: bool) -> Vector3:
@@ -765,17 +786,19 @@ func _build_ear(part: Part, side: float) -> void:
 		var lh: Vector3 = fold_xf.call(hint_local, v, true)
 		var p: Vector3 = base + to_world.call(lp)
 		var h: Vector3 = to_world.call(lh)
-		var fur := lerpf(0.35, 0.75, inner) + tufts * 2.4 * smoothstep(0.72, 1.0, v)
-		return part.add(p, h, Region.EAR, Vector4(0.0, 1.0, fur, 0.0), Vector2(0.0, v),
-			Vector2(inner, 0.0), Color(0.0, 0.0, lerpf(1.0, 0.8, inner), 0.0), [bone, 1.0])
+		var tuft := tufts * smoothstep(0.72, 1.0, v)
+		var fur := lerpf(0.28, 0.06, inner) + tuft * 0.95
+		var shade := lerpf(1.0, 0.8, inner) - 0.55 * tuft
+		return part.add(p, h, Region.EAR, Vector4(0.0, 1.0, fur, 0.0), Vector2(local.x / W, v),
+			Vector2(inner, 0.0), Color(0.0, 0.0, shade, 0.0), [bone, 1.0])
 
 	var rings: Array[PackedInt32Array] = []
 	rings.append(PackedInt32Array([add_v.call(Vector3(0.0, -0.25 * H, -D * 0.15), Vector3(0.0, -1.0, 0.0), 0.0, 0.0)]))
 	for k in nv:
-		var v := float(k) / nv * 0.97
+		var v := sin(float(k) / nv * PI * 0.5)
 		var y := lerpf(-0.25 * H, H, v)
 		var hw := W * 0.5 * pow(maxf(1.0 - v, 0.0), pointy)
-		var depth := D * (1.0 - 0.55 * v)
+		var depth := D * sqrt(1.0 - v)
 		var ring := PackedInt32Array()
 		for j in segs:
 			var a := TAU * j / segs
@@ -783,12 +806,12 @@ func _build_ear(part: Part, side: float) -> void:
 			var sa := sin(a)
 			var z: float
 			if sa < 0.0:
-				z = sa * depth * 0.5
+				z = sa * depth * 0.67
 			else:
-				z = sa * depth * (0.25 * cx * cx - 0.1)
-			var inner := smoothstep(0.3, 0.8, sa) * (1.0 - smoothstep(0.6, 0.95, absf(cx))) \
-				* smoothstep(0.05, 0.2, v) * (1.0 - smoothstep(0.72, 0.93, v))
-			ring.append(add_v.call(Vector3(cx * hw, y, z), Vector3(cx, 0.0, sa), v, inner))
+				z = sa * depth * (1.39 * cx * cx - 0.15)
+			var inner := smoothstep(0.50, 0.79, sa) * smoothstep(0.0, 0.27, v) * (1.0 - smoothstep(0.69, 0.88, v))
+			var bend := side * W * 0.09 * sin(v * PI)
+			ring.append(add_v.call(Vector3(cx * hw + bend, y, z + depth * 0.25), Vector3(cx, 0.0, sa), v, inner))
 		rings.append(ring)
 	rings.append(PackedInt32Array([add_v.call(Vector3(0.0, H, 0.0), Vector3(0.0, 1.0, 0.0), 1.0, 0.0)]))
 	for i in rings.size() - 1:
@@ -806,20 +829,23 @@ func _build_leg(part: Part, leg: int) -> void:
 	var rad := PackedVector2Array()
 	for s in params:
 		var i := mini(int(s), radii.size() - 2)
-		rad.append(radii[i].lerp(radii[i + 1], s - i))
+		var radius := radii[i].lerp(radii[i + 1], s - i)
+		if leg >= 2:
+			radius.y += 0.012 * sin(PI * clampf(s, 0.0, 1.0))
+		rad.append(radius)
 	var front := leg < 2
 	var first := Bone.FL_UPPER + leg * 3
 	var ruff := b.ruff
 	var cb := func(pt: Part, p: Vector3, nrm: Vector3, t: float, s: float, ang: float, _cap: float) -> int:
 		var inner := maxf(0.0, -nrm.x * side)
-		var under := clampf(0.12 + 0.88 * smoothstep(0.45, 1.0, t) + 0.25 * inner
+		var under := clampf(0.12 + 0.88 * smoothstep(0.41, 0.92, t) + 0.25 * inner
 			+ (0.15 * maxf(0.0, nrm.z) if front else 0.0), 0.0, 1.0)
 		var point := 0.15 + 0.85 * smoothstep(0.1, 0.9, t)
 		var fur := (0.7 - 0.35 * t) if front else (0.95 - 0.5 * t + 0.5 * ruff * (1.0 - t))
 		if b.kittycorn:
 			# Fluffy feathers over her hooves.
 			fur = lerpf(fur, 1.0, smoothstep(0.45, 0.85, t))
-		var ao := 0.75 + 0.25 * smoothstep(0.0, 0.25, t)
+		var ao := 0.48 + 0.52 * smoothstep(0.0, 0.65, t) - 0.18 * inner
 		return pt.add(p, nrm, Region.FRONT_LEG if front else Region.REAR_LEG,
 			Vector4(under, point, fur, p.y), Vector2(ang / TAU, t), Vector2.ZERO,
 			Color(0.9, 0.0, ao, 0.0), _chain_w(s, [0.5, 1.5, 2.5], [first, first + 1, first + 2]))
@@ -835,14 +861,17 @@ func _build_paw(part: Part, leg: int) -> void:
 	var cb := func(pt: Part, d: Vector3) -> int:
 		var psi := atan2(d.x, d.z)
 		var groove := 0.0
-		for k in [-0.42, 0.0, 0.42]:
-			groove += exp(-pow(psi - k, 2.0) / 0.014)
-		var shrink := 1.0 - 0.09 * groove * smoothstep(-0.1, 0.5, d.y) * smoothstep(0.2, 0.7, d.z)
-		var p := center + Vector3(d.x * r.x, d.y * r.y, d.z * r.z) * shrink
+		for k in [-PI / 5.0, 0.0, PI / 5.0]:
+			groove += exp(-pow(psi - k, 2.0) / 0.019)
+		groove *= smoothstep(-0.82, -0.25, d.y) * smoothstep(0.21, 0.77, d.z)
+		var toe := Vector3(d.x * (1.0 + 0.11 * d.z), d.y, d.z)
+		toe.z *= 1.0 - 0.17 * groove
+		toe.y = maxf(-1.0, d.y * 1.19) if d.y < 0.0 else d.y * (1.0 - 0.18 * groove)
+		var p := center + toe * r
 		var h := Vector3(d.x / r.x, d.y / r.y, d.z / r.z).normalized()
-		var pad := smoothstep(-0.35, -0.75, d.y)
-		return pt.add(p, h, Region.PAW, Vector4(1.0, 1.0, 0.32, p.y), Vector2(d.x, d.z),
-			Vector2(0.0, pad), Color(0.25, 0.0, 1.0 if front else 0.95, 0.0), [bone, 1.0])
+		var pad := smoothstep(0.35, 0.75, -d.y)
+		return pt.add(p, h, Region.PAW, Vector4(1.0, 1.0, 0.18, p.y), Vector2(d.x, d.z),
+			Vector2(0.0, pad), Color(0.0, 0.0, (1.0 if front else 0.95) - 0.6 * groove, 0.0), [bone, 1.0])
 	_sphere(part, 12, 30, cb)
 
 
@@ -857,7 +886,7 @@ func _build_tail(part: Part) -> void:
 	var rad := PackedVector2Array()
 	for s in params:
 		var t := s / TAIL_SEGMENTS
-		var r := thick * (0.016 + 0.006 * (1.0 - smoothstep(0.0, 0.15, t))) * (1.0 - 0.3 * t)
+		var r := thick * (0.020 + 0.005 * b.tail_fluff * sin(PI * t) - 0.004 * smoothstep(0.6, 1.0, t))
 		rad.append(Vector2(r, r))
 	var mids := []
 	var bones := []
@@ -876,23 +905,40 @@ func _build_tail(part: Part) -> void:
 	_loft(part, pts, rad, params, 16, Vector3.UP, 0.5, 1.0, cb)
 
 
+## Sample the eye in model space. The outer ring sinks into the socket.
+## Lashes use the same surface, so their roots follow changes to the face sliders.
+func eye_point(index: int, uv: Vector2) -> Vector3:
+	var axis := eye_dirs[index]
+	var across := Vector3.UP.cross(axis).normalized()
+	var up := axis.cross(across)
+	var offset := (across * uv.x + up * uv.y) * re
+	var r := uv.length()
+	var cap := eye_centers[index] + offset
+	cap.z += re * (0.42 - 0.32 * r * r)
+	if r <= 0.54:
+		return cap
+	var ray := (axis + offset / Rh).normalized()
+	var socket := hc + head_surface(ray) + ray * re * (1.02 - r) * 0.46
+	return cap.lerp(socket, smoothstep(0.54, 1.13, r))
+
+
 func _build_eye(part: Part, side: float) -> void:
-	var i_side := 0 if side > 0.0 else 1
-	var c: Vector3 = eye_centers[i_side]
-	var r := re
-	var f := Vector3(side * 0.16, 0.03, 1.0).normalized()
-	var bx := Vector3.UP.cross(f).normalized()
-	var by := f.cross(bx)
-	var bone := Bone.EYE_L if side > 0.0 else Bone.EYE_R
-	var cb := func(pt: Part, q: Vector3) -> int:
-		# Eye-local unit vector: +Z looks out of the face (sphere poles hide under the lids).
-		var local := q
-		var rr := r * (1.0 + 0.07 * smoothstep(0.55, 1.0, local.z))
-		var w := bx * local.x + by * local.y + f * local.z
-		var idx := pt.add(c + w * rr, w, 0, Vector4.ZERO, Vector2.ZERO, Vector2.ZERO, Color.WHITE, [bone, 1.0])
-		pt.set_c0(idx, Vector4(local.x, local.y, local.z, side))
-		return idx
-	_sphere(part, 22, 32, cb)
+	# The cornea stays on the head. The shader moves the iris under the lids.
+	var index := 0 if side > 0.0 else 1
+	var last := PackedInt32Array()
+	for i in 9:
+		var r := float(i) / 8.0 * 1.12
+		var ring := PackedInt32Array()
+		for j in (1 if i == 0 else 36):
+			var a := TAU * j / 36.0
+			var uv := Vector2(cos(a), sin(a)) * r
+			var pt := eye_point(index, uv)
+			var idx := part.add(pt, eye_dirs[index], 0, Vector4.ZERO, uv, Vector2.ZERO, Color.WHITE, [Bone.HEAD, 1.0])
+			part.set_c0(idx, Vector4(uv.x, uv.y, 0.0, side))
+			ring.append(idx)
+		if i > 0:
+			part.connect_rings(last, ring)
+		last = ring
 
 
 func _build_nose(part: Part) -> void:
@@ -902,30 +948,30 @@ func _build_nose(part: Part) -> void:
 	var r := nose_r
 	var cb := func(pt: Part, q: Vector3) -> int:
 		var local := q   # +Z faces forward
-		var x := local.x * r.x * lerpf(0.42, 1.0, (local.y + 1.0) * 0.5)
-		var y := local.y * r.y
+		var x := local.x * r.x * lerpf(0.26, 1.23, (local.y + 1.0) * 0.5)
+		var y := local.y * r.y * (1.0 - 0.15 * maxf(local.y, 0.0))
 		var z := local.z * r.z * (1.0 if local.z > 0.0 else 0.5)
 		var w := bx * x + by * y + nf * z
 		var idx := pt.add(nose_pos + w, (bx * local.x + by * local.y + nf * local.z), 0, Vector4.ZERO,
 			Vector2.ZERO, Vector2.ZERO, Color.WHITE, [Bone.HEAD, 1.0])
 		pt.set_c0(idx, Vector4(local.x, local.y, local.z, 0.0))
 		return idx
-	_sphere(part, 10, 16, cb)
+	_sphere(part, 12, 20, cb)
 
 
 func _build_whiskers(part: Part) -> void:
-	var length := 0.075 * maxf(b.whisker_length, 0.08) * b.head_size
+	var length := 0.093 * maxf(b.whisker_length, 0.08) * b.head_size
 	for side in [1.0, -1.0]:
 		for k in 3:
-			var root_dir := Vector3(side * 0.2, -0.3 - 0.045 * k + 0.1 * flat, 0.93).normalized()
+			var root_dir := Vector3(side * (0.24 + 0.025 * k), -0.285 - 0.064 * k + 0.1 * flat, 0.93).normalized()
 			var root := hc + head_surface(root_dir) * 0.97
-			var out := Vector3(side, 0.22 - 0.16 * k, 0.25 - 0.05 * k).normalized()
+			var out := Vector3(side, 0.125 - 0.14 * k, 0.14 - 0.085 * k).normalized()
 			var pts := PackedVector3Array()
 			var rad := PackedVector2Array()
 			for j in 7:
 				var s := j / 6.0
-				pts.append(root + out * length * s + Vector3.DOWN * length * 0.18 * s * s)
-				var wr := 0.0012 * (1.0 - 0.8 * s)
+				pts.append(root + out * length * s + Vector3.DOWN * length * 0.135 * s * s)
+				var wr := 0.00079 * (1.0 - 0.85 * s)
 				rad.append(Vector2(wr, wr))
 			var cb := func(pt: Part, p: Vector3, nrm: Vector3, t: float, _s: float, _a: float, _c: float) -> int:
 				return pt.add(p, nrm, 0, Vector4.ZERO, Vector2(t, 0.0), Vector2.ZERO, Color.WHITE, [Bone.HEAD, 1.0])

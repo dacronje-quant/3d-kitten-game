@@ -21,6 +21,6 @@ void fragment() {
 	c = mix(c, c * 0.25, nost);
 	EMISSION = c * vec3(0.42, 0.36, 0.2) * (own * daylight);
 	ALBEDO = c * mix(1.0, 0.78, own * daylight);
-	ROUGHNESS = 0.32;
-	SPECULAR = 0.6;
+	ROUGHNESS = 0.38;
+	SPECULAR = 0.46;
 }
