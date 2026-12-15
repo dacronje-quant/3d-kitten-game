@@ -304,7 +304,7 @@ Mostly easy, close to the paths, so the first ten finds come quickly. #100 lives
 | 9 | **Barn Owl** | Real | ★★ | A hollow in the oak trunk, between the two lanterns (a feather there by day) | 🌙 Climb the oak at night | **Bird.** White heart-shaped face, golden back. Turns its head right round to look at her | Owls can turn their heads round to look over their backs. |
 | 10 | **Frog** | Real | ★ | On the middle stepping stone to the Sea Rock | Hop the stones: it hops ahead to the rock | **Round.** Green, wide smile, throat puffs out: ribbit | Frogs don't drink with their mouths. They soak up water through their skin. |
 | 11 | **Baku** | Legend | ★★★ | Under her bed in the cottage | Take a nap in the bed: when she wakes, it's munching a grey dream-cloud | **Quad.** Soft grey-lilac tapir with a white saddle, short trunk, star freckles. Slurps the cloud, purrs | In old stories from Japan, the baku eats bad dreams, so you can sleep tight. |
-| 100 | **Phoenix** | Legend | ★★★★ | The campfire, then the treehouse deck | Quest: **The 100th friend** (below) | **Bird** with flame ribbons for a tail (`magic_ribbon.gdshader`), scarlet and gold, glowing | In old stories, the phoenix is a fire bird that is born again from its own ashes. |
+| 100 | **Phoenix** | Legend | ★★★★ | The campfire, then the treehouse deck | Quest: **The 100th friend** (below) | The grandest **bird** of all, 2.3 m: tall and proud on a long neck, a crown of five flame plumes, a flame mane, wings raised high like the rising sun and a long train of flame plumes with glowing eyes; crimson to gold, glowing | In old stories, the phoenix is a fire bird that is born again from its own ashes. |
 
 ### Beach Bay (10)
 
@@ -461,7 +461,7 @@ Each one is a few steps, each step saved as it's done. The hint chips show the *
 | 79 | **Where the qilin walks** (Jungle Forest) | 🌅 1. Climb the temple at sunset. 2. Ride the zip line down: golden flowers bloom on the ground under her as she flies. 3. Where she lands, the qilin stands in the flowers and bows | **Flower Crown of the Qilin** (hat) |
 | 87 | **Fly with Pegasus** (Sky Castle) | 1. Put on any wings. 2. Fly up beside Pegasus: it slows down, and they fly one loop together. 3. It lands in Kittycorn's garden. No wings? At sunset it lands on top of the rainbow slide for a moment | **Pegasus** sea friend skin (a winged white horse, for the seahorse ride) |
 | 99 | **The island that wasn't there** (Whisker Sea) | 🌅 1. A small sandbank with one palm appears between Beach Bay and Mushroom Forest. 2. Land on it and meow three times. 3. The "island" yawns and lifts its head: it's a giant turtle. It gives her a slow ride round, then goes back to sleep (and is there every sunset after) | **Zaratan** ride: she can call it from the ride picker |
-| 100 | **The 100th friend** (Home Meadow) | 1. Find the other 99. 2. 🌅 At sunset the campfire flares gold and a phoenix chick rises out of it. 3. It flies up and lands on the treehouse deck; climb or fly up to it | **Phoenix Wings** (back) and the gold book cover |
+| 100 | **The 100th friend** (Home Meadow) | 1. Find the other 99. 2. 🌅 At sunset the campfire flares gold and the phoenix rises out of it. 3. It flies up and lands on the treehouse deck; climb or fly up to it | **Phoenix Wings** (back) and the gold book cover |
 
 ### Counts
 

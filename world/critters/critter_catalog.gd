@@ -421,7 +421,7 @@ const ALL: Array[Dictionary] = [
 		"hides": "A fourth sandbank with one palm tree, between Beach Bay and Mushroom Forest. It isn't on the map",
 		"find": "Quest: The island that wasn't there (below)",
 		"fact": "Old sailors' stories tell of a turtle so big that sailors landed on it, thinking it was an island!"},
-	{"id": "phoenix", "n": 100, "name": "Phoenix", "kind": LEGEND, "stars": 4, "place": "home_meadow", "size": 2.0,
+	{"id": "phoenix", "n": 100, "name": "Phoenix", "kind": LEGEND, "stars": 4, "place": "home_meadow", "size": 2.3,
 		"hides": "The campfire, then the treehouse deck",
 		"find": "Quest: The 100th friend (below)",
 		"fact": "In old stories, the phoenix is a fire bird that is born again from its own ashes."},

@@ -365,41 +365,162 @@ static func baku(k: CritterKit) -> void:
 
 
 static func phoenix(k: CritterKit) -> void:
-	var red := Color("#f03c2c")
-	var gold := Color("#ffca3c")
-	var b := k.bird({"r": 0.32, "leg": 0.14, "col": K.glow(red, 0.25), "belly": K.glow(Color("#ff9b3c"), 0.3), "upright": 0.5,
-		"head": 0.2, "beak_col": Color("#ffd36a"), "beak_len": 0.1, "wing_col": K.glow(red, 0.3), "wing_tip": K.glow(gold, 0.6),
-		"open": 1.0, "span": 1.0, "chord": 0.55, "feathers": 5, "tail": 0.0, "leg_col": Color("#ffb347"),
-		"face": {"iris": Color("#ff9a00")}})
+	# The 100th friend, so the grandest of all: a tall fire bird with her chest out on a
+	# long neck, a crown of flame plumes, wings raised high like the rising sun and a
+	# long train of flame feathers sweeping out behind her.
+	var crimson := Color("#b8102c")
+	var red := Color("#ec3424")
+	var orange := Color("#ff7c1c")
+	var gold := Color("#ffc23a")
+	var flame := Color("#fff0a0")
+	var neck := 0.22
+	var b := k.bird({"r": 0.25, "leg": 0.24, "leg_r": 0.022, "col": K.glow(red, 0.16), "belly": K.glow(orange, 0.32),
+		"upright": 0.82, "shape": Vector3(0.78, 1.0, 1.42), "head": 0.17, "neck": neck,
+		"head_col": K.glow(Color("#f04a2a"), 0.18), "head_under": K.glow(gold, 0.36),
+		"beak": "hook", "beak_col": Color("#ffd65a"), "beak_len": 0.085, "beak_r": 0.21,
+		"wings": false, "tail": 0.0, "leg_col": Color("#e9a23c"),
+		"face": {"iris": Color("#ff8a00"), "eye": 0.25}})
+	var body := k.part("body")
 	var h := k.part("head")
 	var hc: Vector3 = b.head
 	var hr: float = b.hr
-	for i in 3:
-		var a := (i - 1) * 0.4
-		var pts := K.curve(hc + Vector3(0, hr * 0.8, -hr * 0.1), hc + Vector3(sin(a) * 0.05, hr * 1.5, -hr * 0.4), hc + Vector3(sin(a) * 0.12, hr * 1.75, -hr * 0.95), 5)
-		K.chain(h, pts, 0.03, 0.014, K.glow(gold, 0.6), K.NONE, 7)
-		K.blob(h, pts[-1], Vector3(0.03, 0.045, 0.03), K.glow(gold, 0.9), K.NONE, Basis.IDENTITY, 4, 7)
-	# A golden gorget, swept cheek plumes and sunlit shoulder feathers.
-	K.paint(k.part("body"), b.body_rng, b.c, b.r, Vector3(0, 0, 1), 1.04, gold, b.tilt)
+	var neck_at: Vector3 = hc - Vector3(0, hr * 0.7 + neck, hr * 0.35)
+	# A golden breast and temples, and flames streaming back from her face.
+	K.paint(body, b.body_rng, b.c, b.r, Vector3(0, 0.1, 1), 0.85, K.glow(gold.lerp(orange, 0.35), 0.4), b.tilt)
 	for sx: float in [-1.0, 1.0]:
-		K.paint(h, b.head_rng, hc, b.head_r, Vector3(0.52 * sx, 0.16, 0.84), 0.53, Color("#a81235"))
-		for i in 3:
-			var cheek := hc + Vector3(0.16 * sx, 0.017 - 0.032 * i, 0.035)
-			K.vane(h, cheek, Vector3(0.108 * sx, 0.061 - 0.042 * i, -0.22), Vector3.RIGHT * sx, 0.049, 0.027, red, gold)
-		var wing := k.part("wing_r" if sx > 0 else "wing_l")
-		for i in 6:
-			var at: Vector3 = b.c + b.wing_at * Vector3(sx, 1, 1) + Vector3(sx * 0.055, 0.068, -0.023 * i)
-			var dir := Vector3(sx, 0.38 - i * 0.081, 0.06 - 0.17 * i).normalized()
-			K.vane(wing, at, dir * (0.48 - i * 0.024), Vector3.UP, 0.093, 0.029, Color("#d32b2c"), K.glow(gold, 0.49), 0.19)
+		K.paint(h, b.head_rng, hc, b.head_r, Vector3(0.85 * sx, 0.3, -0.25), 0.55, K.glow(gold, 0.45))
+		for i in 2:
+			var at := hc + Vector3(0.12 * sx, 0.035 - 0.05 * i, -0.03)
+			K.vane(h, at, Vector3(0.07 * sx, 0.07 - 0.05 * i, -0.26 + 0.05 * i), Vector3(sx, 0.3, 0), 0.04, 0.014,
+				K.glow(orange, 0.4), K.glow(flame, 0.9), 0.12)
+	# A crown of five flame plumes, the middle one tallest, over a swept-back crest.
 	for i in 5:
-		var d := Vector3((i - 2) * 0.27, -0.08, 1)
-		var hit := K.on_blob(b.c, b.r, d, b.tilt)
-		K.vane(k.part("body"), hit[0], Vector3(0.015 * (i - 2), -0.183 + 0.025 * absi(i - 2), 0.014), hit[1], 0.052, 0.024, gold, Color("#ff7530"), 0.035)
+		var a := (i - 2) * 0.32
+		var top := hc + Vector3(sin(a) * 0.03, hr * 0.82, -hr * 0.12)
+		var rise := 0.4 - 0.06 * absi(i - 2)
+		var pts := K.curve(top, top + Vector3(sin(a) * 0.08, rise * 0.6, 0.02), top + Vector3(sin(a) * 0.19, rise, -0.16), 7)
+		K.sweep(h, pts, K.taper(pts.size(), 0.016, 0.008), K.glow(gold, 0.55), K.NONE, 6)
+		var tip_dir: Vector3 = (pts[-1] - pts[-2]).normalized()
+		K.vane(h, pts[-1] - tip_dir * 0.02, tip_dir * 0.19, Vector3(sin(a), 0, 1).normalized(), 0.038, 0.012,
+			K.glow(gold, 0.7), K.glow(flame, 1.0), 0.05)
+	for i in 3:
+		var at := hc + Vector3(0, hr * (0.78 - 0.22 * i), -hr * (0.35 + 0.28 * i))
+		K.vane(h, at, Vector3(0, 0.13 - 0.04 * i, -0.2), Vector3.RIGHT, 0.06, 0.016, K.glow(red, 0.3), K.glow(gold, 0.8), 0.1)
+	# A proud chest: broad up top, slimmer at the waist.
+	for i in range(b.body_rng.x, b.body_rng.y):
+		var q: Vector3 = body.verts[i] - b.c
+		var low := smoothstep(0.05, -0.3, q.y)
+		var chest := smoothstep(-0.05, 0.25, q.y) * smoothstep(-0.1, 0.2, q.z)
+		var sc := Vector3(1.0 - 0.3 * low + 0.1 * chest, 1.0, 1.0 - 0.22 * low)
+		body.verts[i] = b.c + q * sc + Vector3(0, 0, 0.05 * chest)
+		body.normals[i] = (body.normals[i] / sc).normalized()
+	# A mane of flame hackles in two rings hides her neck and flares over her shoulders.
+	for ring in 2:
+		var count := 11 if ring == 0 else 9
+		for i in count:
+			var a := TAU * (i + 0.5 * ring) / count
+			var out := Vector3(sin(a), 0, cos(a))
+			var at := neck_at.lerp(hc, 0.45 + 0.3 * ring) + out * 0.06
+			var len := 0.3 - 0.08 * ring
+			K.vane(h, at, out * len * (0.62 - 0.2 * ring) + Vector3.DOWN * len, out, 0.075 - 0.01 * ring, 0.018,
+				K.glow(crimson.lerp(red, 0.5 * ring), 0.25), K.glow(gold.lerp(flame, 0.3 * ring), 0.65), 0.14)
+	# Wings held up high: the flight feathers fan out from straight up at the wrist to out
+	# and down by her shoulder, with two rows of coverts over their roots.
+	for sx: float in [-1.0, 1.0]:
+		var wname := "wing_r" if sx > 0 else "wing_l"
+		var wing := k.part(wname)
+		var sh: Vector3 = b.c + b.tilt * (b.wing_at * Vector3(sx, 1, 1)) + Vector3(-0.02 * sx, 0.07, -0.04)
+		k.pivot(wname, sh)
+		var out := Vector3(sx, 0, -0.32).normalized()
+		var up := Vector3(0, 1, -0.18).normalized()
+		var face := out.cross(up) * sx
+		var arm := K.smooth([sh, sh + out * 0.22 + up * 0.22, sh + out * 0.46 + up * 0.54], 4)
+		var edge := []
+		for p: Vector3 in arm:
+			edge.append(p + face * 0.012)
+		K.sweep(wing, edge, K.taper(edge.size(), 0.055, 0.028), K.glow(crimson, 0.18), K.glow(red, 0.3), 10)
+		# [count, length, lift off the wing, root colour, tip colour, half width, fan from, fan to, arch]
+		var rows := [[8, 1.0, 0.0, crimson, gold, 0.105, 1.28, -0.62, 0.03], [6, 0.5, 0.045, crimson, gold, 0.1, 1.12, -0.5, 0.04]]
+		for row: Array in rows:
+			var count: int = row[0]
+			for i in count:
+				var f := float(i) / (count - 1)
+				var root: Vector3 = _along(arm, lerpf(1.0, 0.1, f)) + face * (row[2] + 0.006 * i)
+				var ang := lerpf(row[6], row[7], f)
+				var dir := (out * cos(ang) + up * sin(ang)).normalized()
+				var len: float = lerpf(0.86, 0.52, f) * (0.9 if i == 0 else 1.0) * row[1]
+				var root_col: Color = (row[3] as Color).lerp(orange, 0.45 * (1.0 - f))
+				var tip_col: Color = (row[4] as Color).lerp(flame, 0.3 * (1.0 - f))
+				K.vane(wing, root, dir * len, face, row[5], 0.016, K.glow(root_col, 0.2), K.glow(tip_col, 0.75), row[8])
+	# Tail coverts, then a long train of flame plumes, each with a glowing eye.
 	var t := k.part("tail")
+	var p0: Vector3 = b.tail
 	for i in 5:
 		var a := (i - 2) * 0.3
-		var p0: Vector3 = b.tail
-		var pts := K.curve(p0, p0 + Vector3(sin(a) * 0.25, -0.2, -0.3), p0 + Vector3(sin(a) * 0.55, -0.12 + absf(i - 2) * 0.08, -0.75 - (2 - absi(i - 2)) * 0.12), 8)
-		var col := K.glow(red.lerp(gold, 0.15 + (i % 2) * 0.6), 0.7)
-		K.sweep(t, pts, K.swell(pts.size(), 0.04, 0.072, 0.027, 0.64), col, K.glow(gold, 0.52), 11)
-		K.blob(t, pts[-1] + (pts[-1] - pts[-2]).normalized() * 0.04, Vector3(0.04, 0.07, 0.04), K.glow(gold, 1.0), K.NONE, K.frame(pts[-1] - pts[-2], Vector3.UP), 4, 7)
+		K.vane(t, p0 + Vector3(sin(a) * 0.04, 0.03, 0.02), Vector3(sin(a) * 0.12, -0.08, -0.34), Vector3(0, 1, 0.3).normalized(),
+			0.07, 0.018, K.glow(red, 0.2), K.glow(gold, 0.7), 0.06)
+	for i in 7:
+		var a := (i - 3) * 0.3
+		var len := 1.2 + (3 - absi(i - 3)) * 0.05
+		var lift := 0.018 * (3 - absi(i - 3))
+		var pts := K.smooth([p0, p0 + Vector3(sin(a) * 0.1, 0.06, -0.3), p0 + Vector3(sin(a) * 0.34, 0.16 + lift - p0.y, -0.62 * len),
+			p0 + Vector3(sin(a) * 0.55, 0.06 + lift - p0.y, -0.86 * len), p0 + Vector3(sin(a) * 0.66, 0.2 + 0.07 * (i % 2) + lift - p0.y, -len)], 3)
+		var n := pts.size()
+		var w := K.swell(n, 0.024, 0.105, 0.006, 0.74)
+		var d := K.taper(n, 0.016, 0.007)
+		_plume(t, pts, w, d, K.glow(crimson, 0.25), K.glow(orange, 0.45), K.glow(gold.lerp(flame, 0.4), 0.9))
+		var at: Vector3 = _along(pts, 0.74)
+		var fb := K.frame(_along(pts, 0.76) - _along(pts, 0.72), Vector3.UP)
+		K.blob(t, at + fb.z * 0.01, Vector3(0.08, 0.12, 0.012), K.glow(gold.lerp(flame, 0.3), 0.9), K.NONE, fb, 4, 8)
+		K.blob(t, at + fb.z * 0.017, Vector3(0.056, 0.084, 0.011), K.glow(orange, 0.5), K.NONE, fb, 4, 8)
+		K.blob(t, at + fb.z * 0.024, Vector3(0.032, 0.048, 0.01), K.glow(Color("#9c0c28"), 0.3), K.NONE, fb, 4, 8)
+
+
+## The point `f` of the way along a line of points.
+static func _along(pts: Array, f: float) -> Vector3:
+	var x := clampf(f, 0.0, 1.0) * (pts.size() - 1)
+	var i := mini(int(x), pts.size() - 2)
+	return (pts[i] as Vector3).lerp(pts[i + 1], x - i)
+
+
+## A flat, curving flame plume through `pts`: `w` wide and `d` thick at each point, its
+## flat side turned towards `face`. Shaded with a feather's shaft and barbs.
+static func _plume(m: MeshKit, pts: Array, w: Array, d: Array, col: Color, mid: Color, tip: Color, face := Vector3.UP, sides := 8) -> void:
+	var part := m as CritterKit.AnimalPart
+	var n := pts.size()
+	var base := m.verts.size()
+	part.detail.resize(base)
+	var side := Vector3.ZERO
+	var first := Vector3.ZERO
+	var last := Vector3.ZERO
+	for i in n:
+		var tan: Vector3 = ((pts[mini(i + 1, n - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		var s := tan.cross(face)
+		if s.length() > 0.05:
+			side = s.normalized()
+		var up := side.cross(tan).normalized()
+		var f := float(i) / (n - 1)
+		var c := col.lerp(mid, smoothstep(0.0, 0.55, f)).lerp(tip, smoothstep(0.6, 1.0, f))
+		for j in sides:
+			var phi := TAU * j / sides
+			var r := Vector2(cos(phi), sin(phi))
+			m.add_vertex(pts[i] + side * r.x * w[i] + up * r.y * d[i], (side * r.x / w[i] + up * r.y / d[i]).normalized(), c)
+			part.detail.append(Vector2(r.x, 1.0 + f))
+		if i == 0:
+			first = -tan
+		last = tan
+	for i in n - 1:
+		for j in sides:
+			var a := base + i * sides + j
+			var bb := base + i * sides + (j + 1) % sides
+			var out := m.normals[a] + m.normals[bb + sides]
+			m.add_tri_idx(a, bb, bb + sides, out)
+			m.add_tri_idx(a, bb + sides, a + sides, out)
+	var cap0 := m.add_vertex(pts[0], first, col)
+	part.detail.append(Vector2(0, 1.0))
+	var cap1 := m.add_vertex(pts[-1], last, tip)
+	part.detail.append(Vector2(0, 2.0))
+	var end := base + (n - 1) * sides
+	for j in sides:
+		m.add_tri_idx(cap0, base + j, base + (j + 1) % sides, first)
+		m.add_tri_idx(cap1, end + j, end + (j + 1) % sides, last)
