@@ -271,6 +271,10 @@ func _skin_colors(base_a: Color, base_b: Color) -> Array[Color]:
 
 func _build_model() -> void:
 	_model = SeaFriendModel.new(kind, skin, SKIN_PALETTES.get(skin, []))
+	# At cruise height their short snouts and smiles should clear the water.
+	# The wake stays at sea level and the seat moves with the model.
+	if kind in ["dolphin", "narwhal", "whale", "orca"]:
+		_model.position.y = 0.25
 	add_child(_model, false, Node.INTERNAL_MODE_BACK)
 	if kind in ["whale", "orca"]:
 		_make_spout(_model.spout, 40 if kind == "whale" else 36)

@@ -847,14 +847,14 @@ func _show_dolphin_hint() -> void:
 	hint.global_position = dock.global_transform * Vector3(2.5, 0.0, -dock.length - 2.0)
 	var friend := SeaFriendModel.new("dolphin", "classic", [])
 	hint.add_child(friend)
-	friend.position = Vector3(3.0, -0.29, 0)
+	friend.position = Vector3(3.0, -0.13, 0)
 	friend.rotation.y = PI
 	friend.scale = Vector3.ONE * 0.84
 	var tw := hint.create_tween().set_loops()
 	tw.tween_property(hint, "rotation:y", TAU, 6.0).from(0.0)
 	var bob := friend.create_tween().set_loops()
 	bob.tween_property(friend, "position:y", 0.015, 0.8).set_trans(Tween.TRANS_SINE)
-	bob.tween_property(friend, "position:y", -0.29, 0.8).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(friend, "position:y", -0.13, 0.8).set_trans(Tween.TRANS_SINE)
 	var swim := friend.create_tween().set_loops()
 	swim.tween_method(friend.stroke, 0.0, TAU, 1.2)
 

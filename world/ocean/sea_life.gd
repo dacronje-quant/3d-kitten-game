@@ -499,11 +499,11 @@ func _process(delta: float) -> void:
 		var vz := cos(a) * rz * float(d.speed)
 		var yaw := atan2(vx, vz)
 		var cyc := fmod(_t + float(d.phase) * 1.8, float(d.leap_period))
-		var y := -0.35 + sin(_t * 2.5 + float(d.phase)) * 0.08
+		var y := -0.12 + sin(_t * 2.5 + float(d.phase)) * 0.08
 		var pitch := 0.0
 		if cyc < 1.35:
 			var u := cyc / 1.35
-			y = -0.35 + sin(u * PI) * 2.35
+			y = -0.12 + sin(u * PI) * 2.35
 			pitch = -cos(u * PI) * 0.55
 			if u > 0.85 and _t - float(d.last_splash) > 2.5 and dist < 50.0:
 				d.last_splash = _t
@@ -544,7 +544,7 @@ func _process(delta: float) -> void:
 		var z := sin(a) * rad
 		var vx := -sin(a) * rad * float(w.speed)
 		var vz := cos(a) * rad * float(w.speed)
-		node.position = Vector3(x, -0.55 + sin(_t * 0.8 + float(w.phase)) * 0.22, z)
+		node.position = Vector3(x, -0.16 + sin(_t * 0.8 + float(w.phase)) * 0.14, z)
 		node.rotation.y = atan2(vx, vz)
 		w.spout_t = float(w.spout_t) - delta
 		if float(w.spout_t) <= 0.0:
