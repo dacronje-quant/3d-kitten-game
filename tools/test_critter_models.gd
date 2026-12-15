@@ -19,6 +19,7 @@ func _check(ok: bool, issue: String) -> void:
 
 
 func _run() -> void:
+	_check_cancelled_load()
 	var book = load("res://world/ui/pictures.res")
 	var actor = load("res://world/critters/critter.gd")
 	var ids := {}
@@ -81,3 +82,16 @@ func _run() -> void:
 	_check(ids.size() == 100, "roster size")
 	print("%d critters, %d surfaces, %d vertices, %d failures" % [ids.size(), surfaces, total, failures])
 	quit(1 if failures else 0)
+
+
+func _check_cancelled_load() -> void:
+	var island = load("res://world/islands/island.gd").new()
+	var parent := Node3D.new()
+	var pending := CritterModels.build("octopus")
+	var placed := CritterModels.build("pelican")
+	island._critter_models = {"octopus": pending, "pelican": placed}
+	parent.add_child(placed)
+	island.free()
+	_check(not is_instance_valid(pending), "model leaked on cancelled arrival")
+	_check(is_instance_valid(placed), "placed model freed on cancelled arrival")
+	parent.free()

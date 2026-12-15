@@ -871,6 +871,7 @@ func _spawn_critters() -> void:
 		for id in ids:
 			built[id] = CritterModels.build(id), "critters")
 	if not is_inside_tree():
+		CritterModels.free_unplaced(built)
 		return
 	var root := Node3D.new()
 	root.name = "Critters"

@@ -19,3 +19,12 @@ static func build(id: String) -> Node3D:
 	var node := k.finish(info.get("size", 1.0))
 	node.set_meta("verts", k.vertex_count())
 	return node
+
+
+## A cancelled load can leave worker-built nodes outside the scene tree.
+## Dropping a Dictionary of Nodes does not free them.
+static func free_unplaced(models: Dictionary) -> void:
+	for m: Node3D in models.values():
+		if is_instance_valid(m) and m.get_parent() == null:
+			m.free()
+	models.clear()
