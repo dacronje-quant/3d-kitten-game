@@ -21,10 +21,37 @@ float grain(vec3 p) {
 	return fract((p.x + p.y) * p.z) - 0.5;
 }
 
+// Follow the coat away from the centre of the face. Use two lengths of
+// tapered locks. The fine layer fades first as the animal recedes.
+float nap(vec3 p, float pixel) {
+	p.x *= 1.0 + 0.38 * p.y;
+	p.z -= 0.41 * p.y;
+	p.xz += sin(p.y * 17.0 + p.zx * 8.0) * 0.003;
+	vec3 lock = p * vec3(71.0, 17.0, 66.0);
+	float w = fract(lock.y);
+	float low = mix(grain(floor(lock)), grain(floor(lock) + vec3(0.0, 1.0, 0.0)), smoothstep(0.0, 1.0, w));
+	float hair = grain(floor(p * vec3(208.0, 31.0, 181.0)));
+	return low * 0.19 * (1.0 - smoothstep(0.005, 0.021, pixel))
+		+ hair * 0.26 * (1.0 - smoothstep(0.002, 0.009, pixel));
+}
+
+// Each flight feather has a local shaft and paired rows of swept barbs.
+// Filter both features in feather space so they never sparkle during flaps.
+float plume(vec2 st, float footprint) {
+	float x = abs(st.x);
+	float t = st.y - 1.0;
+	float shaft = 1.0 - smoothstep(0.016, 0.064 + footprint, x + t * 0.026);
+	float barb = cos(113.0 * (t - x * (0.16 + 0.09 * x)));
+	float tip = 1.0 - smoothstep(0.63, 0.97, t);
+	return shaft * tip * 0.39 * (1.0 - smoothstep(0.04, 0.24, footprint))
+		+ 0.095 * barb * (1.0 - smoothstep(0.012, 0.055, footprint));
+}
+
 void fragment() {
 	int finish = int(UV.x + 0.5);
 	float ao = UV.y > 0.0 ? UV.y : 1.0;  // Habitat props share this shader without UVs.
-	float aa = clamp(length(fwidth(UV2)) * 0.44, 0.009, 0.16);
+	float footprint = length(fwidth(UV2));
+	float aa = clamp(footprint * 0.44, 0.009, 0.16);
 	float pixel = length(fwidth(rest));
 	float top = smoothstep(-0.91, 0.88, up);
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -41,15 +68,16 @@ void fragment() {
 		SPECULAR = 0.075;
 	} else {
 		if (finish <= 1) {
-			// Short strokes follow the nap. Filter them out at book-icon size.
-			vec3 p = rest * vec3(166.0, 45.0, 145.0);
-			p.x += 0.17 * p.z + 0.5 * p.y;
-			float fluff = grain(floor(p)) + 0.64 * grain(floor(p * 1.83));
-			col *= 1.0 + 0.18 * fluff * (1.0 - smoothstep(0.003, 0.012, pixel));
-			if (finish == 1) {
-				gloss = 0.2;
-				col += sheen * vec3(0.013, 0.021, 0.048);
+			if (finish == 1 && UV2.y > 0.5) {
+				float feather = plume(UV2, footprint);
+				col += feather * (col + vec3(0.065));
+				gloss = 0.34;
+			} else {
+				col *= 1.0 + nap(rest, pixel);
+				gloss = finish == 1 ? 0.21 : 0.06;
 			}
+			// Warm light through fine guard hairs on the sunward edge.
+			col += vec3(0.065, 0.052, 0.042) * sheen * (0.45 + 0.55 * top);
 		} else if (finish == 2) {
 			vec2 p = vec2((rest.x + rest.z) * 23.0, rest.y * 30.0);
 			p.x += 0.5 * mod(floor(p.y), 2.0);
@@ -60,8 +88,9 @@ void fragment() {
 		} else {
 			gloss = finish == 6 ? 0.4 : 0.65;
 			if (finish == 4) {
-				col += sheen * vec3(0.05, 0.06, 0.085);
-				gloss = 0.82;
+				// Cool grazing reflections on chitin, warmer towards the light.
+				col += sheen * mix(vec3(0.028, 0.09, 0.17), vec3(0.13, 0.08, 0.06), top);
+				gloss = 0.76;
 			}
 			if (finish == 5) {
 				col += col * edge * 0.3 + vec3(0.13, 0.07, 0.093) * sheen;

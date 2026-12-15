@@ -199,9 +199,9 @@ music muffled behind it.
 - **They never block anything.** No critter stands on a climb pad, in a doorway, on a slide
   or on a race mat. Each one claims its patch of ground like any prop (`Island._plan_ground`,
   `_taken`, `KittenCrowd.avoid`).
-- **Toy size.** Small animals are made bigger so a child can see them: a ladybug is 25 cm,
-  a mouse 30 cm, a snail 30 cm. Big ones are a little smaller than life: the elephant calf
-  is 2 m and the whale shark 12 m. Her kitten is 1 m.
+- **Toy size.** Small animals are big enough to spot next to the 1 m kitten. Along
+  their longest axis the ladybug measures 47 cm, the mouse 43 cm and the snail 50 cm.
+  The elephant calf measures 1.8 m and the whale shark 12 m.
 - **Befriended, not caught.** No nets, cages or jars anywhere. She takes a photo and makes a
   friend.
 
@@ -638,7 +638,9 @@ Where the build differs from the plan above, and what is still to do.
   the eyes, paw shapes, feather layers and other details fit the existing budgets
   of 3,500 / 5,000 / 6,000 / 8,000 vertices by rarity, multiplied by group size.
 - **Appearance** — `critter.gdshader` uses the first UV channel for the surface
-  type and baked contact shading. The second carries the eye coordinates.
+  type and baked contact shading. The second carries local coordinates for
+  eyes and flight feathers. Feather coordinates run across the vane in X and
+  from 1 at the base to 2 at the tip in Y. Plain down uses zero for both.
   Vertex colours still hold markings and night glow. Keep the finish values
   in the shader in sync with `CritterKit.Finish`.
 - **Pictures** — The book uses a saved portrait on the cards and a live model

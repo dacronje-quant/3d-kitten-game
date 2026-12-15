@@ -20,13 +20,13 @@ const FINE_RINGS := 14
 const FINE_SEGS := 24
 
 ## Keep detail on the original animated surface. UV stores the finish and contact shade,
-## UV2 is the cornea coordinate. This leaves COLOR.a free for the existing night lights.
+## UV2 holds local coordinates for corneas and flight feathers. This leaves COLOR.a free for the existing night lights.
 enum Finish { FUR, DOWN, SCALE, SATIN, SHELL, JELLY, LEATHER, EYE, BEAD }
 
 class AnimalPart extends MeshKit:
 	var finish: int
 	var surface := PackedVector2Array()
-	var lens := PackedVector2Array()
+	var detail := PackedVector2Array()
 	var volumes: Array[Transform3D] = []
 
 	func fill(to: int, kind: int) -> void:
@@ -41,7 +41,7 @@ class AnimalPart extends MeshKit:
 
 	func bake(occluders: Array[Transform3D]) -> ArrayMesh:
 		fill(verts.size(), finish)
-		lens.resize(verts.size())
+		detail.resize(verts.size())
 		# Broad body and head volumes shade the nearby limbs, ears and neck in
 		# the rest pose. No light maps or extra passes on mobile.
 		for i in verts.size():
@@ -64,7 +64,7 @@ class AnimalPart extends MeshKit:
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_TEX_UV] = surface
-		arrays[Mesh.ARRAY_TEX_UV2] = lens
+		arrays[Mesh.ARRAY_TEX_UV2] = detail
 		arrays[Mesh.ARRAY_INDEX] = indices
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -345,7 +345,7 @@ static func _lens(m: MeshKit, at: Vector3, out: Vector3, r: float, iris: Color, 
 	var rings := 6 if small else 8
 	var part_mesh := m as AnimalPart
 	var start := m.verts.size()
-	part_mesh.lens.resize(start)
+	part_mesh.detail.resize(start)
 	for i in rings + 1:
 		var angle := PI * i / rings
 		var rad := sin(angle)
@@ -354,10 +354,14 @@ static func _lens(m: MeshKit, at: Vector3, out: Vector3, r: float, iris: Color, 
 			var a := TAU * j / sides
 			var dir := Vector2(cos(a), sin(a))
 			var xy := dir * rad
-			var p := right * xy.x + up * (xy.y + 0.045 * xy.x * absf(xy.x) * signf(o.x))
+			# Slightly lift the outer corners and taper the upper lid on furry faces.
+			var lid := 1.0
+			if not small and part_mesh.finish in [Finish.FUR, Finish.DOWN]:
+				lid -= 0.055 + 0.15 * xy.x * xy.x
+			var p := right * xy.x + up * (xy.y * lid + 0.045 * xy.x * absf(xy.x) * signf(o.x))
 			var pos := p * 1.18 + o * (depth * 0.67 + 0.16)
 			m.add_vertex(at + pos * r, (p + o * depth * 1.4).normalized(), iris)
-			part_mesh.lens.append(dir * (rad if depth >= 0.0 else 1.0 - depth))
+			part_mesh.detail.append(dir * (rad if depth >= 0.0 else 1.0 - depth))
 	for i in range(1, rings + 1):
 		for j in sides:
 			var v := start + (i - 1) * sides + j
@@ -413,6 +417,10 @@ static func nose(m: MeshKit, at: Vector3, r: float, col := Color(0.25, 0.16, 0.1
 	var span := blob(m, at, Vector3(r * 1.26, r * 0.89, r * 0.76), col, col.darkened(0.29), Basis.IDENTITY, 7, 12)
 	for i in range(span.x, span.y):
 		var p := m.verts[i] - at
+		var pit := Vector2(absf(p.x) / r - 0.60, p.y / r + 0.08)
+		var nostril := (1.0 - smoothstep(0.14, 0.52, pit.length())) * smoothstep(0.0, 0.45, p.z / r)
+		m.verts[i].z -= r * nostril * 0.15
+		m.colors[i] = m.colors[i].darkened(0.55 * nostril)
 		m.verts[i].x += p.x * p.y * 0.41 / r
 		m.normals[i] = (m.normals[i] - Vector3.UP * absf(p.x) * 0.25 / r).normalized()
 	(m as AnimalPart).coat(span.x, Finish.LEATHER)
@@ -442,12 +450,30 @@ static func face(m: MeshKit, c: Vector3, hr: float, o: Dictionary = {}) -> void:
 	var ex: float = o.get("eye_x", 0.42) * hr
 	var ey: float = y0 + o.get("eye_y", 0.15) * hr
 	var ez: float = front(r, ex, ey) - er * o.get("sink", 0.41)
-	if o.get("eyes", true):
+	# Tint the skin itself. This follows the cheek in profile and keeps the
+	# soft eye socket visible even when a portrait is only a few pixels high.
+	var want_eyes: bool = o.get("eyes", true)
+	var want_blush: bool = o.get("blush", true)
+	var bx: float = hr * o.get("blush_x", 0.6)
+	var by := y0 - hr * 0.17
+	var cheek := Vector3(bx, by, front(r, bx, by))
+	var orbit := Vector3(ex, ey, ez)
+	for i in m.verts.size():
+		var p := m.verts[i] - c
+		if p.z < 0.0 or m.normals[i].z <= 0.0:
+			continue
+		p.x = absf(p.x)
+		var tint := m.colors[i]
+		if want_eyes:
+			var shade := 1.0 - smoothstep(er * 0.85, er * 1.72, p.distance_to(orbit))
+			tint = tint.darkened(shade * 0.26)
+		if want_blush:
+			var d := (p - cheek) * Vector3(0.83, 1.48, 0.7)
+			var warmth := 1.0 - smoothstep(0.045 * hr, 0.33 * hr, d.length())
+			tint = tint.lerp(Color(1.0, 0.47, 0.48, tint.a), warmth * 0.54)
+		m.colors[i] = tint
+	if want_eyes:
 		eyes(m, c + Vector3(ex, ey, ez), er, o.get("iris", Color(0.36, 0.24, 0.14)), o.get("look", 0.35), o.get("big", true), c.x)
-	if o.get("blush", true):
-		var bx: float = hr * o.get("blush_x", 0.6)
-		var by: float = y0 - hr * 0.17
-		blush(m, c + Vector3(bx, by, front(r, bx, by) - hr * 0.06), hr * 0.15, c.x)
 	if o.get("smile", true):
 		var w: float = hr * o.get("smile_w", 0.36)
 		var col: Color = o.get("mouth_col", INK)
@@ -514,9 +540,12 @@ static func _ear(m: MeshKit, at: Vector3, b: Basis, h: float, w: float, col: Col
 			var n := Vector3(cos(a) / width, sin(a) * w * 2.0 / h, 0) * tangent.y - Vector3.BACK * tangent.x
 			if v.x == 0.0:
 				n = Vector3.FORWARD if i == 0 else Vector3.BACK
-			var c := col.lightened(0.085) if i in [4, 5] else col
+			var c := col.lightened(0.12) if i in [4, 5] else col
 			if i >= 6:
-				c = lining.darkened(0.13 if i == 6 else 0.0).lightened(maxf(0.0, y) * 0.26)
+				# Recessed concha at the base, warm thin skin towards the tip.
+				var hollow := (0.14 if i == 6 else 0.0) + 0.23 * smoothstep(0.32, 0.82, -y)
+				c = lining.darkened(hollow).lightened(maxf(0.0, y) * 0.32)
+				p.z -= 0.14 * w * (1.0 - v.x)
 			m.add_vertex(at + b * p, b * n.normalized(), c)
 		if i == 0:
 			continue
@@ -685,13 +714,15 @@ static func fluffy(m: MeshKit, pts: Array, r: float, col: Color, tip := NONE, ro
 ## Curve the ankle back and give the haunches more weight than the shins.
 static func _shank(m: MeshKit, hip: Vector3, ankle: Vector3, r: float, col: Color, hoof: bool) -> void:
 	var hind := hip.z < 0.0
-	var axis := Vector3.BACK * minf(r, ankle.distance_to(hip) * 0.24)
+	var axis := Vector3.BACK * minf(1.35 * r, ankle.distance_to(hip) * 0.31)
 	var knee := hip.lerp(ankle, 0.37) + axis * (0.65 if hind else -0.16)
 	var hock := hip.lerp(ankle, 0.74) - axis * (0.52 if hind else 0.18)
 	var line := smooth([hip, knee, hock, ankle], 2)
-	var thick := 1.55 if hind else 1.23
-	var thin := 0.68 if hoof else 0.88
-	sweep(m, line, [r * thick, r * thick, r * 1.16, r, r * thin, r * thin, r * 0.89], col, NONE, 10)
+	var thick := 1.64 if hind else 1.28
+	var thin := 0.63 if hoof else 0.82
+	var calf := 1.31 if hind else 1.12
+	sweep(m, line, [r * thick, r * thick, r * calf, r, r * thin * 1.1, r * thin, r * 0.92],
+		col.darkened(0.06), col.lightened(0.04), 10)
 
 
 static func leg(m: MeshKit, hip: Vector3, foot: Vector3, r: float, col: Color, paw := NONE) -> void:
@@ -727,15 +758,21 @@ static func vane(m: MeshKit, at: Vector3, axis: Vector3, normal: Vector3, w: flo
 	var b := frame(axis, normal)
 	var len := axis.length()
 	var span := blob(m, at + axis * 0.5, Vector3(w, len * 0.5, depth), col, col, b, 7, 10)
+	var part_mesh := m as AnimalPart
+	part_mesh.detail.resize(span.y)
 	for i in range(span.x, span.y):
 		var p := b.transposed() * (m.verts[i] - at)
 		var t := clampf(p.y / len, 0.0, 1.0)
+		# The second coordinate starts at one to separate vanes from plain down.
+		part_mesh.detail[i] = Vector2(p.x / w, 1.0 + t)
 		var ridge := 1.0 - smoothstep(0.0, 0.86, absf(p.x / w))
-		p.x *= 1.14 - 0.46 * t
+		var taper_x := 1.14 - 0.46 * t
+		var n := b.transposed() * m.normals[i]
+		n.x /= taper_x
+		n.y += n.x * 0.46 * p.x / len - n.z * bow * PI * cos(PI * t)
+		p.x *= taper_x
 		p.z += len * bow * sin(PI * t)
 		m.verts[i] = at + b * p
-		var n := b.transposed() * m.normals[i]
-		n.y -= n.z * bow * PI * cos(PI * t)
 		m.normals[i] = b * n.normalized()
 		var c := col.lerp(tip, smoothstep(0.52, 1.0, t))
 		m.colors[i] = c.lightened(0.055 * ridge).darkened(0.16 * (1.0 - ridge))

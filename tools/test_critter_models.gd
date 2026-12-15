@@ -33,6 +33,7 @@ func _run() -> void:
 		var bounds := AABB()
 		var verts := 0
 		var eyes := 0
+		var feather_verts := 0
 		var animal = actor.new()
 		for node: Node3D in shape.get_children():
 			animal._parts.append([node, node.transform, str(node.name)])
@@ -43,7 +44,7 @@ func _run() -> void:
 			var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 			var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
-			var lens: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+			var detail: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
 			var indices: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 			_check(indices.size() > 0 and indices.size() % 3 == 0, id + " missing triangles")
 			for idx in indices:
@@ -51,15 +52,21 @@ func _run() -> void:
 					_check(false, id + " invalid triangle")
 					break
 			for i in pos.size():
-				if not (pos[i].is_finite() and normals[i].is_normalized() and uv[i].is_finite() and lens[i].is_finite()):
+				if not (pos[i].is_finite() and normals[i].is_normalized() and uv[i].is_finite() and detail[i].is_finite()):
 					_check(false, id + " invalid vertex on " + node.name)
 					break
 				if uv[i].x >= CritterKit.Finish.EYE:
 					eyes += 1
+				elif uv[i].x == CritterKit.Finish.DOWN and detail[i] != Vector2.ZERO:
+					_check(absf(detail[i].x) <= 1.001 and detail[i].y >= 1.0 and detail[i].y <= 2.0, id + " feather coordinates")
+					feather_verts += 1
 				var p := shape.transform * (node.transform * (mi.transform * pos[i]))
 				bounds = AABB(p, Vector3.ZERO) if verts == 0 else bounds.expand(p)
 				verts += 1
 		_check(eyes > 0, id + " missing eyes")
+		if id in ["golden_eagle", "hummingbird", "swift"]:
+			_check(feather_verts > 0, id + " missing feather detail")
+		_check(entry.size >= 0.37, id + " too small to spot")
 		_check(is_equal_approx(bounds.get_longest_axis_size(), entry.size), id + " size")
 		_check(absf(bounds.end.y - model.get_meta("height")) < 0.0001, id + " top")
 		_check(absf(bounds.position.y - model.get_meta("bottom")) < 0.0001, id + " feet")
