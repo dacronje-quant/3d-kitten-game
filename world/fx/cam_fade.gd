@@ -72,7 +72,7 @@ func watch_world(root: Node, skip: Callable = Callable()) -> void:
 		if not is_instance_valid(what):
 			continue
 		var n := what as Node
-		if n is Kitten or n is KittenPlayer or n is Camera3D or (skip.is_valid() and skip.call(n)):
+		if not n.is_inside_tree() or n is Kitten or n is KittenPlayer or n is Camera3D or (skip.is_valid() and skip.call(n)):
 			continue
 		todo.append_array(n.get_children(true))
 		var mi := n as MeshInstance3D
@@ -145,7 +145,7 @@ func _process(_delta: float) -> void:
 	for _k in mini(_items.size(), maxi(40, _items.size() / 8)):
 		_next = (_next + 1) % _items.size()
 		var it: Array = _items[_next]
-		if not it[7] and is_instance_valid(it[0]) \
+		if not it[7] and is_instance_valid(it[0]) and (it[0] as Node3D).is_inside_tree() \
 				and eye.distance_to((it[0] as Node3D).global_position) < float(it[2]) + 4.0:
 			it[7] = true
 			_close.append(it)
@@ -154,11 +154,14 @@ func _process(_delta: float) -> void:
 		if not is_instance_valid(it[0]):
 			_close.remove_at(i)
 			continue
-		if it[5] == 1.0 and eye.distance_to((it[0] as Node3D).global_position) > float(it[2]) + 5.0:
+		# An island can hold a detached mesh for reuse between visits.
+		var mi: MeshInstance3D = it[0]
+		if not mi.is_inside_tree():
+			continue
+		if it[5] == 1.0 and eye.distance_to(mi.global_position) > float(it[2]) + 5.0:
 			it[7] = false
 			_close.remove_at(i)
 			continue
-		var mi: MeshInstance3D = it[0]
 		var reach: float = it[2]
 		var level := 1.0
 		if eye.distance_squared_to(mi.global_position) < reach * reach:
