@@ -7,6 +7,8 @@ extends Node3D
 ## - Wild leaping dolphin pods, gliding manta rays, night-glowing bioluminescent
 ##   jellyfish, distant spouting whales, circling seagulls, and scenic sandbanks.
 
+const WILDLIFE := preload("res://world/ocean/ocean_models.gd")
+const WING_SHADER := preload("res://world/ocean/ocean_wildlife.gdshader")
 const FISH_SHADER := preload("res://world/ocean/fish_swim.gdshader")
 
 static var _fish_mesh: ArrayMesh
@@ -387,7 +389,7 @@ func _build_distant_whales() -> void:
 		sm.albedo_color = Color(0.92, 0.98, 1.0)
 		FxMat.sprite(qm, sm, "dot")
 		spout.mesh = qm
-		spout.position = Vector3(0, 1.35, 1.6)
+		spout.position = Vector3(0, 1.76, 1.69)
 		root.add_child(spout)
 		add_child(root)
 		var cfg: Dictionary = rings[i]
@@ -571,14 +573,7 @@ func _process(delta: float) -> void:
 static func ensure_shared_assets() -> void:
 	if _fish_mesh != null:
 		return
-	# Tropical fish mesh (white vertex colors so instance_color tints cleanly).
-	var fm := MeshKit.new()
-	fm.jitter = 0.0
-	fm.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.08, 0.16, 0.28)), Vector3.ZERO), 1.0, Color.WHITE, 4, 8)
-	fm.tri(Vector3(0, 0, -0.24), Vector3(0, 0.15, -0.46), Vector3(0, -0.15, -0.46), Color(0.95, 0.95, 0.95), Vector3.RIGHT)
-	fm.tri(Vector3(0, 0, -0.24), Vector3(0, -0.15, -0.46), Vector3(0, 0.15, -0.46), Color(0.95, 0.95, 0.95), Vector3.LEFT)
-	fm.tri(Vector3(0, 0.14, 0.06), Vector3(0, 0.25, -0.10), Vector3(0, 0.10, -0.16), Color(1.0, 0.96, 0.9), Vector3.RIGHT)
-	_fish_mesh = fm.commit()
+	_fish_mesh = WILDLIFE.fish()
 	_fish_mat = ShaderMaterial.new()
 	_fish_mat.shader = FISH_SHADER
 
@@ -593,114 +588,21 @@ static func ensure_shared_assets() -> void:
 		km.cylinder(Transform3D(tilt, Vector3(cos(ang) * 0.08, 0.0, sin(ang) * 0.08)), 0.075, 0.015, 1.55, 4, k_base, false, 3, k_tip, 0.12, 0.15)
 	_kelp_mesh = km.commit()
 
-	# Gliding manta ray mesh + wing-wave shader.
-	var mmk := MeshKit.new()
-	mmk.jitter = 0.0
-	mmk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(1.45, 0.14, 1.05)), Vector3.ZERO), 1.0, Color.WHITE, 4, 10)
-	mmk.cylinder(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, -0.95)), 0.08, 0.01, 1.4, 5, Color(0.85, 0.9, 1.0))
-	_manta_mesh = mmk.commit()
-	var msh := Shader.new()
-	msh.code = """
-shader_type spatial;
-render_mode diffuse_lambert_wrap, cull_disabled;
-vec3 srgb_to_linear(vec3 c) {
-	return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c));
-}
-void vertex() {
-	float w = clamp(abs(VERTEX.x) / 1.45, 0.0, 1.0);
-	VERTEX.y += sin(TIME * INSTANCE_CUSTOM.y + INSTANCE_CUSTOM.x - abs(VERTEX.x) * 1.4) * 0.24 * w * w;
-}
-void fragment() {
-	ALBEDO = srgb_to_linear(COLOR.rgb);
-	ROUGHNESS = 0.4;
-}
-"""
-	_manta_mat = ShaderMaterial.new()
-	_manta_mat.shader = msh
+	_manta_mesh = WILDLIFE.manta()
+	_manta_mat = _swim_material(0)
+	_jelly_mesh = WILDLIFE.jellyfish()
+	_jelly_mat = _swim_material(1)
+	_gull_mesh = WILDLIFE.gull()
+	_gull_mat = _swim_material(2)
+	_wild_dolphin_mesh = SeaFriendModel.wild_mesh("dolphin", 0.81)
+	_wild_whale_mesh = SeaFriendModel.wild_mesh("whale", 1.25)
 
-	# Bioluminescent jellyfish mesh + pulsing glow shader.
-	var jmk := MeshKit.new()
-	jmk.jitter = 0.0
-	jmk.dome(Transform3D(Basis.IDENTITY, Vector3.ZERO), 0.36, 0.30, Color.WHITE, 4, 10, Color(0.95, 0.95, 1.0))
-	for k in 5:
-		var a := TAU * k / 5.0
-		jmk.cylinder(Transform3D(Basis.IDENTITY, Vector3(cos(a) * 0.14, -0.58, sin(a) * 0.14)), 0.018, 0.025, 0.58, 4, Color(0.95, 0.95, 1.0), false)
-	_jelly_mesh = jmk.commit()
-	var jsh := Shader.new()
-	jsh.code = """
-shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled;
-uniform float night_amount = 0.0;
-varying float v_phase;
-vec3 srgb_to_linear(vec3 c) {
-	return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c));
-}
-void vertex() {
-	v_phase = INSTANCE_CUSTOM.x;
-	float pulse = sin(TIME * 2.6 + v_phase);
-	float flare = 1.0 + pulse * 0.12;
-	VERTEX.xz *= flare;
-	VERTEX.y *= 1.0 - pulse * 0.08;
-}
-void fragment() {
-	vec3 col = srgb_to_linear(COLOR.rgb);
-	float pulse = 0.72 + 0.28 * sin(TIME * 2.6 + v_phase);
-	ALBEDO = col;
-	EMISSION = col * mix(0.45, 2.2, night_amount) * pulse;
-	ALPHA = mix(0.62, 0.85, night_amount);
-	ROUGHNESS = 0.2;
-}
-"""
-	_jelly_mat = ShaderMaterial.new()
-	_jelly_mat.shader = jsh
 
-	# Seagull mesh + smooth wing flap shader.
-	var gmk := MeshKit.new()
-	gmk.jitter = 0.0
-	gmk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.14, 0.12, 0.36)), Vector3.ZERO), 1.0, Color.WHITE, 3, 6)
-	gmk.tri(Vector3(0, 0.02, 0.12), Vector3(-0.95, 0.04, -0.05), Vector3(0, 0.0, -0.14), Color(0.95, 0.97, 1.0), Vector3.UP)
-	gmk.tri(Vector3(0, 0.02, 0.12), Vector3(0, 0.0, -0.14), Vector3(0.95, 0.04, -0.05), Color(0.95, 0.97, 1.0), Vector3.UP)
-	_gull_mesh = gmk.commit()
-	var gsh := Shader.new()
-	gsh.code = """
-shader_type spatial;
-render_mode diffuse_lambert_wrap, cull_disabled;
-vec3 srgb_to_linear(vec3 c) {
-	return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c));
-}
-void vertex() {
-	float w = clamp(abs(VERTEX.x) / 0.95, 0.0, 1.0);
-	VERTEX.y += sin(TIME * INSTANCE_CUSTOM.y + INSTANCE_CUSTOM.x) * 0.34 * w;
-}
-void fragment() {
-	ALBEDO = srgb_to_linear(COLOR.rgb);
-	ROUGHNESS = 0.8;
-}
-"""
-	_gull_mat = ShaderMaterial.new()
-	_gull_mat.shader = gsh
-
-	# Compact wild dolphin mesh.
-	var dmk := MeshKit.new()
-	dmk.jitter = 0.015
-	var dblue := Color(0.42, 0.64, 0.92)
-	var dbelly := Color(0.90, 0.95, 1.0)
-	dmk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.46, 0.42, 1.25)), Vector3.ZERO), 1.0, dblue, 5, 10, 0.0, 0.0, 1.0, dbelly)
-	dmk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.22, 0.18, 0.48)), Vector3(0, -0.08, 1.32)), 1.0, dblue.lightened(0.1), 4, 8, 0.0, 0.0, 1.0, dbelly)
-	dmk.cylinder(Transform3D(Basis(Vector3.RIGHT, -0.6), Vector3(0, 0.34, -0.1)), 0.22, 0.02, 0.55, 5, dblue.darkened(0.1))
-	for sx: float in [-1.0, 1.0]:
-		dmk.tri(Vector3(0, 0, -1.15), Vector3(sx * 0.58, 0.04, -1.55), Vector3(sx * 0.12, 0, -1.42), dblue.darkened(0.1), Vector3.UP)
-	_wild_dolphin_mesh = dmk.commit()
-
-	# Compact distant whale mesh.
-	var wmk := MeshKit.new()
-	wmk.jitter = 0.02
-	var wblue := Color(0.32, 0.46, 0.74)
-	wmk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(1.55, 1.25, 3.4)), Vector3.ZERO), 1.0, wblue, 6, 12, 0.0, 0.0, 1.0, Color(0.86, 0.90, 0.96))
-	wmk.cylinder(Transform3D(Basis(Vector3.RIGHT, -0.65), Vector3(0, 1.0, -1.6)), 0.35, 0.04, 0.65, 6, wblue.darkened(0.1))
-	for sx: float in [-1.0, 1.0]:
-		wmk.tri(Vector3(0, 0, -3.1), Vector3(sx * 1.7, 0.1, -4.1), Vector3(sx * 0.35, 0, -3.85), wblue.darkened(0.1), Vector3.UP)
-	_wild_whale_mesh = wmk.commit()
+static func _swim_material(motion: int) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = WING_SHADER
+	mat.set_shader_parameter("motion", motion)
+	return mat
 
 
 # ---------------------------------------------------------------------------

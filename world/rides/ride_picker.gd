@@ -2,7 +2,7 @@
 class_name RidePicker
 extends Interactable
 ## Beach signboard beside the Home Meadow dock. Tapping opens a Storybook Glass
-## panel with illustrated Sea Friend icons, glowing Gemstone Skin swatches, and
+## panel with illustrated Sea Friend icons, matching skin previews, and
 ## instant in-place selection updates (no UI rebuild flicker).
 
 ## [id, name, what opens it, how many]: an island's landmark, hearts (rescues) or
@@ -49,11 +49,15 @@ func _ready() -> void:
 	super()
 	var mk := MeshKit.new()
 	var wood := Color(0.66, 0.48, 0.32)
-	var aqua := Color(0.32, 0.76, 0.95)
 	mk.cylinder(Transform3D(Basis.IDENTITY, Vector3(0, 0, 0)), 0.12, 0.1, 1.9, 8, wood)
 	mk.box(Transform3D(Basis.IDENTITY, Vector3(0, 1.55, 0.06)), Vector3(1.5, 0.92, 0.12), Color(0.96, 0.92, 0.84))
-	mk.sphere(Transform3D(Basis.IDENTITY.scaled(Vector3(0.45, 0.25, 0.1)), Vector3(0, 1.58, 0.14)), 1.0, aqua, 4, 8)
 	mk.make_instance(self, "Sign")
+	if not Engine.is_editor_hint():
+		var figure := SeaFriendModel.new("dolphin", "classic", [])
+		figure.position = Vector3(0.08, 1.49, 0.29)
+		figure.rotation.y = 1.44
+		figure.scale = Vector3.ONE * 0.32
+		add_child(figure, false, Node.INTERNAL_MODE_BACK)
 	var lbl := Label3D.new()
 	lbl.text = "Sea Friends"
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -176,6 +180,7 @@ func _build_ui(p: KittenPlayer) -> void:
 		b.disabled = not ok
 		var art := _RideCard.new()
 		art.kind = id
+		art.title = entry[1]
 		art.lock_icon = entry[2]
 		art.lock_num = entry[3]
 		art.unlocked = ok
@@ -199,8 +204,10 @@ func _build_ui(p: KittenPlayer) -> void:
 		b.custom_minimum_size = gem
 		b.size = gem
 		b.disabled = not ok
-		var sw := _GemSwatch.new()
-		sw.gem_color = entry[2] if ok else Color(0.72, 0.74, 0.82)
+		var sw := _RideCard.new()
+		sw.small = true
+		sw.skin = sid
+		sw.title = entry[1]
 		sw.unlocked = ok
 		sw.lock_icon = entry[3]
 		sw.lock_num = entry[4]
@@ -226,10 +233,16 @@ func _refresh_styles() -> void:
 	if _hero and is_instance_valid(_hero):
 		_hero.show_ride(Game.selected_ride, Game.selected_ride_skin)
 	for id in _ride_buttons:
+		var art := _ride_buttons[id].get_child(0) as _RideCard
+		art.skin = Game.selected_ride_skin
+		art.queue_redraw()
 		_style_chip(_ride_buttons[id], Color(0.80, 0.94, 1.0), Game.selected_ride == str(id), Color(0.30, 0.74, 0.98))
 	for sid in _skin_buttons:
 		var info: Dictionary = _skin_buttons[sid]
 		var c: Color = info.col
+		var art := info.btn.get_child(0) as _RideCard
+		art.kind = Game.selected_ride
+		art.queue_redraw()
 		_style_chip(info.btn, c.lerp(Color.WHITE, 0.74), Game.selected_ride_skin == str(sid), c)
 
 
@@ -271,9 +284,10 @@ class _Porthole extends Control:
 			_stage.queue_free()
 		_stage = UiStage.make(key)
 		_stage.turn_time = 0.0
-		_stage.sway = 0.7
-		_stage.view = Vector2(0.0, 0.22)
-		_stage.size = Vector2(size.x + 40.0, size.x + 10.0)
+		_stage.sway = 0.31
+		_stage.parallax = 0.075
+		_stage.view = Vector2(0.0, 0.19)
+		_stage.size = Vector2(size.x + 40.0, size.x + 40.0)
 		_stage.pivot_offset = _stage.size * 0.5
 		add_child(_stage)
 		_stage.scale = Vector2.ONE * 0.5
@@ -282,7 +296,7 @@ class _Porthole extends Control:
 	func _process(delta: float) -> void:
 		_t += delta
 		if _stage and is_instance_valid(_stage):
-			_stage.position = Vector2(-20.0, 4.0 + sin(_t * 1.7) * 9.0)
+			_stage.position = Vector2(-20.0, -20.0 + sin(_t * 1.7) * 9.0)
 		queue_redraw()
 
 	func _draw() -> void:
@@ -312,16 +326,18 @@ class _Porthole extends Control:
 		draw_arc(c, rr, 0.0, TAU, 72, Color(0.66, 0.40, 0.08, 0.55), 7.0, true)
 		# Her name on a plate below.
 		var plate := Rect2(Vector2(40.0, size.x + 6.0), Vector2(size.x - 80.0, 92.0))
-		var title := ""
-		for e in RidePicker.RIDES:
-			if e[0] == _kind:
-				title = e[1]
+		var title := _kind.capitalize() if _skin == "classic" else "%s %s" % [_skin.capitalize(), _kind.capitalize()]
 		UiTheme.draw_story_rect(self, plate, Color(0.30, 0.74, 0.98), Color.WHITE, 32, 9.0, {"border_w": 5, "shadow": 12})
-		UiTheme.draw_puffy(self, Vector2(plate.position.x, plate.position.y + 58.0), title, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 46, Color.WHITE, Color(0.06, 0.28, 0.58))
+		UiTheme.draw_puffy(self, Vector2(plate.position.x, plate.position.y + 58.0), title, HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 36 if title.length() > 14 else 43, Color.WHITE, Color(0.06, 0.28, 0.58))
 
 
+## Rows of friends follow the selected skin. Swatches follow the chosen
+## friend, so even before unlocking a colour the child can see what it does.
 class _RideCard extends Control:
 	var kind := "dolphin"
+	var skin := "classic"
+	var title := ""
+	var small := false
 	var unlocked := true
 	var lock_icon := ""
 	var lock_num := ""
@@ -333,49 +349,17 @@ class _RideCard extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		var t := UiStage.shot("ride:%s:classic" % kind)
-		var side := 150.0 if unlocked else 124.0
-		var at := Vector2(size.x * 0.5 - side * 0.5, -4.0 if unlocked else -10.0)
+		var t := UiStage.shot("ride:%s:%s" % [kind, skin])
+		var side := 105.0 if small else 153.0
+		if kind in ["seahorse", "duck"]:
+			side *= 0.81
+		var mid := Vector2(size.x * 0.5, 50 if small else 62)
 		if t:
-			draw_texture_rect(t, Rect2(at + Vector2(0, 7), Vector2(side, side)), false, Color(0.06, 0.10, 0.30, 0.22))
-			draw_texture_rect(t, Rect2(at, Vector2(side, side)), false, Color.WHITE if unlocked else Color(0.42, 0.46, 0.60, 0.80))
-		if not unlocked:
-			KidUi.draw_lock_hint(self, Vector2(size.x * 0.5, size.y - 36.0), 15.0, lock_icon, lock_num)
-
-
-## A cut gem in this colour: lit facets round a bright table.
-class _GemSwatch extends Control:
-	var gem_color := Color.CORNFLOWER_BLUE
-	var unlocked := true
-	var lock_icon := ""
-	var lock_num := ""
-
-	func _draw() -> void:
-		var c := Vector2(size.x * 0.5, 60.0 if unlocked else 44.0)
-		var r := 43.0 if unlocked else 30.0
-		for k in 8:
-			var a0 := TAU * float(k) / 8.0 + PI / 8.0
-			var a1 := TAU * float(k + 1) / 8.0 + PI / 8.0
-			var o0 := c + Vector2(cos(a0), sin(a0)) * r
-			var o1 := c + Vector2(cos(a1), sin(a1)) * r
-			var i0 := c + Vector2(cos(a0), sin(a0)) * r * 0.56
-			var i1 := c + Vector2(cos(a1), sin(a1)) * r * 0.56
-			var am := (a0 + a1) * 0.5
-			var lit := 0.5 + 0.5 * Vector2(cos(am), sin(am)).dot(Vector2(-0.5, -0.86))
-			draw_colored_polygon(PackedVector2Array([o0 + Vector2(0, 5), o1 + Vector2(0, 5), o1, o0]), gem_color.darkened(0.45))
-			draw_colored_polygon(PackedVector2Array([o0, o1, i1, i0]), gem_color.darkened(0.32).lerp(gem_color.lightened(0.55), lit))
-		var table := PackedVector2Array()
-		for k in 8:
-			var a := TAU * float(k) / 8.0 + PI / 8.0
-			table.append(c + Vector2(cos(a), sin(a)) * r * 0.57)
-		draw_colored_polygon(table, gem_color.lightened(0.18))
-		draw_colored_polygon(PackedVector2Array([table[3], table[4], table[5], table[6]]), Color(1, 1, 1, 0.38))
-		var ring := PackedVector2Array()
-		for k in 9:
-			var a := TAU * float(k) / 8.0 + PI / 8.0
-			ring.append(c + Vector2(cos(a), sin(a)) * r)
-		draw_polyline(ring, Color(1, 1, 1, 0.9), 2.5, true)
+			var at := mid - Vector2.ONE * side * 0.5
+			draw_texture_rect(t, Rect2(at + Vector2(0, 5), Vector2.ONE * side), false, Color(0.06, 0.10, 0.30, 0.22))
+			draw_texture_rect(t, Rect2(at, Vector2.ONE * side), false, Color.WHITE if unlocked else Color(0.86, 0.87, 0.95, 0.92))
 		if unlocked:
-			RaceUiArt.draw_sparkle4(self, c + Vector2(-18, -20), 13.0, Color.WHITE)
+			var font_size := 19 if small else 24
+			draw_string(UiTheme.font_bold(), Vector2(0, size.y - 21), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, font_size, Color("234362"))
 		else:
-			KidUi.draw_lock_hint(self, Vector2(size.x * 0.5, size.y - 31.0), 12.0, lock_icon, lock_num)
+			KidUi.draw_lock_hint(self, Vector2(mid.x, size.y - 29), 12 if small else 14, lock_icon, lock_num)

@@ -37,9 +37,9 @@ static func open() -> void:
 	if book == null:
 		return
 	_book = book.pics
-	# Outfits and critters are shown one page at a time. Only decode those on demand.
+	# Outfits, rides and critters are shown one page at a time. Only decode those on demand.
 	var startup := _book.keys().filter(func(n: String) -> bool:
-		return not n.begins_with("outfit_") and not n.begins_with("shot_critter:"))
+		return not n.begins_with("outfit_") and not n.begins_with("shot_critter:") and not n.begins_with("shot_ride:"))
 	Background.run(_unpack_all.bind(startup), "pictures")
 
 
@@ -112,7 +112,8 @@ static func bake_all(tree: SceneTree) -> void:
 		for k in 3:
 			UiStage.shot("class:%s:%d" % [c.id, k])
 	for k: String in Dolphin.ALL_KINDS:
-		UiStage.shot("ride:%s:classic" % k)
+		for skin: String in Dolphin.SKIN_PALETTES:
+			UiStage.shot("ride:%s:%s" % [k, skin])
 	for f in ResourceLoader.list_directory("res://kittens/breeds"):
 		UiStage.shot("cat:" + f.get_basename())
 	UiStage.shot("cat:kittycorn")

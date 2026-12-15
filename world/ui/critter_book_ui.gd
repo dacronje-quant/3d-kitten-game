@@ -1132,6 +1132,12 @@ func _flame(c: Vector2, s: float, col: Color) -> void:
 
 
 func _dolphin(c: Vector2, s: float) -> void:
+	var portrait := UiStage.shot("ride:dolphin:classic")
+	if portrait:
+		var side := Vector2.ONE * s * 2.2
+		draw_texture_rect(portrait, Rect2(c - side * 0.5, side), false)
+		_waves(c + Vector2(0, s * 0.75), s * 0.5, UiTheme.AQUA)
+		return
 	var col := Color(0.36, 0.62, 0.92)
 	_oval(c, s * 0.95, s * 0.42, col, -0.25)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.3), c + Vector2(s * 0.2, -s * 0.85), c + Vector2(s * 0.3, -s * 0.3)]), col)

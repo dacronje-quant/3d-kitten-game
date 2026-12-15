@@ -24,6 +24,7 @@ var view := Vector2(0.0, 0.16)   # yaw, pitch of the camera side
 var _vp: SubViewport
 var _cam: Camera3D
 var _piv: Node3D
+var _friend: SeaFriendModel
 var _tilt := Vector2.ZERO
 var _t := 0.0
 var _pic: TextureRect
@@ -64,7 +65,12 @@ func _ready() -> void:
 	add_child(_vp)
 	_piv = Node3D.new()
 	_vp.add_child(_piv)
-	_piv.add_child(build_prop(kind, true))
+	var prop := build_prop(kind, true)
+	_piv.add_child(prop)
+	if kind.begins_with("ride:"):
+		_friend = prop.get_child(0) as SeaFriendModel
+		_friend.rotation.y = -0.98
+		_friend.position = -(_friend.basis * _bounds(_friend).get_center())
 	_cam = Camera3D.new()
 	_cam.fov = 26.0
 	_cam.near = 0.05
@@ -94,6 +100,13 @@ func _fit() -> void:
 
 
 func _frame() -> void:
+	if _friend:
+		# The porthole is circular. A rotated bounding box includes a lot of
+		# empty space next to a long tail, so frame the model in local space.
+		var diameter := _bounds(_friend).get_longest_axis_size()
+		_cam.position = Vector3(0, sin(view.y), cos(view.y)) * diameter * 2.83
+		_cam.look_at(Vector3.ZERO)
+		return
 	var keep := _piv.rotation
 	_piv.rotation = Vector3.ZERO
 	var yaws: Array = []
@@ -146,6 +159,8 @@ func _process(delta: float) -> void:
 	var m := get_global_mouse_position()
 	var want := ((m - (global_position + size * 0.5)) / get_viewport_rect().size).limit_length(0.6)
 	_tilt = _tilt.lerp(want, 1.0 - exp(-delta * 5.0))
+	if _friend:
+		_friend.stroke(_t * 4.0)
 	_piv.rotation = Vector3(_tilt.y * parallax * 2.0, yaw + _tilt.x * parallax * 3.0, 0.0)
 
 
@@ -281,19 +296,11 @@ static func build_prop(what: String, live := false) -> Node3D:
 			return _fish()
 
 
-## A sea friend out of the water, side on (just her model: no spray, no wake).
+## Three-quarter portraits show both eyes and the sweep of the tail.
 static func _ride(kind: String, skin: String) -> Node3D:
-	var d := Dolphin.new()
-	d.kind = kind
-	d.skin = skin
-	d._build_model()
 	var root := Node3D.new()
-	var m := d._model
-	d.remove_child(m)
-	d.free()
-	for n in m.find_children("*", "GPUParticles3D", true, false) + m.find_children("*", "CPUParticles3D", true, false):
-		n.free()
-	m.rotation = Vector3(0.0, 2.35, 0.0)
+	var m := SeaFriendModel.new(kind, skin, Dolphin.SKIN_PALETTES.get(skin, []))
+	m.rotation.y = -0.68
 	root.add_child(m)
 	return root
 

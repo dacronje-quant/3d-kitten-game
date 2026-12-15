@@ -837,27 +837,26 @@ func _on_chest_opened() -> void:
 	get_tree().create_timer(1.5).timeout.connect(_show_dolphin_hint)
 
 
-## A dolphin fin circling by the end of the dock: the promise of the next trip.
+## A dolphin circles the dock with the same silhouette as the ride.
 func _show_dolphin_hint() -> void:
 	if has_node("DolphinHint"):
 		return
 	var hint := Node3D.new()
 	hint.name = "DolphinHint"
-	var mk := MeshKit.new()
-	var blue := Color(0.45, 0.62, 0.9)
-	mk.cylinder(Transform3D(Basis(Vector3(1, 0, 0), -0.5), Vector3.ZERO), 0.5, 0.0, 1.2, 6, blue)
-	mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 0)), 0.9, blue, 4, 8, 0.0, 0.0, 0.4, Color(0.9, 0.95, 1.0))
-	mk.make_instance(hint, "Fin")
 	add_child(hint)
-	var end := dock.global_transform * Vector3(2.5, 0.0, -dock.length - 2.0)
-	hint.global_position = end
+	hint.global_position = dock.global_transform * Vector3(2.5, 0.0, -dock.length - 2.0)
+	var friend := SeaFriendModel.new("dolphin", "classic", [])
+	hint.add_child(friend)
+	friend.position = Vector3(3.0, -0.29, 0)
+	friend.rotation.y = PI
+	friend.scale = Vector3.ONE * 0.84
 	var tw := hint.create_tween().set_loops()
 	tw.tween_property(hint, "rotation:y", TAU, 6.0).from(0.0)
-	var fin := hint.get_child(0) as Node3D
-	fin.position = Vector3(3.0, 0.1, 0)
-	var bob := fin.create_tween().set_loops()
-	bob.tween_property(fin, "position:y", 0.3, 0.8).set_trans(Tween.TRANS_SINE)
-	bob.tween_property(fin, "position:y", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+	var bob := friend.create_tween().set_loops()
+	bob.tween_property(friend, "position:y", 0.015, 0.8).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(friend, "position:y", -0.29, 0.8).set_trans(Tween.TRANS_SINE)
+	var swim := friend.create_tween().set_loops()
+	swim.tween_method(friend.stroke, 0.0, TAU, 1.2)
 
 
 ## The hidden critters of Home Meadow and the open sea (see CritterSpots): built on a
