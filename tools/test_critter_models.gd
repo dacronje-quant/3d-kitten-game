@@ -22,6 +22,7 @@ func _run() -> void:
 	_check_cancelled_load()
 	var book = load("res://world/ui/pictures.res")
 	var actor = load("res://world/critters/critter.gd")
+	_check_pet_prompts(actor)
 	var ids := {}
 	for entry in CritterCatalog.ALL:
 		var id: String = entry.id
@@ -102,3 +103,15 @@ func _check_cancelled_load() -> void:
 	_check(not is_instance_valid(pending), "model leaked on cancelled arrival")
 	_check(is_instance_valid(placed), "placed model freed on cancelled arrival")
 	parent.free()
+
+
+func _check_pet_prompts(actor: Script) -> void:
+	# The bobbing paw must clear the animal even on flowers and nesting mounds.
+	for id in ["ladybug", "honeybee", "turtle_hatchlings"]:
+		var animal = actor.new()
+		animal.critter_id = id
+		root.add_child(animal)
+		animal._become_friend()
+		var top: float = animal.model.global_position.y + animal.height()
+		_check(animal._pet.prompt_position().y - top >= 0.59, id + " pet prompt overlaps the animal")
+		animal.free()
