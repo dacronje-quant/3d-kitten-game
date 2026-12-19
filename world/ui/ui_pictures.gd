@@ -8,7 +8,7 @@ extends RefCounted
 ## UiPuff, UiStage and OutfitIcons look here first. What isn't in the book (a new icon,
 ## her own kitten) is still made on the spot, so nothing ever goes missing.
 ##
-## After changing how an icon, a prop or an outfit looks, make the book again:
+## After changing how an icon, a prop, an outfit or a critter looks, make the book again:
 ##   bash tools/bake_pictures.sh
 
 const BOOK := "res://world/ui/pictures.res"
@@ -37,8 +37,10 @@ static func open() -> void:
 	if book == null:
 		return
 	_book = book.pics
-	# (The outfits are many, and only ever a page of them is on show: one by one will do.)
-	Background.run(_unpack_all.bind(_book.keys().filter(func(n: String) -> bool: return not n.begins_with("outfit_"))), "pictures")
+	# Outfits, rides and critters are shown one page at a time. Only decode those on demand.
+	var startup := _book.keys().filter(func(n: String) -> bool:
+		return not n.begins_with("outfit_") and not n.begins_with("shot_critter:") and not n.begins_with("shot_ride:"))
+	Background.run(_unpack_all.bind(startup), "pictures")
 
 
 static func _unpack_all(names: Array) -> void:
@@ -110,10 +112,13 @@ static func bake_all(tree: SceneTree) -> void:
 		for k in 3:
 			UiStage.shot("class:%s:%d" % [c.id, k])
 	for k: String in Dolphin.ALL_KINDS:
-		UiStage.shot("ride:%s:classic" % k)
+		for skin: String in Dolphin.SKIN_PALETTES:
+			UiStage.shot("ride:%s:%s" % [k, skin])
 	for f in ResourceLoader.list_directory("res://kittens/breeds"):
 		UiStage.shot("cat:" + f.get_basename())
 	UiStage.shot("cat:kittycorn")
+	for c in CritterCatalog.ALL:
+		UiStage.shot("critter:" + c.id)
 	for it in OutfitCatalog.items():
 		if not str(it.id).begins_with("coat_"):
 			OutfitIcons.request(str(it.id))

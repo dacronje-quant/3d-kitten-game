@@ -51,19 +51,19 @@ var _sb_lip_shine: StyleBoxFlat
 
 ## Builds the inner layers. Call after changing any property.
 func build() -> StoryBox:
-	var lip_col := lip if lip.a > 0.0 else Color(fill.darkened(0.30), maxf(fill.a, 0.85))
+	var lip_col := lip if lip.a > 0.0 else Color(fill.lerp(Color(0.23, 0.17, 0.40), 0.30), maxf(fill.a, 0.85))
 	_sb_lip = _flat(lip_col, radius)
-	_sb_lip.border_color = Color(border.darkened(0.25), border.a * 0.9)
+	_sb_lip.border_color = Color(border.lerp(Color(0.38, 0.33, 0.57), 0.28), border.a * 0.9)
 	_sb_lip.set_border_width_all(border_w)
 	if shadow > 0:
 		# A tight contact shadow, and (below) a wide soft one that lifts it off the page.
-		_sb_lip.shadow_color = Color(0.10, 0.06, 0.20, 0.30)
+		_sb_lip.shadow_color = Color(0.16, 0.11, 0.32, 0.19)
 		_sb_lip.shadow_size = maxi(3, int(shadow * 0.45))
 		_sb_lip.shadow_offset = Vector2(0, 3)
 		_sb_soft = _flat(Color(0, 0, 0, 0), radius)
-		_sb_soft.shadow_color = Color(0.08, 0.05, 0.20, 0.20)
+		_sb_soft.shadow_color = Color(0.16, 0.09, 0.29, 0.15)
 		_sb_soft.shadow_size = int(shadow * 1.7)
-		_sb_soft.shadow_offset = Vector2(0, 5.0 + shadow * 0.45)
+		_sb_soft.shadow_offset = Vector2(0, 3.0 + shadow * 0.32)
 	else:
 		_sb_soft = null
 	_sb_lip_shine = _flat(Color(0, 0, 0, 0), radius)
@@ -91,7 +91,7 @@ func build() -> StoryBox:
 	_sb_hi.border_blend = true
 	_sb_lo = _flat(Color(0, 0, 0, 0), inner_r)
 	_sb_lo.draw_center = false
-	_sb_lo.border_color = Color(fill.darkened(0.62), 0.34)
+	_sb_lo.border_color = Color(fill.lerp(Color(0.24, 0.16, 0.46), 0.62), 0.23)
 	_sb_lo.border_width_bottom = bev + 2
 	_sb_lo.border_blend = true
 	if glow.a > 0.0:
@@ -141,21 +141,21 @@ func _draw(ci: RID, rect: Rect2) -> void:
 	var rr := maxf(float(radius - border_w), 2.0)
 	if inner.size.x > 8.0 and inner.size.y > 8.0 and fill.a > 0.05:
 		var k := clampf(fill.a, 0.3, 1.0)
-		_shade(ci, inner, rr, Color(1, 1, 1, 0.20 * k), Color(1, 1, 1, 0.0), 0.0, 0.5)
+		_shade(ci, inner, rr, Color(1, 1, 1, 0.14 * k), Color(1, 1, 1, 0.0), 0.0, 0.5)
 		# Big pale pages keep their paper white: only a breath of the rim's colour.
 		var big := smoothstep(150.0, 320.0, inner.size.y)
 		var sh := fill.darkened(0.55).lerp(Color.from_hsv(border.h, maxf(border.s, 0.15), 0.80), maxf(big, 0.25 if fill.get_luminance() > 0.7 else 0.0))
-		_shade(ci, inner, rr, Color(sh, 0.0), Color(sh, lerpf(0.26, 0.20, big) * k), lerpf(0.45, 0.30, big), 1.0)
+		_shade(ci, inner, rr, Color(sh, 0.0), Color(sh, lerpf(0.20, 0.12, big) * k), lerpf(0.45, 0.30, big), 1.0)
 	if dots.a > 0.0:
 		_draw_dots(ci, body)
 	if sheen > 0.0 and body.size.y > 16.0 and inner.size.x > 24.0:
 		# Curved gloss: strong along the top, melting away towards the middle.
 		var gh := minf(inner.size.y * 0.46, 20.0 + float(radius) * 0.8)
 		var g := Rect2(inner.position + Vector2(3, 2), Vector2(inner.size.x - 6.0, gh))
-		_shade(ci, g, maxf(rr - 2.0, 2.0), Color(1, 1, 1, minf(sheen * 1.55, 0.72)), Color(1, 1, 1, sheen * 0.28), 0.0, 1.0, maxf(rr * 0.45, 2.0))
+		_shade(ci, g, maxf(rr - 2.0, 2.0), Color(1, 1, 1, minf(sheen * 1.10, 0.50)), Color(1, 1, 1, sheen * 0.15), 0.0, 1.0, maxf(rr * 0.45, 2.0))
 	_sb_lo.draw(ci, inner)
 	_sb_hi.draw(ci, inner)
-	if sheen > 0.0 and radius >= 14 and inner.size.y > 26.0 and inner.size.x > 64.0 and not pressed:
+	if sheen >= 0.3 and radius >= 14 and inner.size.y > 26.0 and inner.size.x > 64.0 and not pressed:
 		_glint(ci, inner, rr)
 	if stitch.a > 0.0:
 		_draw_stitch(ci, body.grow(-stitch_inset), maxf(float(radius) - stitch_inset, 4.0))

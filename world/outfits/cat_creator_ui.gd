@@ -17,8 +17,8 @@ signal breed_edited
 
 const ACCENT := Color(0.96, 0.50, 0.48)
 const MINT := Color(0.24, 0.76, 0.54)
-const INK := Color(0.28, 0.20, 0.24)
-const CREAM := Color(1.0, 0.97, 0.95, 0.95)
+const INK := Color("343051")
+const CREAM := Color("fff9ed")
 const SOFT_INK := Color(0.52, 0.40, 0.48)
 
 const CUTE_NAMES: PackedStringArray = [
@@ -368,7 +368,7 @@ func _build_creator() -> void:
 	heading.text = "Create Your Cat"
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_theme_font_size_override("font_size", 46)
-	UiTheme.puff_control(heading, 46, func() -> Array: return [Color(1.0, 0.56, 0.62), Color(0.56, 0.12, 0.34), {"sticker": true}])
+	heading.add_theme_color_override("font_color", INK)
 	hdr.add_child(heading)
 
 	var name_row := HBoxContainer.new()
@@ -612,7 +612,7 @@ func _build_breeds_tab() -> void:
 		face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(face)
-		box.add_child(_card_label(br.display_name, on))
+		box.add_child(_card_label(br.display_name, on, 20))
 		if on:
 			_add_check_badge(card)
 		grid.add_child(card)
@@ -1094,10 +1094,12 @@ func _card_button(on: bool, min_sz: Vector2) -> Button:
 	b.set_pressed_no_signal(on)
 	b.custom_minimum_size = min_sz
 	b.text = ""
-	var lip := Color(0.98, 0.76, 0.80)
-	var normal := UiTheme.story_box(Color(1.0, 0.97, 0.96), Color.WHITE, 26, 8.0, {"border_w": 4, "shadow": 9, "lip": lip})
-	var hover := UiTheme.story_box(Color(1.0, 0.93, 0.94), Color(1.0, 0.82, 0.86), 26, 8.0, {"border_w": 4, "shadow": 10, "lip": lip, "glow": Color(1.0, 0.70, 0.76, 0.35)})
-	var pressed := UiTheme.story_box(Color(1.0, 0.62, 0.66), Color(1.0, 0.84, 0.32), 26, 8.0, {"border_w": 5, "shadow": 10, "glow": Color(1.0, 0.84, 0.28, 0.45)})
+	var normal := UiTheme.story_box(Color("f3f5ff"), Color.WHITE, 22, 5.0,
+		{"border_w": 3, "shadow": 5, "lip": Color("d6cdec"), "sheen": 0.0})
+	var hover := UiTheme.story_box(Color("f2eaff"), Color("b9a1ed"), 22, 5.0,
+		{"border_w": 3, "shadow": 6, "lip": Color("cabdeb"), "sheen": 0.0})
+	var pressed := UiTheme.story_box(Color("d4fff0"), Color("0e9989"), 22, 5.0,
+		{"border_w": 5, "shadow": 6, "lip": Color("0e9989"), "sheen": 0.0})
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
@@ -1128,10 +1130,7 @@ func _card_label(text: String, on: bool, fs := 17) -> Label:
 	lbl.clip_text = true
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_font_size_override("font_size", fs)
-	if on:
-		UiTheme.puff_control(lbl, fs, func() -> Array: return [Color.WHITE, Color(0.62, 0.16, 0.34), {"shadow": 0.0}])
-	else:
-		lbl.add_theme_color_override("font_color", INK)
+	lbl.add_theme_color_override("font_color", Color("116457") if on else INK)
 	return lbl
 
 
@@ -1157,7 +1156,7 @@ func _tab_button(i: int) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size.y = 104
 	var normal := UiTheme.story_box(col.lerp(Color.WHITE, 0.82), Color.WHITE, 28, 6.0, {"border_w": 4, "shadow": 8, "lip": col.lerp(Color.WHITE, 0.40)})
-	var pressed := UiTheme.story_box(col.lerp(Color.WHITE, 0.30), Color(1.0, 0.88, 0.40), 28, 8.0, {"border_w": 5, "shadow": 12, "lip": col.darkened(0.15)})
+	var pressed := UiTheme.story_box(col.lerp(Color.WHITE, 0.46), INK, 25, 6.0, {"border_w": 3, "shadow": 7, "lip": col.darkened(0.12)})
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", normal)
 	b.add_theme_stylebox_override("pressed", pressed)
@@ -1177,7 +1176,7 @@ func _tab_button(i: int) -> Button:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_font_size_override("font_size", 20)
-	UiTheme.puff_control(lbl, 20, func() -> Array: return [Color.WHITE, col.darkened(0.45), {"shadow": 0.0}])
+	lbl.add_theme_color_override("font_color", INK)
 	box.add_child(lbl)
 	b.pressed.connect(func() -> void:
 		Sfx.play("click", null, 1.1)
@@ -1359,7 +1358,8 @@ func _make_theme() -> Theme:
 	t.set_font("font", "Label", UiTheme.font_bold())
 	t.set_font("font", "LineEdit", UiTheme.font_bold())
 
-	var panel := UiTheme.story_box(CREAM, Color(1.0, 0.66, 0.72), 42, 13.0, {"border_w": 5, "shadow": 26, "stitch": Color(ACCENT, 0.42), "stitch_inset": 12.0, "dots": Color(ACCENT, 0.06), "margin": 26.0})
+	var panel := UiTheme.story_box(CREAM, Color.WHITE, 40, 9.0,
+		{"border_w": 5, "shadow": 22, "lip": Color("c5b6d8"), "sheen": 0.0, "margin": 26.0})
 	t.set_stylebox("panel", "PanelContainer", panel)
 
 	var btn := UiTheme.story_box(Color(1.0, 0.97, 0.96), Color.WHITE, 22, 6.0, {"margin": 10.0, "shadow": 6, "lip": Color(0.98, 0.76, 0.80)})
@@ -1480,8 +1480,8 @@ class CatFace extends Control:
 		if slug != "":
 			var pic := UiStage.shot("cat:" + slug)
 			if pic:
-				var side := minf(size.x, size.y) * 1.14
-				var at := (size - Vector2(side, side)) * 0.5 + Vector2(0, -7)
+				var side := minf(size.x, size.y) * 1.21
+				var at := (size - Vector2(side, side)) * 0.5 + Vector2(0, -2)
 				draw_texture_rect(pic, Rect2(at + Vector2(0, 5), Vector2(side, side)), false, Color(0.16, 0.06, 0.26, 0.20))
 				draw_texture_rect(pic, Rect2(at, Vector2(side, side)), false)
 				return

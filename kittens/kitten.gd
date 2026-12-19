@@ -283,7 +283,9 @@ func refresh_materials() -> void:
 	var seed_rng := RandomNumberGenerator.new()
 	seed_rng.seed = br.coat_seed
 	var seed_off := Vector3(seed_rng.randf(), seed_rng.randf(), seed_rng.randf()) * 37.0
+	var eye_offset: Vector3 = (info.eye_l - info.head_center) / info.head_radius
 	var params := {
+		"socket": Vector3(eye_offset.x, eye_offset.y, info.eye_radius / info.head_radius),
 		"pattern": int(br.pattern), "skin": int(br.skin),
 		"base_color": br.base_color, "secondary_color": br.secondary_color,
 		"white_color": br.white_color, "inner_ear_color": br.inner_ear_color,
@@ -294,9 +296,9 @@ func refresh_materials() -> void:
 		"pattern_scale": br.pattern_scale, "pattern_contrast": br.pattern_contrast,
 		"belly_lighten": br.belly_lighten, "skin_intensity": br.skin_intensity,
 		"seed_offset": seed_off,
-		"fur_length": (0.003 + 0.024 * br.fur_length) * clampf(1.0 / maxf(br.size, 0.01), 0.75, 1.0),
+		"fur_length": br.fur_metres(),
 		"fur_density": br.fur_density, "fur_gravity": br.fur_softness,
-		"root_shade": 0.62 if shells > 0 else 1.0,
+		"root_shade": 0.84 if shells > 0 else 1.0,
 		"mouth_open": _mouth,
 		"kittycorn": 1.0 if br.kittycorn else 0.0,
 	}
@@ -334,7 +336,7 @@ func _trim_coat() -> void:
 	if cam.projection != Camera3D.PROJECTION_PERSPECTIVE or cam.keep_aspect != Camera3D.KEEP_HEIGHT:
 		px = 0.0
 	# (In the shader `close_up` is 0 from a footprint of 0.85 on.)
-	var hairs := px / scl * 420.0 * get_breed().fur_density
+	var hairs := px / scl * 580.0 * get_breed().fur_density
 	var sleek := hairs > (1.22 if _sleek else 1.3)
 	if sleek == _sleek:
 		return
@@ -1036,8 +1038,9 @@ func _overlay(p: Pose, delta: float) -> void:
 	_face_sleepy = lerpf(_face_sleepy, t_sleepy, fk)
 	if _eye_mat:
 		_eye_mat.set_shader_parameter("blink", lids)
+		_eye_mat.set_shader_parameter("glance", Vector2(_glance.x * 0.45, -_glance.y * 0.5))
 		_eye_mat.set_shader_parameter("happy", _face_happy)
 		_eye_mat.set_shader_parameter("surprised", _face_surprised)
 		_eye_mat.set_shader_parameter("sleepy", _face_sleepy)
 	if _horn_mat:
-		_horn_mat.set_shader_parameter("shut", maxf(lids, _face_sleepy * 0.4))
+		_horn_mat.set_shader_parameter("shut", maxf(maxf(lids, _face_happy), _face_sleepy * 0.4))

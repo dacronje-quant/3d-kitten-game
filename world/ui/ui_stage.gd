@@ -24,6 +24,7 @@ var view := Vector2(0.0, 0.16)   # yaw, pitch of the camera side
 var _vp: SubViewport
 var _cam: Camera3D
 var _piv: Node3D
+var _friend: SeaFriendModel
 var _tilt := Vector2.ZERO
 var _t := 0.0
 var _pic: TextureRect
@@ -64,7 +65,12 @@ func _ready() -> void:
 	add_child(_vp)
 	_piv = Node3D.new()
 	_vp.add_child(_piv)
-	_piv.add_child(build_prop(kind, true))
+	var prop := build_prop(kind, true)
+	_piv.add_child(prop)
+	if kind.begins_with("ride:"):
+		_friend = prop.get_child(0) as SeaFriendModel
+		_friend.rotation.y = -0.98
+		_friend.position = -(_friend.basis * _bounds(_friend).get_center())
 	_cam = Camera3D.new()
 	_cam.fov = 26.0
 	_cam.near = 0.05
@@ -94,6 +100,13 @@ func _fit() -> void:
 
 
 func _frame() -> void:
+	if _friend:
+		# The porthole is circular. A rotated bounding box includes a lot of
+		# empty space next to a long tail, so frame the model in local space.
+		var diameter := _bounds(_friend).get_longest_axis_size()
+		_cam.position = Vector3(0, sin(view.y), cos(view.y)) * diameter * 2.83
+		_cam.look_at(Vector3.ZERO)
+		return
 	var keep := _piv.rotation
 	_piv.rotation = Vector3.ZERO
 	var yaws: Array = []
@@ -146,6 +159,8 @@ func _process(delta: float) -> void:
 	var m := get_global_mouse_position()
 	var want := ((m - (global_position + size * 0.5)) / get_viewport_rect().size).limit_length(0.6)
 	_tilt = _tilt.lerp(want, 1.0 - exp(-delta * 5.0))
+	if _friend:
+		_friend.stroke(_t * 4.0)
 	_piv.rotation = Vector3(_tilt.y * parallax * 2.0, yaw + _tilt.x * parallax * 3.0, 0.0)
 
 
@@ -176,19 +191,19 @@ static func new_studio() -> SubViewport:
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.85
+	env.ambient_light_energy = 0.57
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 4.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
+	env.adjustment_saturation = 1.10
 	env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new()
 	we.environment = env
 	vp.add_child(we)
-	var lights := [[Vector3(-48, -32, 0), 1.18, Color(1.0, 0.96, 0.90)],
-		[Vector3(-12, 62, 0), 0.40, Color(0.80, 0.86, 1.0)],
-		[Vector3(-22, 168, 0), 0.65, Color(1.0, 0.94, 0.98)]]
+	var lights := [[Vector3(-42, -38, 0), 1.06, Color(1.0, 0.96, 0.90)],
+		[Vector3(-15, 62, 0), 0.25, Color(0.80, 0.86, 1.0)],
+		[Vector3(-28, 146, 0), 0.84, Color(1.0, 0.94, 0.98)]]
 	for l in lights:
 		var dl := DirectionalLight3D.new()
 		dl.rotation_degrees = l[0]
@@ -260,8 +275,10 @@ static func build_prop(what: String, live := false) -> Node3D:
 	if what.begins_with("critter:"):
 		# A hidden critter, a little turned so its face and side both show.
 		var root := Node3D.new()
-		var m := CritterModels.build(what.substr(8))
-		m.rotation.y = 0.5
+		var id := what.substr(8)
+		var m := CritterModels.build(id)
+		# Show the ducklings, trailing ants and the near side of curled tails.
+		m.rotation.y = -0.52 if id in ["duck", "ant", "red_squirrel", "house_mouse", "red_panda", "merkitten", "gummy_worm", "sugar_glider", "bookworm"] else 0.5
 		root.add_child(m)
 		return root
 	if what.begins_with("medal"):
@@ -279,19 +296,11 @@ static func build_prop(what: String, live := false) -> Node3D:
 			return _fish()
 
 
-## A sea friend out of the water, side on (just her model: no spray, no wake).
+## Three-quarter portraits show both eyes and the sweep of the tail.
 static func _ride(kind: String, skin: String) -> Node3D:
-	var d := Dolphin.new()
-	d.kind = kind
-	d.skin = skin
-	d._build_model()
 	var root := Node3D.new()
-	var m := d._model
-	d.remove_child(m)
-	d.free()
-	for n in m.find_children("*", "GPUParticles3D", true, false) + m.find_children("*", "CPUParticles3D", true, false):
-		n.free()
-	m.rotation = Vector3(0.0, 2.35, 0.0)
+	var m := SeaFriendModel.new(kind, skin, Dolphin.SKIN_PALETTES.get(skin, []))
+	m.rotation.y = -0.68
 	root.add_child(m)
 	return root
 

@@ -11,6 +11,7 @@ render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_back;
 uniform vec3 player_pos = vec3(0.0, -1000.0, 0.0);
 uniform float flee_radius = 6.0;
 
+#include "res://world/critters/cornea.gdshaderinc"
 varying vec3 v_color;
 
 vec3 srgb_to_linear(vec3 c) {
@@ -34,6 +35,7 @@ void vertex() {
 
 	// Local fish: tail wiggle (faster while fleeing), size, heading.
 	vec3 lv = VERTEX;
+	float stripe_z = lv.z;
 	float tail_w = clamp(-lv.z * 2.4, 0.0, 1.0);
 	float spd = max(INSTANCE_CUSTOM.y, 7.0) * (1.0 + push * 0.5);
 	lv.x += sin(TIME * spd + INSTANCE_CUSTOM.x - lv.z * 5.0) * 0.08 * tail_w * tail_w;
@@ -47,13 +49,22 @@ void vertex() {
 	mat4 inv = inverse(MODEL_MATRIX);
 	VERTEX = (inv * vec4(pos + wv, 1.0)).xyz;
 	NORMAL = normalize((inv * vec4(wn, 0.0)).xyz);
-	v_color = COLOR.rgb;
+	// Ivory bands wrap around the middle of the body and tail stock.
+	float band = 1.0 - smoothstep(0.017, 0.062, min(abs(stripe_z - 0.06), abs(stripe_z + 0.16)));
+	v_color = mix(COLOR.rgb, vec3(1.0, 0.95, 0.88), 0.86 * band);
 }
 
 void fragment() {
-	ALBEDO = srgb_to_linear(v_color);
-	ROUGHNESS = 0.35;
-	SPECULAR = 0.55;
-	RIM = 0.25;
+	float aa = clamp(length(fwidth(UV2)) * 0.44, 0.009, 0.16);
+	if (UV.x >= 7.0) {
+		float shine;
+		ALBEDO = cornea(UV2, vec3(0.26, 0.12, 0.05), 1.0, aa, shine);
+		EMISSION = vec3(shine);
+	} else {
+		ALBEDO = srgb_to_linear(v_color);
+	}
+	ROUGHNESS = 0.46;
+	SPECULAR = 0.25;
+	RIM = 0.09;
 	RIM_TINT = 0.6;
 }

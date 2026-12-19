@@ -55,19 +55,22 @@ func _spawn_all() -> void:
 		var p := random_point(Vector3.INF, 0.0)
 		if p == Vector3.INF:
 			continue
+		var name_i := _rng.randi() % names.size()
+		var breed := random_breed()
+		var outfit := random_outfit()
+		# Sailing away can unload this crowd while the coat is building.
+		# Only create the node once we can give it a parent.
+		await Kitten.warm(breed)
+		if not is_inside_tree():
+			return
 		var k := NpcKitten.new()
 		k.mode = NpcKitten.Mode.ROAM
 		k.crowd = self
-		var name_i := _rng.randi() % names.size()
 		k.display_name = names[name_i]
 		names.remove_at(name_i)
 		k.name = "Crowd_" + k.display_name
-		k.breed = random_breed()
-		k.outfit = random_outfit()
-		await Kitten.warm(k.breed)
-		if not is_inside_tree():
-			k.free()
-			return
+		k.breed = breed
+		k.outfit = outfit
 		k.rotation.y = _rng.randf() * TAU
 		add_child(k)
 		k.global_position = p

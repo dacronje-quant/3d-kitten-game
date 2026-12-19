@@ -118,19 +118,18 @@ func hoof(part: KittenBuilder.Part, leg: int) -> void:
 func lashes(part: KittenBuilder.Part) -> void:
 	for i in 2:
 		var side := 1.0 if i == 0 else -1.0
-		var c: Vector3 = k.eye_centers[i]
 		var r := k.re
 		for j in 3:
 			var a := deg_to_rad([16.0, 33.0, 50.0][j])
 			var long: float = r * [0.24, 0.30, 0.24][j]
 			var out := Vector3(side * cos(a), sin(a), 0.0)
 			# From the rim of her eye, out and curling up.
-			var root := c + (out * 0.94 + Vector3(0, 0, 0.5)) * r
+			var root := k.eye_point(i, Vector2(out.x, out.y) * 0.93)
 			var line := PackedVector3Array()
 			var rad := PackedVector2Array()
 			for n in 7:
 				var t := n / 6.0
-				line.append(root + out * long * t + Vector3(0.0, 0.5 * long * t * t, 0.20 * long * t))
+				line.append(root + out * long * t + Vector3(0.0, 0.5 * long * t * t, 0.28 * long * t))
 				var w := r * 0.066 * (1.0 - t * 0.94)
 				rad.append(Vector2(w, w))
 			k._loft(part, line, rad, PackedFloat32Array(), 6, Vector3.BACK, 0.5, 0.5, func(pt: KittenBuilder.Part, p: Vector3, nrm: Vector3, _t: float, _s: float, _a: float, _c: float) -> int:

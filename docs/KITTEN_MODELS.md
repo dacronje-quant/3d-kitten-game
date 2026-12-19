@@ -41,11 +41,12 @@ Open the project in Godot 4.7+, open `res://demo/kitten_showcase.tscn` and press
 | Munchkin | Short legs, blue-cream tortie | `leg_length` |
 | Galaxy Kitty | Starlight skin | special skins |
 
-One more is not in `kittens/breeds/` but in `kittens/npc/`, because she has to be met first:
+Two story cats live in `kittens/npc/` and use the same rig.
 
-| | | |
+| Story cat | Look | Special details |
 |---|---|---|
 | Kittycorn | Lilac, with a rainbow horn and heart, hooves, a long pastel mane and tail | `kittycorn` |
+| Rapunzel | Cream coat, green eyes and golden curls | Hair and flower crown attached by `world/landmarks/rapunzel.gd` |
 
 `kittycorn = true` on any breed adds the horn, hooves, lashes, mane and tail
 (`KittycornParts`, two more surfaces of the same skinned mesh), round pupils, and the heart,
@@ -61,7 +62,7 @@ Any skin works on any breed (`skin` in the Special Skin group).
 ```
 kittens/
   kitten_breed.gd       KittenBreed (Resource): all the knobs. Data only.
-  kitten_builder.gd     KittenBuilder: breed -> 28-bone rig + skinned ArrayMesh (about 20 ms)
+  kitten_builder.gd     KittenBuilder: breed -> 28-bone rig + skinned ArrayMesh
   kittycorn_parts.gd    KittycornParts: horn, hooves, lashes, mane and tail of a Kittycorn
   kitten.gd             Kitten (Node3D): builds itself, shell fur, procedural animation
   shaders/
@@ -72,6 +73,7 @@ kittens/
     kitten_nose.gdshader, kitten_whisker.gdshader
     kittycorn_horn.gdshader, kittycorn_mane.gdshader
   breeds/*.tres         17 ready-made breeds
+  npc/*.tres            Kittycorn and Rapunzel
 demo/kitten_showcase.*  gallery + Kitten Maker
 tools/test_kitten_build.gd  headless smoke test for every breed
 ```
@@ -92,9 +94,10 @@ tools/test_kitten_build.gd  headless smoke test for every breed
   baked by the builder: underside, colour-point, stripe coordinate, dorsal line, AO and
   tail tip. So stripes wrap the legs, rings go round the tail, and tuxedo bibs land in
   the right place on every body shape. `coat_seed` gives each kitten unique markings.
-- **Eyes that sell it.** The eyes are big glossy spheres with a radial iris, a slit
-  pupil you can dilate, sparkle catch-lights and shader eyelids that blink, slow-blink
-  and close for sleep.
+- **Eyes and expressions.** Each curved cornea fits the cheek and brow. The shader
+  moves the iris when the kitten glances, keeping the eyelids and lashes in place.
+  Kittycorn's lashes follow `KittenBuilder.eye_point()`. The builder also calculates
+  the clearance for glasses from the shape of both eyes.
 
 ## Using kittens in game code
 
@@ -154,18 +157,20 @@ Positions depend on proportions, so read `kitten.info["head_radius"]` to size ha
 
 ## Performance
 
-About 7.4k vertices and 14.6k triangles per kitten, with one skinned draw plus N shell
-passes. For the Galaxy Tab S9, use `fur_quality = 1` (8 shells) for the player and AI
-kittens. Use `2` in the wardrobe/mirror close-ups and `0` for far-away kittens. Rebuilding
-after a slider change takes about 20 ms. Colour and pattern changes are instant.
+The standard mesh has 7,446 vertices and 14,720 triangles. Kittycorn has 22,641
+vertices and 41,798 triangles including her mane and horn. These counts exclude
+outfits and additional fur passes. For the Galaxy Tab S9, use `fur_quality = 1`
+(8 shells) for the player and AI kittens. Use `2` in wardrobe close-ups and `0`
+for distant kittens.
 
-Smoke test:
+Run the smoke test to check the meshes, glasses clearance and all 16 poses on
+each breed and both story cats.
 
 ```powershell
 godot --headless --path . --script res://tools/test_kitten_build.gd
 ```
 
-Screenshots (as used for this page):
+Capture a close-up in the showcase.
 
 ```powershell
 godot --path . res://demo/kitten_showcase.tscn -- --shot=shot.png --focus=siamese --anim=sit --yaw=20 --noui --solo

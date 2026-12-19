@@ -79,6 +79,8 @@ static func _attach_rigid(kitten: Kitten, item: Dictionary, fit: Dictionary) -> 
 			bone = "head"
 			at = hc + Vector3(0.0, fit.head_ry + fit.fur_crown, 0.0)
 			s = rh
+			if item.shape == "crown":
+				at.y -= rh * 0.032
 			params = _hat_params(fit)
 		OutfitCatalog.Slot.FACE:
 			bone = "head"
@@ -91,6 +93,10 @@ static func _attach_rigid(kitten: Kitten, item: Dictionary, fit: Dictionary) -> 
 			bone = "head"
 			at = fit.mouth_pos + Vector3(0.0, 0.0, fit.fur_m * 0.18)
 			s = rh
+			if item.shape == "rose":
+				at.z -= rh * 0.085
+			elif item.shape == "pumpkin_bucket":
+				at.z -= rh * 0.31
 			params = {}
 		OutfitCatalog.Slot.NECK:
 			bone = "neck"
@@ -101,9 +107,15 @@ static func _attach_rigid(kitten: Kitten, item: Dictionary, fit: Dictionary) -> 
 		OutfitCatalog.Slot.BACK:
 			bone = "chest"
 			var sec: Dictionary = fit.shoulder_sec
+			# Leave room for the head to turn over taller packs, especially on
+			# round-faced cats. The straps still follow the local rib cage.
+			if item.shape in ["guitar", "rainbow_cloud", "easter_basket", "shark_fin"]:
+				sec = KittenBuilder.body_section(fit.info, 0.56)
+			elif str(item.shape).ends_with("_wings"):
+				sec = KittenBuilder.body_section(fit.info, 0.64)
 			at = Vector3(0.0, (sec.center as Vector3).y + float(sec.ry) + fit.fur_body, (sec.center as Vector3).z)
 			s = fit.body_ry
-			params = _back_params(fit)
+			params = _back_params(fit, sec)
 		_:
 			return
 	var idx := kitten.skeleton.find_bone(bone)
@@ -186,8 +198,7 @@ static func garment_mesh(item: Dictionary, kitten: Kitten, icon := false) -> Arr
 static func _measure_kitten(kitten: Kitten) -> Dictionary:
 	var info := kitten.info
 	var br := kitten.get_breed()
-	var has_shells := br.fur_length > 0.01 and kitten.fur_quality > 0
-	var fur_m := ((0.003 + 0.024 * br.fur_length) * clampf(1.0 / maxf(br.size, 0.01), 0.75, 1.0)) if has_shells else 0.0
+	var fur_m := br.fur_metres() if kitten.fur_quality > 0 else 0.0
 	var ruff := br.ruff
 	var soft := br.fur_softness
 
@@ -201,19 +212,21 @@ static func _measure_kitten(kitten: Kitten) -> Dictionary:
 	var neck_top: Vector3 = info.get("neck_top", hc + Vector3(0.0, -rh * 0.45, -rh * 0.25))
 	var neck_axis := (neck_top - neck_base)
 	neck_axis = neck_axis.normalized() if neck_axis.length_squared() > 1e-8 else Vector3.UP
-	var neck_fwd := Vector3.RIGHT.cross(neck_axis).normalized()
-	var neck_basis := Basis(Vector3.RIGHT, neck_axis, neck_fwd)
+	# Allow the front of a collar to sit higher than the slope of the spine.
+	var collar_up := neck_axis.lerp(Vector3.UP, 0.25).normalized()
+	var neck_fwd := Vector3.RIGHT.cross(collar_up).normalized()
+	var neck_basis := Basis(Vector3.RIGHT, collar_up, neck_fwd)
 	var neck_mid := neck_base.lerp(neck_top, 0.56)
 	var body_ry: float = float(info.get("body_ry", 0.07))
 	var body_rx: float = float(info.get("body_rx", 0.065))
 	var body_len: float = float(info.get("body_length", 0.25))
 
-	var fur_crown := fur_m * 0.60 * 0.86
+	var fur_crown := fur_m * 0.48 * 0.86
 	var fur_brow := fur_m * 0.42 * 0.84
 	var fur_temple := fur_m * (0.67 + 0.32 * ruff) * 0.86
 	var fur_cheek := fur_m * (0.80 + 0.90 * ruff) * 0.82
 	var fur_neck := fur_m * (1.0 + 1.38 * ruff) * (1.0 - 0.14 * soft) * 0.88
-	var fur_body := fur_m * 0.90
+	var fur_body := fur_m * 0.72
 	var fur_chest := fur_m * (1.15 + 0.65 * ruff) * 0.86
 
 	return {
@@ -306,17 +319,16 @@ static func _face_params(fit: Dictionary, face_origin: Vector3) -> Dictionary:
 
 static func _neck_params(fit: Dictionary) -> Dictionary:
 	var rh: float = fit.rh
-	var rx_c: float = (fit.neck_r_mid + fit.fur_neck * 0.88 + 0.005) / rh
-	var rz_c: float = (maxf(fit.neck_r_mid * 1.14, fit.body_rx * 0.96) + fit.fur_neck * 0.96 + 0.011) / rh
+	var rx_c: float = (fit.neck_r_mid + fit.fur_neck * 0.64 + 0.004) / rh
+	var rz_c: float = (maxf(fit.neck_r_mid * 1.14, fit.body_rx * 0.96) + fit.fur_neck * 0.64 + 0.009) / rh
 	return {
 		"neck_rx": rx_c,
 		"neck_rz": rz_c,
 	}
 
 
-static func _back_params(fit: Dictionary) -> Dictionary:
+static func _back_params(fit: Dictionary, sec: Dictionary) -> Dictionary:
 	var bry: float = maxf(fit.body_ry, 0.02)
-	var sec: Dictionary = fit.shoulder_sec
 	return {
 		"body_rx": (float(sec.rx) + fit.fur_body) / bry,
 		"body_len": fit.body_length / bry,
@@ -324,7 +336,7 @@ static func _back_params(fit: Dictionary) -> Dictionary:
 	}
 
 
-static func _q(v: float, step := 0.04) -> float:
+static func _q(v: float, step := 0.01) -> float:
 	return snappedf(v, step)
 
 

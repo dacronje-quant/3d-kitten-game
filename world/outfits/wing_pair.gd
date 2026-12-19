@@ -47,10 +47,10 @@ func _pose() -> void:
 	# Down fast, up slower.
 	var beat := sin(_phase + 0.45 * sin(_phase))
 	var swing := lerpf(0.05, lerpf(0.24, 0.62, _power), _open) * beat
-	var up := lerpf(0.0, 0.02, _open) + swing
+	var up := lerpf(0.11, 0.02, _open) + swing
 	var back := (-0.62 if showing else lerpf(0.0, -0.42, _open)) - 0.16 * _open * cos(_phase) * _power
 	for i in _hinges.size():
 		var side := -1.0 if i == 0 else 1.0
 		var b := Basis(Vector3.BACK, up * side) * Basis(Vector3.UP, back * side)
 		# Magic: open they are half as big again.
-		_hinges[i].basis = b.scaled(Vector3.ONE * lerpf(1.0, 1.6, _open))
+		_hinges[i].basis = b.scaled(Vector3.ONE * lerpf(1.18, 1.6, _open))

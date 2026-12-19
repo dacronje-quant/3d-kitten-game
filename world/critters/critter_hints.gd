@@ -206,15 +206,22 @@ func _picture(hint: String, at: String, c: Vector2, s: float) -> void:
 
 ## A dolphin leaping over a wave: a sea friend will come if she swims out to it.
 func _sea_friend(c: Vector2, s: float) -> void:
-	var w := Color(1, 1, 1, 0.97)
-	var body := PackedVector2Array()
-	for i in 25:
-		var a := TAU * float(i) / 24.0
-		body.append(c + Vector2(cos(a) * s * 0.95, sin(a) * s * 0.42).rotated(-0.3))
-	draw_colored_polygon(body, w)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.15, -s * 0.32), c + Vector2(s * 0.12, -s * 0.9), c + Vector2(s * 0.3, -s * 0.38)]), w)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.78, s * 0.2), c + Vector2(-s * 1.2, -s * 0.2), c + Vector2(-s * 1.12, s * 0.62)]), w)
-	UiTheme.draw_disc(self, c + Vector2(s * 0.52, -s * 0.26), s * 0.1, INK)
+	var t := UiStage.shot("ride:%s:%s" % [Game.selected_ride, Game.selected_ride_skin])
+	if t:
+		var side := Vector2.ONE * s * 2.64
+		var at := c - side * 0.5
+		draw_texture_rect(t, Rect2(at + Vector2(0, 3), side), false, Color(0.08, 0.15, 0.40, 0.32))
+		draw_texture_rect(t, Rect2(at, side), false)
+	else:
+		var w := Color(1, 1, 1, 0.97)
+		var body := PackedVector2Array()
+		for i in 25:
+			var a := TAU * float(i) / 24.0
+			body.append(c + Vector2(cos(a) * s * 0.95, sin(a) * s * 0.42).rotated(-0.3))
+		draw_colored_polygon(body, w)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.15, -s * 0.32), c + Vector2(s * 0.12, -s * 0.9), c + Vector2(s * 0.3, -s * 0.38)]), w)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.78, s * 0.2), c + Vector2(-s * 1.2, -s * 0.2), c + Vector2(-s * 1.12, s * 0.62)]), w)
+		UiTheme.draw_disc(self, c + Vector2(s * 0.52, -s * 0.26), s * 0.1, INK)
 	for kk in 2:
 		var pts := PackedVector2Array()
 		for i in 13:

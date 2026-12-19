@@ -500,7 +500,7 @@ func _become_friend() -> void:
 		_pet = CritterPet.new()
 		_pet.critter = self
 		_pet.zone_radius = 0.9 + float(info.get("size", 0.5)) * 0.45
-		_pet.prompt_height = _height + 0.6
+		_pet.prompt_height = _lift + _height + 0.6
 		add_child(_pet)
 
 

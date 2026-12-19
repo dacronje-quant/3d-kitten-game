@@ -65,7 +65,7 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 		"y_max": 0.05,
 	}
 	var gap_r := clampf(float(p.ear_gap) * 1.12, 0.34, 0.58)
-	# Headbands sit inside her head when worn; the wardrobe pictures leave them off.
+	# Headbands curve over the crown when worn; the wardrobe pictures leave them off.
 	var icon := bool(p.get("icon", false))
 	var gold := Color(1.0, 0.82, 0.30)
 
@@ -76,13 +76,19 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 				Vector2(0.84, -0.30), Vector2(0.86, -0.16), Vector2(0.82, 0.04),
 				Vector2(0.68, 0.26), Vector2(0.42, 0.42), Vector2(0.12, 0.49), Vector2(0.0, 0.50),
 			]
-			om.lathe(X, dome_prof, 24, a, {"ellip": ellip, "ear_cutouts": ear_cut, "ao_bot": 0.84, "u_rep": 2.0, "cap_bottom": true})
+			om.lathe(X, dome_prof, 36, a, {"ellip": ellip, "ear_cutouts": ear_cut, "ao_bot": 0.84, "u_rep": 2.0, "cap_bottom": true})
 			om.set_style(M.KNIT, P.NONE, 9.0, b.darkened(0.1))
 			var cuff_prof := [
 				Vector2(0.82, -0.34), Vector2(0.92, -0.31), Vector2(0.94, -0.20),
 				Vector2(0.91, -0.11), Vector2(0.83, -0.10),
 			]
-			om.lathe(X, cuff_prof, 24, b, {"ellip": ellip, "ear_cutouts": ear_cut, "ao_bot": 0.82, "u_rep": 2.5})
+			om.lathe(X, cuff_prof, 36, b, {"ellip": ellip, "ear_cutouts": ear_cut, "ao_bot": 0.82, "u_rep": 2.5})
+			# A sewn-on patch follows the front of the folded brim.
+			var label := X.translated(Vector3(0.0, -0.206, ellip.y * 0.94))
+			om.set_style(M.LEATHER, P.NONE, 5.0, b)
+			om.rounded_box(label, Vector3(0.27, 0.18, 0.045), 0.02, a.darkened(0.30))
+			om.set_style(M.METAL, P.NONE, 4.0, gold)
+			om.star3d(label.translated(Vector3(0.0, 0.0, 0.024)), 0.078, 0.039, 0.038, 5, gold)
 			om.set_style(M.PLUSH_FUR, P.NONE, 8.0, b.lightened(0.1))
 			om.ellipsoid(X.translated(Vector3(0.0, 0.58, 0.0)), Vector3(0.22, 0.20, 0.22), b, 8, 14, 0.14, 1.7, 0.84)
 
@@ -92,7 +98,7 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 				Vector2(0.82, -0.26), Vector2(0.84, -0.10), Vector2(0.76, 0.10),
 				Vector2(0.56, 0.26), Vector2(0.24, 0.36), Vector2(0.0, 0.38),
 			]
-			om.lathe(X, cap_prof, 24, a, {"ellip": ellip, "ear_cutouts": ear_cut, "cap_bottom": true, "u_rep": 2.0})
+			om.lathe(X, cap_prof, 36, a, {"ellip": ellip, "ear_cutouts": ear_cut, "cap_bottom": true, "u_rep": 2.0})
 			om.set_style(M.CLOTH, P.NONE, 8.0, a.darkened(0.15))
 			for k in 6:
 				var ang := TAU * float(k) / 6.0 + 0.52
@@ -103,6 +109,10 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 					var yy := lerpf(-0.18, 0.38, sin(t * PI * 0.5))
 					pts.append(Vector3(cos(ang) * rr * ellip.x, yy, sin(ang) * rr * ellip.y))
 				om.tube_path(pts, _const_radii(6, 0.016), 5, a.darkened(0.18), false, false)
+			var patch := Transform3D(Basis(Vector3.RIGHT, -0.34), Vector3(0.0, 0.025, 0.797 * ellip.y))
+			om.ellipsoid(patch, Vector3(0.167, 0.167, 0.038), b, 9, 16)
+			om.set_style(M.GLOSS_ENAMEL, P.NONE, 5.0, a)
+			om.star3d(patch.translated_local(Vector3(0.0, 0.0, 0.04)), 0.123, 0.064, 0.04, 5, a)
 			om.set_style(M.CLOTH, P.STITCHING, 5.0, a.lightened(0.35))
 			var v_grid: Array = []
 			for r_i in 6:
@@ -141,6 +151,11 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 			om.set_style(M.VELVET_FELT, P.NONE, 6.0, a.darkened(0.18))
 			var s_pts := PackedVector3Array([tilt * Vector3(0.0, 0.31, 0.0), tilt * Vector3(0.02, 0.41, 0.01), tilt * Vector3(0.07, 0.48, 0.02)])
 			om.tube_path(s_pts, PackedFloat32Array([0.042, 0.032, 0.020]), 8, a.darkened(0.18))
+			var brooch := tilt * Transform3D(Basis(Vector3.UP, 0.39), Vector3(0.37, 0.12, 0.84))
+			om.set_style(M.METAL, P.NONE, 5.0, gold)
+			om.star3d(brooch, 0.155, 0.084, 0.10, 5, gold)
+			om.set_style(M.GEM_PEARL, P.NONE, 6.0, b)
+			om.ellipsoid(brooch.translated_local(Vector3(0.0, 0.0, 0.052)), Vector3.ONE * 0.05, b, 5, 8)
 
 		"bow":
 			var b_xf := Transform3D(Basis(Vector3.RIGHT, 0.16), Vector3(0.0, 0.08, 0.24))
@@ -292,7 +307,7 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 					om.star3d(Transform3D(Basis(Vector3.UP, -ang + PI * 0.5), sp), 0.11, 0.048, 0.035, 5, gold)
 
 		"crown":
-			var cr := clampf(float(p.ear_gap) * 1.02, 0.36, 0.56)
+			var cr := clampf(float(p.ear_gap) * 1.08, 0.44, 0.58)
 			om.set_style(M.VELVET_FELT, P.NONE, 7.0, Color(0.58, 0.08, 0.18))
 			om.lathe(X, [Vector2(cr * 0.90, -0.02), Vector2(cr * 0.86, 0.18), Vector2(cr * 0.52, 0.32), Vector2(0.0, 0.36)], 18, Color(0.58, 0.08, 0.18), {"cap_bottom": true})
 			om.set_style(M.METAL, P.GOLD_TRIM, 6.0, a.lightened(0.25), 0.12)
@@ -333,7 +348,7 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 		"bunny_ears":
 			om.set_style(M.VELVET_FELT, P.NONE, 7.0, a)
 			if not icon:
-				om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, -0.62, -0.02)), hrx * 0.88, 0.055, 22, 8, a, 0.25, PI - 0.25)
+				om.torus(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, -0.62, -0.02)), hrx * 0.88, 0.055, 22, 8, a, 0.25, PI - 0.25, Vector3(1.0, 1.0, 0.65 / (hrx * 0.88)))
 			for sx: float in [-1.0, 1.0]:
 				var flop := 0.38 if sx > 0.0 else 0.06
 				var e_grid: Array = []
@@ -366,7 +381,7 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 			var is_neon := str(item.get("id", "")) != "antlers_peach"
 			om.set_style(M.VELVET_FELT, P.NONE, 7.0, a.darkened(0.25))
 			if not icon:
-				om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, -0.64, -0.02)), hrx * 0.86, 0.048, 22, 8, a.darkened(0.25), 0.30, PI - 0.30)
+				om.torus(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, -0.64, -0.02)), hrx * 0.86, 0.048, 22, 8, a.darkened(0.25), 0.30, PI - 0.30, Vector3(1.0, 1.0, 0.66 / (hrx * 0.86)))
 			for sx: float in [-1.0, 1.0]:
 				var main_pts := PackedVector3Array([Vector3(sx * 0.30, 0.0, -0.04), Vector3(sx * 0.48, 0.28, -0.06), Vector3(sx * 0.72, 0.62, 0.02), Vector3(sx * 0.84, 0.98, 0.14)])
 				om.set_style(M.FEATHER_HORN, P.NONE, 6.0, a.lightened(0.2), 0.35 if is_neon else 0.0)
@@ -434,9 +449,9 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 			var arch_r := hrx * 0.96 + 0.06
 			var cup_y := -0.64
 			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, a)
-			om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, cup_y, 0.0)), arch_r, 0.072, 26, 10, a, 0.12, PI - 0.12, Vector3(1.0, 0.82, 0.72))
+			om.torus(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, cup_y, 0.0)), arch_r, 0.072, 26, 10, a, 0.12, PI - 0.12, Vector3(1.0, 0.82, 0.73 / arch_r))
 			om.set_style(M.LEATHER, P.NONE, 7.0, b)
-			om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, cup_y, 0.0)), arch_r - 0.045, 0.048, 22, 8, b, 0.35, PI - 0.35, Vector3(1.0, 0.78, 0.72))
+			om.torus(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, cup_y, 0.0)), arch_r - 0.045, 0.048, 22, 8, b, 0.35, PI - 0.35, Vector3(1.0, 0.78, 0.69 / (arch_r - 0.045)))
 			for sx: float in [-1.0, 1.0]:
 				var cup_c := Vector3(sx * (arch_r + 0.02), cup_y, 0.0)
 				om.set_style(M.METAL, P.NONE, 6.0, Color(0.84, 0.86, 0.90))
@@ -501,7 +516,7 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 			# Sleek velvet headband with twin glossy curving imp horns & tiny scalloped bat-wing ear accents!
 			om.set_style(M.VELVET_FELT, P.NONE, 7.0, a.darkened(0.25))
 			if not icon:
-				om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, -0.62, -0.02)), hrx * 0.86, 0.048, 22, 8, a.darkened(0.25), 0.28, PI - 0.28)
+				om.torus(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, -0.62, -0.02)), hrx * 0.86, 0.048, 22, 8, a.darkened(0.25), 0.28, PI - 0.28, Vector3(1.0, 1.0, 0.66 / (hrx * 0.86)))
 			for sx: float in [-1.0, 1.0]:
 				var h_pts := PackedVector3Array([
 					Vector3(sx * 0.28, -0.02, 0.04),
@@ -554,11 +569,14 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 			om.lathe(X, [
 				Vector2(1.24, -0.02), Vector2(1.30, 0.12), Vector2(1.16, 0.36),
 				Vector2(0.84, 0.58), Vector2(0.42, 0.70), Vector2(0.0, 0.74),
-			], 26, a, {"ellip": Vector2(1.02, 0.98), "u_rep": 2.0, "ao_bot": 0.84})
+			], 40, a, {"ellip": Vector2(1.02, 0.98), "u_rep": 2.0, "ao_bot": 0.84})
 			# Cream pleated gills underneath + snug stem cap!
 			var cream := Color(0.97, 0.93, 0.84)
 			om.set_style(M.CLOTH, P.STRIPES, 12.0, cream.darkened(0.14))
-			om.lathe(X, [Vector2(0.46, -0.08), Vector2(1.22, -0.02)], 24, cream, {"cap_bottom": true, "ao_bot": 0.76})
+			om.lathe(X, [Vector2(0.59, -0.11), Vector2(1.24, -0.02)], 40, cream, {"ellip": Vector2(1.02, 0.98), "cap_bottom": true, "ao_bot": 0.76})
+			om.set_style(M.KNIT, P.NONE, 6.0, cream)
+			om.lathe(X, [Vector2(0.68, -0.24), Vector2(0.71, -0.19), Vector2(0.63, -0.06)], 28, cream, {"ellip": ellip, "ear_cutouts": ear_cut})
+			om.torus(X.translated(Vector3(0.0, -0.016, 0.0)), 1.24, 0.023, 40, 6, cream, 0.0, TAU, Vector3(1.02, 1.0, 0.98))
 
 		"astronaut_helmet":
 			# Full translucent clear glass spherical Space Bubble enclosing the cat's whole head + metallic neck ring + antenna!
@@ -566,8 +584,8 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 			var bub_r := maxf(hrx, hrz) * 1.28 + 0.16
 			var center := Vector3(0.0, hy_off * 0.92, 0.04)
 			# Crystal-clear glossy glass bubble.
-			om.set_style(T.CLEAR_LENS, P.NONE, 4.0, b, 0.0, 0.0, true)
-			om.ellipsoid(X.translated(center), Vector3(bub_r, bub_r * 0.98, bub_r), a.lerp(Color(0.82, 0.94, 1.0), 0.78), 14, 24, 0.0, 0.0, 1.0)
+			om.set_style(T.SPACE_BUBBLE, P.NONE, 4.0, b, 0.0, 0.0, true)
+			om.ellipsoid(X.translated(center), Vector3(bub_r, bub_r * 0.98, bub_r), a.lerp(Color(0.82, 0.94, 1.0), 0.78), 22, 40, 0.0, 0.0, 1.0)
 			# Polished metallic collar ring at the base of the bubble.
 			om.set_style(M.METAL, P.NONE, 6.0, b, 0.10)
 			om.torus(X.translated(center + Vector3(0.0, -bub_r * 0.72, 0.0)), bub_r * 0.70, 0.10, 24, 10, a)
@@ -585,7 +603,7 @@ static func build_hat(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dict
 			# Spiraling pearlescent unicorn horn + floral satin headband + 3 sculpted flowers!
 			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
 			if not icon:
-				om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, -0.62, 0.04)), hrx * 0.86, 0.048, 22, 8, b, 0.24, PI - 0.24)
+				om.torus(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, -0.62, 0.04)), hrx * 0.86, 0.048, 22, 8, b, 0.24, PI - 0.24, Vector3(1.0, 1.0, 0.66 / (hrx * 0.86)))
 			# Spiraling iridescent horn pointing forward-up from forehead!
 			var h_xf := Transform3D(Basis(Vector3.RIGHT, 0.26), Vector3(0.0, 0.02, 0.22))
 			om.set_style(M.GEM_PEARL, P.STRIPES, 10.0, gold, 0.35)
@@ -671,7 +689,7 @@ static func build_face(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 	var hrx: float = float(p.head_rx)
 	var ear_z: float = float(p.ear_z)
 	var curve_r := maxf(hrx * 1.16, 0.95)
-	var lens_cx := maxf(dx + 0.035, 0.36)
+	var lens_cx := maxf(dx + 0.023, 0.35)
 	var gold := Color(1.0, 0.84, 0.34)
 
 	match shape:
@@ -686,30 +704,30 @@ static func build_face(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 			if is_mono:
 				sides = [1.0]
 
-			var max_inner := maxf(lens_cx - 0.062, 0.18)
+			var max_inner := maxf(lens_cx - 0.045, 0.18)
 			var rx_lens: float
 			var ry_lens: float
 			if is_heart:
-				rx_lens = minf(er * 1.04, max_inner / 1.06)
+				rx_lens = minf(er * 1.22, max_inner / 1.06)
 				ry_lens = rx_lens
 			elif is_star:
-				rx_lens = minf(er * 0.92, max_inner / 1.24)
+				rx_lens = minf(er * 1.19, max_inner / 1.16)
 				ry_lens = rx_lens
 			elif is_cat:
-				rx_lens = minf(er * 1.12, max_inner)
+				rx_lens = minf(er * 1.22, max_inner)
 				ry_lens = rx_lens * 0.82
 			elif is_pump:
-				rx_lens = minf(er * 1.10, max_inner / 1.06)
+				rx_lens = minf(er * 1.18, max_inner / 1.06)
 				ry_lens = rx_lens * 0.92
 			elif is_sun:
 				rx_lens = minf(er * 1.14, max_inner)
 				ry_lens = rx_lens * 0.86
 			else:
-				rx_lens = minf(er * 1.10, max_inner)
+				rx_lens = minf(er * 1.18, max_inner)
 				ry_lens = rx_lens * 0.96
 
 			var rim_mat := M.METAL if (is_mono or shape == "round_glasses") else M.GLOSS_ENAMEL
-			var rim_r := 0.038 if (shape == "round_glasses" or is_mono) else 0.048
+			var rim_r := 0.032 if (shape == "round_glasses" or is_mono) else 0.039
 			var y_off := 0.045 if is_heart else 0.01
 
 			for sx in sides:
@@ -730,7 +748,7 @@ static func build_face(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 						) / 15.0 * rx_lens
 					elif is_star:
 						var ang := t + PI * 0.5
-						var rr := rx_lens * lerpf(0.58, 1.22, pow(0.5 + 0.5 * cos(t * 5.0), 2.2))
+						var rr := rx_lens * lerpf(0.78, 1.19, pow(0.5 + 0.5 * cos(t * 5.0), 2.2))
 						o = Vector2(cos(ang), sin(ang)) * rr
 					elif is_cat:
 						var ca := cos(t)
@@ -758,18 +776,17 @@ static func build_face(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 				om.set_style(rim_mat, P.NONE, 6.0, b, 0.06 if rim_mat == M.METAL else 0.0)
 				om.tube_path(rim_pts, _const_radii(n_pts, rim_r), 8, a, true)
 
-				# Planar-UV curved translucent glass lens for razor-sharp straight diagonal gleams!
+				# Match each point of the rim so even the tips of star lenses are glazed.
 				var lens_style := T.SUNGLASSES_LENS if is_sun else T.CLEAR_LENS
 				var lens_col := Color(0.22, 0.12, 0.05) if is_pump else (Color(0.10, 0.11, 0.16) if is_sun else a.lerp(Color(0.86, 0.94, 1.0), 0.72))
 				om.set_style(lens_style, P.NONE, 4.0, b if is_sun else Color(0.9, 0.96, 1.0), 0.0, 0.0, true)
 				var c_center := _face_wrap(cx, y_off, 0.035, curve_r)
 				var lens_n := Vector3(cx / curve_r, 0.0, 1.0).normalized()
 				var ic := om.add_vertex(c_center, lens_n, Vector2(0.5, 0.5), lens_col, Vector3.RIGHT, 1.0)
-				var segs_l := 24
+				var segs_l := n_pts
 				var ring_idx := PackedInt32Array()
 				for c_i in segs_l:
-					var idx := int(round(float(c_i) / segs_l * n_pts)) % n_pts
-					var o2: Vector2 = outline_2d[idx] * 0.96
+					var o2: Vector2 = outline_2d[c_i] * 0.96
 					var p_v := _face_wrap(cx + o2.x, y_off + o2.y, 0.016, curve_r)
 					var u_p := clampf(o2.x / maxf(rx_lens * 1.15, 0.1) * 0.5 + 0.5, 0.0, 1.0)
 					var v_p := clampf(o2.y / maxf(ry_lens * 1.15, 0.1) * 0.5 + 0.5, 0.0, 1.0)
@@ -850,7 +867,7 @@ static func build_face(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 
 		"goggles":
 			var max_inner := maxf(lens_cx - 0.055, 0.20)
-			var gr := minf(er * 1.12, max_inner)
+			var gr := minf(er * 1.22, max_inner)
 			for sx: float in [-1.0, 1.0]:
 				var cx := sx * lens_cx
 				var c_pt := _face_wrap(cx, 0.02, 0.04, curve_r)
@@ -1008,13 +1025,18 @@ static func build_mouth(om: OutfitMesh, shape: String, a: Color, b: Color, _p: D
 			om.ellipsoid(Transform3D(Basis(Vector3.UP, -0.4) * Basis(Vector3.BACK, -0.45), Vector3(0.36, -0.1, 0.2)), Vector3(0.26, 0.04, 0.14), leaf.lightened(0.06), 5, 10)
 			var bud := Vector3(1.1, 0.1, 0.3)
 			om.set_style(M.VELVET_FELT, P.NONE, 6.0, a.lightened(0.15))
-			om.ellipsoid(X.translated(bud), Vector3(0.27, 0.27, 0.27), a.darkened(0.06), 8, 14)
-			for k in 8:
-				var ang := TAU * float(k) / 8.0
-				var pb := Basis(Vector3.BACK, ang) * Basis(Vector3.RIGHT, 0.4)
-				om.ellipsoid(Transform3D(pb, bud + Vector3(cos(ang) * 0.2, sin(ang) * 0.2, 0.08)), Vector3(0.2, 0.13, 0.07), a.lightened(0.08 if k % 2 == 0 else 0.0), 5, 8)
-			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
-			om.ellipsoid(X.translated(bud + Vector3(0.0, 0.0, 0.17)), Vector3(0.13, 0.13, 0.12), a.lightened(0.18), 6, 10)
+			# Stagger the petals in three increasingly upright whorls.
+			om.ellipsoid(X.translated(bud), Vector3(0.24, 0.24, 0.22), a.darkened(0.24), 8, 14)
+			for layer in 3:
+				var count := 7 - layer * 2
+				var r := 0.23 - layer * 0.074
+				for k in count:
+					var ang := TAU * float(k) / count + layer * 0.65
+					var petal := Transform3D(Basis(Vector3.BACK, ang), bud)
+					petal = petal.translated_local(Vector3(0.0, r, 0.09 + layer * 0.075))
+					petal.basis *= Basis(Vector3.RIGHT, 0.52 + 0.35 * layer) * Basis(Vector3.UP, 0.36)
+					var tint := a.darkened(layer * 0.10)
+					om.ellipsoid(petal, Vector3(0.165 - layer * 0.03, 0.17 - layer * 0.035, 0.042), tint, 5, 10, 0.0, 0.0, 0.68, tint.lightened(0.19))
 
 		"fish_snack":
 			# A whole floppy fish, bitten in the middle like a cartoon cat's
@@ -1070,7 +1092,7 @@ static func build_mouth(om: OutfitMesh, shape: String, a: Color, b: Color, _p: D
 			var S := 1.75
 			var h_c := Vector3(0.0, -0.2, 0.22) * S
 			om.set_style(M.METAL, P.NONE, 6.0, Color(0.18, 0.16, 0.22))
-			om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), h_c), 0.2 * S, 0.022 * S, 18, 6, Color(0.18, 0.16, 0.22), 0.0, PI)
+			om.torus(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), h_c), 0.2 * S, 0.022 * S, 18, 6, Color(0.18, 0.16, 0.22), 0.0, PI)
 			var b_c := Vector3(0.0, -0.38, 0.22) * S
 			om.set_style(M.CLOTH, P.NONE, 7.0, a.darkened(0.14))
 			for k in 6:
