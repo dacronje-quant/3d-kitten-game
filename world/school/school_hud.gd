@@ -64,6 +64,9 @@ var copy_buttons_active := false
 var copy_phase := ""
 ## Copy Teacher: show the bouncing hint paw over the right button.
 var hint_on := false
+## Copy Teacher: combo sequence length and current step index (0-based).
+var copy_seq_len := 1
+var copy_seq_idx := 0
 ## Which move / round we're on (0-based) and how many there are.
 var round_idx := 0
 var round_max := 5
@@ -184,6 +187,8 @@ func set_game(id: String) -> void:
 	copy_buttons_active = false
 	copy_phase = ""
 	hint_on = false
+	copy_seq_len = 1
+	copy_seq_idx = 0
 	round_idx = 0
 	_flash_t = 0.0
 	_update_copy_layout()
@@ -608,6 +613,31 @@ func _draw_copy_banner(r: Rect2) -> void:
 			_eye_art(self, bc, 1.15)
 	_status(r, r.position.x + 116.0, r.position.y + 47.0)
 	_stars_line(r, r.position.x + 116.0)
+	# Combo step dots for multi-move Simon Says rounds.
+	if copy_seq_len > 1:
+		var dot_gap := 21.0
+		var dot_y := r.position.y + 22.0
+		var end_x := r.end.x - 28.0
+		var pill_w := float(copy_seq_len - 1) * dot_gap + 24.0
+		var pill_r := Rect2(Vector2(end_x - pill_w + 12.0, dot_y - 11.0), Vector2(pill_w, 22.0))
+		UiTheme.draw_story_rect(self, pill_r, Color(0.10, 0.07, 0.20, 0.72), Color(1, 1, 1, 0.35), 11, 0.0, {"shadow": 0, "border_w": 2})
+		for i in copy_seq_len:
+			var dc := Vector2(end_x - float(copy_seq_len - 1 - i) * dot_gap, dot_y)
+			var done := i < copy_seq_idx
+			var cur := i == copy_seq_idx and (copy_phase == "show" or copy_phase == "turn")
+			if done:
+				draw_circle(dc, 9.5, Color(UiTheme.GOLD, 0.32))
+				draw_circle(dc, 6.8, UiTheme.GOLD)
+				draw_arc(dc, 6.8, 0.0, TAU, 16, Color.WHITE, 1.8, true)
+			elif cur:
+				var col := UiTheme.LAVENDER if copy_phase == "show" else UiTheme.MINT
+				var pulse := 1.0 + sin(_pulse_t * 8.0) * 0.16
+				draw_circle(dc, 10.5 * pulse, Color(col, 0.42))
+				draw_circle(dc, 7.2 * pulse, col.lightened(0.15))
+				draw_arc(dc, 7.2 * pulse, 0.0, TAU, 16, Color.WHITE, 2.0, true)
+			else:
+				draw_circle(dc, 5.6, Color(1, 1, 1, 0.22))
+				draw_arc(dc, 5.6, 0.0, TAU, 16, Color(1, 1, 1, 0.45), 1.5, true)
 	_timer_tube(r, UiTheme.MINT if timer_frac > 0.35 else UiTheme.CORAL)
 
 

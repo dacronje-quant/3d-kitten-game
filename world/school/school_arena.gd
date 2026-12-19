@@ -114,10 +114,17 @@ var _red_anchor := Vector3.ZERO
 var _red_caught_cd := 0.0
 var _red_still_t := 0.0
 var _red_bonus_given := false
+var _stop_go_first_done := false
+var _bonus_coins: Array[Dictionary] = []   # {node, pos: Vector2, taken: bool}
+var _freeze_sparkle: CPUParticles3D
 var stop_go_caught_count := 0
 
 # Copy Teacher state
 var copy_target_id := ""
+var copy_sequence: Array[String] = []
+var copy_step := 0
+var _show_step := 0
+var _show_gap := 0.0
 var _copy_last_idx := -1
 var _copy_turn_max := 6.0
 var _submitting_move := false
@@ -126,8 +133,11 @@ var _copy_turn_t := 0.0
 # Color Dash state
 var dash_target_color := 0
 var _dash_last_color := -1
-var _dash_tiles: Array[Dictionary] = []   # {mesh, mat, pos: Vector3, color_idx: int}
+var _dash_tiles: Array[Dictionary] = []   # {mesh, mat, pic, pos: Vector3, color_idx: int, tw}
 var _dash_time_max := 4.2
+var _dash_memory_round := false
+var _dash_fast_ok := false
+var _dash_fast_t := 0.0
 
 
 static func enter(p: KittenPlayer, from_school: Node3D, id: String) -> SchoolArena:
@@ -448,6 +458,8 @@ func _build_classmates() -> void:
 			"slip": float(r.slip),
 			"goal": Vector3.ZERO,
 			"slipped": false,
+			"tumbling": false,
+			"hop_cd": 0.0,
 		})
 
 
@@ -476,6 +488,39 @@ func _build_confetti() -> void:
 	grad.offsets = PackedFloat32Array([0.0, 0.33, 0.66, 1.0])
 	_confetti.color_initial_ramp = grad
 	add_child(_confetti)
+
+	_freeze_sparkle = CPUParticles3D.new()
+	_freeze_sparkle.emitting = false
+	_freeze_sparkle.one_shot = true
+	_freeze_sparkle.amount = 20
+	_freeze_sparkle.lifetime = 0.62
+	_freeze_sparkle.explosiveness = 0.95
+	_freeze_sparkle.direction = Vector3.UP
+	_freeze_sparkle.spread = 110.0
+	_freeze_sparkle.initial_velocity_min = 1.8
+	_freeze_sparkle.initial_velocity_max = 4.2
+	_freeze_sparkle.gravity = Vector3(0, -3.2, 0)
+	var sqm := QuadMesh.new()
+	sqm.size = Vector2(0.18, 0.18)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	sm.vertex_color_use_as_albedo = true
+	FxMat.sprite(sqm, sm, "sparkle")
+	_freeze_sparkle.mesh = sqm
+	var sgrad := Gradient.new()
+	sgrad.colors = PackedColorArray([Color(1.0, 0.96, 0.52), Color(0.55, 1.0, 0.84), Color(1.0, 1.0, 1.0)])
+	sgrad.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	_freeze_sparkle.color_initial_ramp = sgrad
+	add_child(_freeze_sparkle)
+
+
+func _sparkle_burst(world_pos: Vector3) -> void:
+	if _freeze_sparkle == null or not is_instance_valid(_freeze_sparkle):
+		return
+	_freeze_sparkle.global_position = world_pos
+	_freeze_sparkle.restart()
+	_freeze_sparkle.emitting = true
 
 
 func _build_hud() -> void:
@@ -589,7 +634,22 @@ func _wait_for_intro(status: String) -> void:
 
 func _clear_game_props() -> void:
 	_lamp_mats.clear()
+	for t in _dash_tiles:
+		var tw: Tween = t.get("tw")
+		if tw and is_instance_valid(tw):
+			tw.kill()
 	_dash_tiles.clear()
+	_bonus_coins.clear()
+	for cm in _classmates:
+		var tw: Tween = cm.get("tumble_tw")
+		if tw and is_instance_valid(tw):
+			tw.kill()
+		cm.tumble_tw = null
+		cm.tumbling = false
+		cm.hop_cd = 0.0
+		var k: Kitten = cm.kitten
+		if k and is_instance_valid(k):
+			k.rotation.x = 0.0
 	for c in _game_props.get_children():
 		_game_props.remove_child(c)
 		c.queue_free()
@@ -635,6 +695,7 @@ func return_to_school() -> void:
 
 func _setup_stop_go() -> void:
 	_stop_go_cp_z = START_Z
+	_stop_go_first_done = false
 	_teacher_root.position = Vector3(0, 0.5, -12.6)
 	_teacher_yaw = 0.0
 	_teacher_target_yaw = 0.0
@@ -661,6 +722,55 @@ func _setup_stop_go() -> void:
 		var col := Color(0.18, 0.16, 0.24) if i % 2 == 0 else Color(1, 1, 1)
 		mk.box(Transform3D(Basis.IDENTITY, Vector3(-6.5 + i * 1.0, 0.012, FINISH_Z)), Vector3(1.0, 0.016, 0.9), col)
 	mk.make_instance(_game_props, "StopGoTrack").material_override = Text3D.toy(0.06, 0.85)
+
+	# 2 staggered tiny foam mini-hurdles (center lane stays clear for young kids).
+	var hmk := MeshKit.new()
+	hmk.jitter = 0.0
+	var hurdle_body := StaticBody3D.new()
+	hurdle_body.name = "MiniHurdles"
+	hurdle_body.collision_layer = Layers.WORLD
+	hurdle_body.collision_mask = 0
+	var hurdle_spots := [Vector3(-3.0, 0.0, 6.5), Vector3(3.0, 0.0, -0.5)]
+	var hurdle_cols := [Color(1.0, 0.58, 0.68), Color(0.42, 0.80, 1.0)]
+	for hi in hurdle_spots.size():
+		var hp: Vector3 = hurdle_spots[hi]
+		var hcol: Color = hurdle_cols[hi]
+		var bar_w := 2.2
+		var bar_h := 0.34
+		# Soft foam end uprights + rounded feet
+		for sx: float in [-1.0, 1.0]:
+			var px := hp.x + sx * (bar_w * 0.5 - 0.1)
+			hmk.box(Transform3D(Basis.IDENTITY, Vector3(px, 0.05, hp.z)), Vector3(0.24, 0.10, 0.42), Color(1.0, 0.98, 0.94))
+			hmk.box(Transform3D(Basis.IDENTITY, Vector3(px, bar_h * 0.5, hp.z)), Vector3(0.16, bar_h, 0.16), hcol)
+		# Striped soft foam crossbar (top at 0.34 m)
+		for si in 5:
+			var seg_w := bar_w / 5.0
+			var seg_x := hp.x - bar_w * 0.5 + (float(si) + 0.5) * seg_w
+			var scol := hcol if si % 2 == 0 else Color(1.0, 0.98, 0.94)
+			hmk.box(Transform3D(Basis.IDENTITY, Vector3(seg_x, bar_h - 0.07, hp.z)), Vector3(seg_w, 0.14, 0.18), scol)
+		var hcs := CollisionShape3D.new()
+		var hb := BoxShape3D.new()
+		hb.size = Vector3(bar_w, bar_h, 0.22)
+		hcs.shape = hb
+		hcs.position = Vector3(hp.x, bar_h * 0.5, hp.z)
+		hurdle_body.add_child(hcs)
+	hmk.make_instance(_game_props, "FoamHurdlesMesh").material_override = Text3D.toy(0.12, 0.72)
+	_game_props.add_child(hurdle_body)
+
+	# 3 floating bonus Fish Coins placed on outer/hurdle lanes.
+	_bonus_coins.clear()
+	var coin_spots: Array[Vector2] = [Vector2(-3.0, 4.8), Vector2(3.0, -2.2), Vector2(-3.0, -5.8)]
+	for ci in coin_spots.size():
+		var cp := coin_spots[ci]
+		var coin_mi := MeshInstance3D.new()
+		coin_mi.name = "BonusCoin_%d" % ci
+		coin_mi.mesh = FishCoin.fish_mesh()
+		coin_mi.scale = Vector3.ONE * 1.15
+		coin_mi.position = Vector3(cp.x, 0.58, cp.y)
+		coin_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_game_props.add_child(coin_mi)
+		_bonus_coins.append({"node": coin_mi, "pos": cp, "taken": false})
+
 	# The big traffic light beside Teacher's podium.
 	var lamps := SchoolDiorama.traffic_light(_game_props, Vector3(4.1, 0.0, -12.2), 1.35)
 	_lamp_mats = {"red": lamps[0], "yellow": lamps[1], "green": lamps[2]}
@@ -670,8 +780,11 @@ func _setup_stop_go() -> void:
 		var root: Node3D = cm.root
 		root.position = Vector3(float(cm.lane), 0.012, START_Z + 0.2)
 		(cm.kitten as Kitten).rotation.y = PI
+		(cm.kitten as Kitten).rotation.x = 0.0
 		(cm.kitten as Kitten).anim = Kitten.Anim.IDLE
 		cm.slipped = false
+		cm.tumbling = false
+		cm.hop_cd = 0.0
 
 	hud.round_max = 1
 	_set_stop_go_phase("countdown", 1.5)
@@ -735,8 +848,25 @@ func _set_traffic_light(active_light: String) -> void:
 func _tick_stop_go(delta: float) -> void:
 	if player == null:
 		return
-	var local_z := player.global_position.z - global_position.z
+	var local_p := player.global_position - global_position
+	var local_z := local_p.z
 	hud.progress = clampf((START_Z - local_z) / (START_Z - FINISH_Z), 0.0, 1.0)
+
+	# Collect floating bonus Fish Coins on outer/hurdle lanes.
+	if phase != "countdown":
+		var pxz := Vector2(local_p.x, local_z)
+		for c in _bonus_coins:
+			if c.taken:
+				continue
+			if pxz.distance_to(c.pos as Vector2) < 1.25:
+				c.taken = true
+				var cn := c.node as MeshInstance3D
+				if cn and is_instance_valid(cn):
+					Sfx.play("coin", cn.global_position, 1.15)
+					_sparkle_burst(cn.global_position)
+					cn.visible = false
+				Game.add_coins(2)
+				hud.show_flash("+2!", UiTheme.GOLD, 0.9)
 
 	# Update gentle checkpoints as player progresses.
 	if local_z <= 4.0 and _stop_go_cp_z > 4.0:
@@ -762,7 +892,8 @@ func _tick_stop_go(delta: float) -> void:
 		"green":
 			_move_stop_go_classmates(delta, true)
 			if _phase_t <= 0.0:
-				_set_stop_go_phase("yellow", 0.95)
+				var y_dur := 0.95 if Game.is_easy_mode() else _rng.randf_range(0.55, 1.05)
+				_set_stop_go_phase("yellow", y_dur)
 		"yellow":
 			_move_stop_go_classmates(delta, false)
 			if _phase_t <= 0.0:
@@ -785,8 +916,9 @@ func _tick_stop_go(delta: float) -> void:
 					if _red_still_t >= 0.35 and player.active_emote == "":
 						player.active_emote = "loaf"
 						player.kitten.anim = Kitten.Anim.LOAF
-					if _red_still_t >= 1.15:
+					if _red_still_t >= 0.85 and not _red_bonus_given:
 						_red_bonus_given = true
+						_sparkle_burst(player.global_position + Vector3.UP * 0.65)
 			if _phase_t <= 0.0:
 				_set_stop_go_phase("green", _green_secs(false))
 
@@ -829,26 +961,62 @@ func _move_stop_go_classmates(delta: float, running: bool) -> void:
 	for cm in _classmates:
 		var root: Node3D = cm.root
 		var k: Kitten = cm.kitten
+		cm.hop_cd = maxf(0.0, float(cm.get("hop_cd", 0.0)) - delta)
+		if cm.get("tumbling", false):
+			continue
 		if running:
 			if root.position.z > FINISH_Z + 0.6:
+				var prev_z := root.position.z
 				root.position.z -= float(cm.speed) * delta
 				k.rotation.y = PI
-				k.anim = Kitten.Anim.RUN
-				k.gait_speed = float(cm.speed) / 3.4
+				# Cute little hop over the staggered foam hurdles on inner lanes.
+				var hit_left := absf(root.position.x + 3.0) < 1.2 and prev_z > 6.5 and root.position.z <= 6.5
+				var hit_right := absf(root.position.x - 3.0) < 1.2 and prev_z > -0.5 and root.position.z <= -0.5
+				if (hit_left or hit_right) and float(cm.hop_cd) <= 0.0:
+					cm.hop_cd = 0.55
+					k.anim = Kitten.Anim.JUMP
+					var htw := root.create_tween()
+					htw.tween_property(root, "position:y", 0.52, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+					htw.tween_property(root, "position:y", 0.012, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				elif float(cm.hop_cd) <= 0.2:
+					k.anim = Kitten.Anim.RUN
+					k.gait_speed = float(cm.speed) / 3.4
+				if root.position.z <= FINISH_Z + 0.6:
+					_stop_go_first_done = true
 			else:
+				_stop_go_first_done = true
 				k.anim = Kitten.Anim.DANCE
 		else:
 			if phase == "red" and cm.slipped and root.position.z < START_Z - 1.5:
 				cm.slipped = false
-				root.position.z = minf(START_Z, root.position.z + 2.2)
+				cm.tumbling = true
 				k.anim = Kitten.Anim.JUMP
+				var target_z := minf(START_Z, root.position.z + 2.2)
+				var old_tw: Tween = cm.get("tumble_tw")
+				if old_tw and is_instance_valid(old_tw):
+					old_tw.kill()
+				var tw := root.create_tween().set_parallel(true)
+				tw.tween_property(root, "position:z", target_z, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				tw.tween_property(root, "position:y", 0.85, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				tw.tween_property(root, "position:y", 0.012, 0.22).set_delay(0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				tw.tween_property(k, "rotation:x", TAU, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+				tw.chain().tween_callback(func() -> void:
+					if is_instance_valid(k):
+						k.rotation.x = 0.0
+					cm.tumbling = false
+					cm.tumble_tw = null)
+				cm.tumble_tw = tw
 			else:
 				k.anim = Kitten.Anim.LOAF if phase == "red" else Kitten.Anim.SIT
 
 
 func _finish_stop_go() -> void:
 	var earned := 3 if stop_go_caught_count == 0 else (2 if stop_go_caught_count <= 2 else 1)
-	_complete_class(earned, 3, 15, 40, true)
+	var first_place := not _stop_go_first_done
+	var coins_won := 15 + (5 if first_place else 0)
+	if first_place:
+		hud.show_flash("1st Place!", UiTheme.GOLD, 1.4)
+	_complete_class(earned, 3, coins_won, 40, true)
 
 
 # ---------------------------------------------------------------------------
@@ -866,6 +1034,10 @@ func _setup_copy_teacher() -> void:
 	_round = 0
 	_stars = 0
 	_copy_last_idx = -1
+	copy_sequence.clear()
+	copy_step = 0
+	_show_step = 0
+	_show_gap = 0.0
 
 	# Cozy circular class rug + 5 colorful round mats, laid flush with the
 	# grass (tops at most 2 cm up) so the kittens stand on them, not in them.
@@ -917,49 +1089,104 @@ func _setup_copy_teacher() -> void:
 		_start_copy_round()
 
 
+func _copy_seq_length(r: int) -> int:
+	if Game.is_easy_mode():
+		return 1 if r <= 2 else 2
+	if r <= 1:
+		return 1
+	return 2 if r <= 3 else 3
+
+
+func _copy_move_info(id: String) -> Dictionary:
+	for m in COPY_MOVES:
+		if str(m.id) == id:
+			return m
+	return COPY_MOVES[0]
+
+
+func _present_copy_show_step(step_idx: int) -> void:
+	if step_idx < 0 or step_idx >= copy_sequence.size():
+		return
+	var m := _copy_move_info(copy_sequence[step_idx])
+	_teacher_kitten.anim = m.anim as Kitten.Anim
+	if step_idx == 0:
+		_teacher_kitten.meow()
+	_cue(str(m.label) + "!", UiTheme.AQUA)
+	Sfx.note(int(m.note), null, false)
+	hud.target_move = str(m.id)
+	hud.copy_seq_idx = step_idx
+	hud.status_text = "%s!" % str(m.label)
+
+
 func _start_copy_round() -> void:
 	if _round >= 5:
 		_complete_class(_stars, 5, 6 + _stars * 2, 20 + _stars * 6, _stars >= 3)
 		return
-	var idx := _rng.randi() % COPY_MOVES.size()
-	if idx == _copy_last_idx:
-		idx = (idx + 1) % COPY_MOVES.size()
-	_copy_last_idx = idx
-	var m: Dictionary = COPY_MOVES[idx]
-	copy_target_id = str(m.id)
+	copy_sequence.clear()
+	var seq_len := _copy_seq_length(_round)
+	var prev_idx := _copy_last_idx
+	for s in seq_len:
+		var idx := _rng.randi() % COPY_MOVES.size()
+		if idx == prev_idx:
+			idx = (idx + 1 + (_rng.randi() % (COPY_MOVES.size() - 1))) % COPY_MOVES.size()
+		prev_idx = idx
+		if s == 0:
+			_copy_last_idx = idx
+		copy_sequence.append(str(COPY_MOVES[idx].id))
+	copy_step = 0
+	_show_step = 0
+	_show_gap = 0.0
+	copy_target_id = copy_sequence[0]
 	phase = "show"
-	_phase_t = COPY_SHOW_SECS
+	_phase_t = 2.1 if seq_len == 1 else 1.45
 	_copy_turn_t = 0.0
-	_teacher_kitten.anim = m.anim as Kitten.Anim
-	_teacher_kitten.meow()
-	_cue(str(m.label) + "!", UiTheme.AQUA)
-	Sfx.note(int(m.note))
-	hud.target_move = copy_target_id
+	hud.copy_seq_len = seq_len
+	hud.copy_seq_idx = 0
 	hud.copy_buttons_active = false
 	hud.copy_phase = "show"
 	hud.hint_on = false
 	hud.round_idx = _round
-	hud.status_text = "%s!" % str(m.label)
 	hud.banner_accent = UiTheme.LAVENDER
 	hud.timer_frac = 0.0
+	_present_copy_show_step(0)
 	for cm in _classmates:
 		(cm.kitten as Kitten).anim = Kitten.Anim.IDLE
 
 
 func _tick_copy_teacher(delta: float) -> void:
-	_phase_t -= delta
 	match phase:
 		"show":
+			if _show_gap > 0.0:
+				_show_gap -= delta
+				if _show_gap <= 0.0:
+					_show_step += 1
+					_present_copy_show_step(_show_step)
+					_phase_t = 1.45
+				return
+			_phase_t -= delta
 			if _phase_t <= 0.0:
-				phase = "turn"
-				_phase_t = _copy_turn_max
-				_copy_turn_t = 0.0
-				hud.copy_buttons_active = true
-				hud.copy_phase = "turn"
-				hud.status_text = "%s!" % _copy_label(copy_target_id)
-				hud.banner_accent = UiTheme.MINT
-				Sfx.play("pop", null, 1.3, -6.0)
+				if _show_step + 1 < copy_sequence.size():
+					_show_gap = 0.15
+					_teacher_kitten.anim = Kitten.Anim.IDLE
+					_cue("")
+					hud.target_move = ""
+				else:
+					phase = "turn"
+					copy_step = 0
+					if not copy_sequence.is_empty():
+						copy_target_id = copy_sequence[0]
+					_copy_turn_max = 5.0 + float(maxi(copy_sequence.size(), 1) - 1) * 3.0
+					_phase_t = _copy_turn_max
+					_copy_turn_t = 0.0
+					hud.copy_buttons_active = true
+					hud.copy_phase = "turn"
+					hud.target_move = copy_target_id
+					hud.copy_seq_idx = 0
+					hud.status_text = "%s!" % _copy_label(copy_target_id)
+					hud.banner_accent = UiTheme.MINT
+					Sfx.play("pop", null, 1.3, -6.0)
 		"turn":
+			_phase_t -= delta
 			_copy_turn_t += delta
 			hud.hint_on = hud.hint_on or _copy_turn_t >= COPY_HINT_DELAY
 			hud.timer_frac = clampf(_phase_t / _copy_turn_max, 0.0, 1.0)
@@ -971,6 +1198,7 @@ func _tick_copy_teacher(delta: float) -> void:
 				phase = "pause"
 				_phase_t = 1.0
 		"pause":
+			_phase_t -= delta
 			hud.timer_frac = 0.0
 			if _phase_t <= 0.0:
 				_start_copy_round()
@@ -1001,26 +1229,38 @@ func _on_player_emoted(emote_id: String) -> void:
 
 func _evaluate_copy_move(move_id: String) -> void:
 	if move_id == copy_target_id:
-		_stars += 1
-		hud.stars = _stars
-		hud.copy_buttons_active = false
-		hud.copy_phase = "pause"
 		hud.burst_button(move_id)
-		hud.status_text = "Purr-fect!"
-		hud.banner_accent = UiTheme.GOLD
-		hud.show_flash("Awesome!", UiTheme.GOLD, 1.0)
-		Sfx.play("chime", null, 1.15, -3.0)
-		var anim := KittenPlayer._anim_for_emote(move_id)
-		for cm in _classmates:
-			(cm.kitten as Kitten).anim = anim
-			var h: CPUParticles3D = cm.hearts
-			h.global_position = (cm.root as Node3D).global_position + Vector3.UP * 1.1
-			h.one_shot = true
-			h.restart()
-			h.emitting = true
-		_round += 1
-		phase = "pause"
-		_phase_t = 1.15
+		copy_step += 1
+		_copy_turn_t = 0.0
+		hud.hint_on = false
+		if copy_step < copy_sequence.size():
+			Sfx.note(2 + copy_step * 2, null, false)
+			copy_target_id = copy_sequence[copy_step]
+			hud.target_move = copy_target_id
+			hud.copy_seq_idx = copy_step
+			hud.status_text = "%s!" % _copy_label(copy_target_id)
+			hud.show_flash("Nice!", UiTheme.MINT, 0.75)
+		else:
+			_stars += 1
+			hud.stars = _stars
+			hud.copy_seq_idx = copy_sequence.size()
+			hud.copy_buttons_active = false
+			hud.copy_phase = "pause"
+			hud.status_text = "Purr-fect!"
+			hud.banner_accent = UiTheme.GOLD
+			hud.show_flash("Awesome!", UiTheme.GOLD, 1.0)
+			Sfx.play("chime", null, 1.15, -3.0)
+			var anim := KittenPlayer._anim_for_emote(move_id)
+			for cm in _classmates:
+				(cm.kitten as Kitten).anim = anim
+				var h: CPUParticles3D = cm.hearts
+				h.global_position = (cm.root as Node3D).global_position + Vector3.UP * 1.1
+				h.one_shot = true
+				h.restart()
+				h.emitting = true
+			_round += 1
+			phase = "pause"
+			_phase_t = 1.15
 	else:
 		Sfx.play("quack", null, 1.25, -4.0)
 		hud.shake_button(move_id)
@@ -1041,6 +1281,9 @@ func _setup_color_dash() -> void:
 	_round = 0
 	_stars = 0
 	_dash_last_color = -1
+	_dash_memory_round = false
+	_dash_fast_ok = false
+	_dash_fast_t = 0.0
 	_dash_tiles.clear()
 
 	# 4x4 grid of 16 glossy colored playground pads.
@@ -1070,7 +1313,7 @@ func _setup_color_dash() -> void:
 			pic.material_override = Text3D.toy(0.14, 0.6)
 			pic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.add_child(pic)
-			_dash_tiles.append({"mesh": mi, "mat": mat, "pic": pic, "pos": pos, "color_idx": (row * 4 + col) % 4})
+			_dash_tiles.append({"mesh": mi, "mat": mat, "pic": pic, "pos": pos, "color_idx": (row * 4 + col) % 4, "tw": null})
 
 	_shuffle_dash_tiles()
 	_place_player_arena(Vector3(0, 0.16, 0.5), PI, -0.35)
@@ -1078,6 +1321,7 @@ func _setup_color_dash() -> void:
 		var cm := _classmates[i]
 		(cm.root as Node3D).position = Vector3(-4.5 + i * 3.0, 0.02, 3.2)
 		(cm.kitten as Kitten).rotation.y = PI
+		(cm.kitten as Kitten).rotation.x = 0.0
 		(cm.kitten as Kitten).anim = Kitten.Anim.IDLE
 	hud.max_stars = 5
 	hud.stars = 0
@@ -1088,8 +1332,27 @@ func _setup_color_dash() -> void:
 		_start_dash_round()
 
 
-func _shuffle_dash_tiles() -> void:
-	var bag: Array[int] = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+func _dash_safe_count(r: int) -> int:
+	var ri := clampi(r, 0, 4)
+	var counts := [4, 4, 3, 3, 2] if Game.is_easy_mode() else [4, 4, 3, 2, 1]
+	return counts[ri]
+
+
+func _shuffle_dash_tiles(target_c := -1, safe_count := 4) -> void:
+	var bag: Array[int] = []
+	if target_c >= 0:
+		var safe := clampi(safe_count, 1, 16)
+		for _s in safe:
+			bag.append(target_c)
+		var others: Array[int] = []
+		for ci in DASH_COLORS.size():
+			if ci != target_c:
+				others.append(ci)
+		var rem := 16 - safe
+		for k in rem:
+			bag.append(others[k % others.size()])
+	else:
+		bag = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
 	for i in range(bag.size() - 1, 0, -1):
 		var j := _rng.randi() % (i + 1)
 		var tmp := bag[i]
@@ -1097,6 +1360,10 @@ func _shuffle_dash_tiles() -> void:
 		bag[j] = tmp
 	for i in _dash_tiles.size():
 		var t: Dictionary = _dash_tiles[i]
+		var old_tw: Tween = t.get("tw")
+		if old_tw and is_instance_valid(old_tw):
+			old_tw.kill()
+		t.tw = null
 		t.color_idx = bag[i]
 		var col: Color = DASH_COLORS[bag[i]].color
 		(t.pic as MeshInstance3D).mesh = SchoolDiorama.emblem_mesh(bag[i])
@@ -1105,29 +1372,39 @@ func _shuffle_dash_tiles() -> void:
 		mat.albedo_color = col
 		mat.emission = col
 		mat.emission_energy_multiplier = 0.22
-		(t.mesh as Node3D).position.y = -0.015
+		var mesh: Node3D = t.mesh
+		mesh.rotation = Vector3.ZERO
+		mesh.position.y = -0.015
 
 
 func _start_dash_round() -> void:
 	if _round >= 5:
 		_complete_class(_stars, 5, 6 + _stars * 2, 20 + _stars * 6, _stars >= 3)
 		return
-	if _round > 0:
-		_shuffle_dash_tiles()
 	var c := _rng.randi() % DASH_COLORS.size()
 	if c == _dash_last_color:
 		c = (c + 1) % DASH_COLORS.size()
 	_dash_last_color = c
 	dash_target_color = c
+	var safe_n := _dash_safe_count(_round)
+	_shuffle_dash_tiles(c, safe_n)
 	var info: Dictionary = DASH_COLORS[c]
 	var col: Color = info.color
 
+	_dash_memory_round = not Game.is_easy_mode() and _round >= 3
+	_dash_fast_ok = false
+	_dash_fast_t = 0.0
+	var timers := [3.9, 3.5, 3.1, 2.8, 2.6]
+	_dash_time_max = timers[clampi(_round, 0, 4)] + (0.8 if Game.is_easy_mode() else 0.0)
+	if _dash_memory_round:
+		for t in _dash_tiles:
+			(t.mat as StandardMaterial3D).emission_energy_multiplier = 0.45
+
 	phase = "call"
-	_phase_t = 0.85
-	_dash_time_max = maxf(3.2, 4.3 - _round * 0.22)
+	_phase_t = 1.45 if _dash_memory_round else 0.85
 	_teacher_kitten.anim = Kitten.Anim.WAVE
 	_teacher_kitten.meow()
-	_cue(str(info.label), col)
+	_cue("Remember!" if _dash_memory_round else str(info.label), col)
 	if has_node("BoardEmblem"):
 		$BoardEmblem.visible = true
 		_board_emblem_mat.albedo_color = col
@@ -1136,7 +1413,7 @@ func _start_dash_round() -> void:
 		_board_pic.mesh = SchoolDiorama.emblem_mesh(c)
 	hud.target_color_idx = c
 	hud.round_idx = _round
-	hud.status_text = str(info.label)
+	hud.status_text = "Remember!" if _dash_memory_round else str(info.label)
 	hud.banner_accent = col
 	hud.timer_frac = 1.0
 	Sfx.note(c * 2)
@@ -1151,8 +1428,15 @@ func _start_dash_round() -> void:
 			wrong.append(t.pos as Vector3)
 	for i in _classmates.size():
 		var cm := _classmates[i]
+		var old_tw: Tween = cm.get("tumble_tw")
+		if old_tw and is_instance_valid(old_tw):
+			old_tw.kill()
+		cm.tumble_tw = null
+		var root: Node3D = cm.root
+		root.position.y = 0.02
+		(cm.kitten as Kitten).rotation.x = 0.0
 		var pick_right := _rng.randf() > float(cm.slip)
-		var pool := matching if pick_right else wrong
+		var pool := matching if (pick_right and not matching.is_empty()) else wrong
 		var g: Vector3 = pool[_rng.randi() % pool.size()]
 		cm.goal = Vector3(g.x + _rng.randf_range(-0.6, 0.6), 0.02, g.z + _rng.randf_range(-0.6, 0.6))
 
@@ -1164,6 +1448,15 @@ func find_tile_position(color_idx: int) -> Vector3:
 	return global_position + Vector3(0, 0.15, 0)
 
 
+func _is_on_matching_tile(local_p: Vector3) -> bool:
+	for t in _dash_tiles:
+		if int(t.color_idx) == dash_target_color:
+			var tp: Vector3 = t.pos
+			if absf(local_p.x - tp.x) <= 1.65 and absf(local_p.z - tp.z) <= 1.65:
+				return true
+	return false
+
+
 func _tick_color_dash(delta: float) -> void:
 	_phase_t -= delta
 	match phase:
@@ -1171,8 +1464,29 @@ func _tick_color_dash(delta: float) -> void:
 			if _phase_t <= 0.0:
 				phase = "dash"
 				_phase_t = _dash_time_max
+				_dash_fast_ok = false
+				_dash_fast_t = 0.0
+				var info: Dictionary = DASH_COLORS[dash_target_color]
+				hud.status_text = str(info.label)
+				_cue(str(info.label), info.color)
+				if _dash_memory_round:
+					var cream := Color(0.95, 0.93, 1.0)
+					for t in _dash_tiles:
+						var mat: StandardMaterial3D = t.mat
+						mat.albedo_color = cream
+						mat.emission = cream
+						mat.emission_energy_multiplier = 0.08
+						(t.pic as MeshInstance3D).visible = false
 		"dash":
 			hud.timer_frac = clampf(_phase_t / _dash_time_max, 0.0, 1.0)
+			if player:
+				var local_p := player.global_position - global_position
+				if _is_on_matching_tile(local_p):
+					_dash_fast_t += delta
+					if _phase_t > _dash_time_max * 0.40:
+						_dash_fast_ok = true
+				elif _dash_fast_ok:
+					_dash_fast_ok = false
 			_move_dash_classmates(delta)
 			if _phase_t <= 0.0:
 				_resolve_dash_round()
@@ -1205,24 +1519,58 @@ func _resolve_dash_round() -> void:
 	var local_p := (player.global_position - global_position) if player else Vector3.ZERO
 	var on_right := false
 	for t in _dash_tiles:
-		var is_match := int(t.color_idx) == dash_target_color
+		var c_idx := int(t.color_idx)
+		var is_match := c_idx == dash_target_color
+		var real_col: Color = DASH_COLORS[c_idx].color
 		var mat: StandardMaterial3D = t.mat
 		var mesh: Node3D = t.mesh
+		var old_tw: Tween = t.get("tw")
+		if old_tw and is_instance_valid(old_tw):
+			old_tw.kill()
+		var tw := mesh.create_tween().set_parallel(true)
 		if is_match:
-			mat.emission_energy_multiplier = 1.5
-			mesh.position.y = 0.0
+			mat.albedo_color = real_col
+			mat.emission = real_col
+			mat.emission_energy_multiplier = 1.6
+			(t.pic as MeshInstance3D).visible = true
+			tw.tween_property(mesh, "position:y", 0.08, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(mesh, "rotation:x", 0.0, 0.14)
 			var tp: Vector3 = t.pos
 			if absf(local_p.x - tp.x) <= 1.65 and absf(local_p.z - tp.z) <= 1.65:
 				on_right = true
 		else:
-			mat.albedo_color = (DASH_COLORS[int(t.color_idx)].color as Color).darkened(0.55)
+			mat.albedo_color = real_col.darkened(0.55)
+			mat.emission = real_col
 			mat.emission_energy_multiplier = 0.0
-			mesh.position.y = -0.026
 			(t.pic as MeshInstance3D).visible = false
+			tw.tween_property(mesh, "rotation:x", 0.72, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(mesh, "position:y", -0.32, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		t.tw = tw
+
+	# Boing classmates on wrong tiles visibly into the air!
+	for cm in _classmates:
+		var root: Node3D = cm.root
+		var k: Kitten = cm.kitten
+		if _is_on_matching_tile(root.position):
+			k.anim = Kitten.Anim.DANCE
+		else:
+			k.anim = Kitten.Anim.JUMP
+			var old_tw: Tween = cm.get("tumble_tw")
+			if old_tw and is_instance_valid(old_tw):
+				old_tw.kill()
+			var btw := root.create_tween()
+			btw.tween_property(root, "position:y", 1.35, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			btw.tween_property(root, "position:y", 0.02, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			cm.tumble_tw = btw
+
 	if on_right:
 		_stars += 1
 		hud.stars = _stars
-		hud.show_flash("Great catch!", UiTheme.MINT, 1.1)
+		if _dash_fast_ok:
+			Game.add_coins(1)
+			hud.show_flash("Super Fast!", UiTheme.GOLD, 1.15)
+		else:
+			hud.show_flash("Great catch!", UiTheme.MINT, 1.1)
 		Sfx.play("coin", player.global_position, 1.15)
 		if player:
 			player.celebrate()
@@ -1230,7 +1578,7 @@ func _resolve_dash_round() -> void:
 		hud.show_flash("Boing!", UiTheme.CORAL, 1.1)
 		Sfx.play("boing", player.global_position, 1.05)
 		if player and player.is_on_floor():
-			player.velocity.y = 5.5
+			player.velocity.y = 6.2
 
 
 # ---------------------------------------------------------------------------

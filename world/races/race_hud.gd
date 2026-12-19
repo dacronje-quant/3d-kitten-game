@@ -22,6 +22,7 @@ var prev_rank := 1
 var progress := 0.0
 var rival_dots: Array[Dictionary] = []   # [{prog: float, col: Color}]
 var score := 0
+var leader_score := 0
 var target_points := 15
 var current_layer := 1
 var survivors := 8
@@ -128,6 +129,7 @@ func set_course(cid: String, is_cup := false, c_round := 1, c_pts := 0) -> void:
 	prev_rank = 1
 	progress = 0.0
 	score = 0
+	leader_score = 0
 	current_layer = 1
 	survivors = 8
 	_bars = 0.0
@@ -539,6 +541,9 @@ func _draw_points_bar(r: Rect2) -> void:
 	for k in range(1, target_points):
 		var x := bar.position.x + bar.size.x * float(k) / float(target_points)
 		draw_line(Vector2(x, bar.position.y + 5.0), Vector2(x, bar.end.y - 5.0), Color(1, 1, 1, 0.22), 1.5, true)
+	if leader_score > 0:
+		var lx := bar.position.x + bar.size.x * clampf(float(leader_score) / maxf(float(target_points), 1.0), 0.0, 1.0)
+		RaceUiArt.draw_cat_dot(self, Vector2(lx, bar.get_center().y + 1.0), 12.0, UiTheme.LAVENDER, false)
 	var star := UiStage.shot("star")
 	var sc := Vector2(r.position.x + 50.0, r.position.y + 36.0)
 	if star:

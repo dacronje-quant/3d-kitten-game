@@ -208,13 +208,27 @@ Every outer island places `Landing` at `d_ang`, `Cannon` at `d_ang + 9°`, `Ligh
   every start spot and checkpoint has ground under it. Run it after touching a course.
 - **Checkpoints** are arches on their own slab. Passing the line counts at any height, so a
   bounce can't skip one.
-- **Rivals** (`race_kitten_ai.gd`) feel for the ground ahead: they jump gaps, use bounce pads,
-  wait at gates, dodge or get bonked, fall and come back at checkpoints. Their pace leans on
-  hers, so there is always someone to race.
-- **Hex-A-Gone** has 5 layers of 61 tiles (305). **Toadstool Bounce-Off** shows the hidden
-  path after two splashes. **Ski Fall**: whoever reaches 15 first wins, by time.
-- **Jump Showdown**: the ribbon bars hit exactly where they're drawn, and rest during the
-  countdown.
+- **Rivals** (`race_kitten_ai.gd`) feel for the ground ahead: they jump gaps, use bounce pads
+  and speed boosts, drift on spinners, wait at gates, use honest door/Tip-Toe clues, dodge
+  world-space obstacles, fall and come back at checkpoints. Their pace leans on hers, so there
+  is always someone to race, with soft pack jostling.
+- **Hex-A-Gone** has a 497-tile graduated stack (`[6, 6, 5, 5, 4]` rings across 5 decks:
+  `127 + 127 + 91 + 91 + 61`), `0.50s` vanish (`0.72s` in Easy Mode) with a 3-stage drop
+  animation (white flash → coral-amber shake → shrink/drop), and an `80s` timer with a
+  highest-layer tie-breaker.
+- **Ski Fall** mounts the bottom bullseye on a rotating `BullseyeWheel` with swaying Silver
+  rings, a 3-ring descent combo (`+1` bonus), and a leading rival cat pip on the points bar.
+  Whoever reaches 15 first wins, by time.
+- **Jump Showdown**: the dual ribbon bars hit exactly where they're drawn, rest during the
+  countdown, show a gold floor shadow under the upper bar, drop only contiguous petals so the
+  stage never splits, and chime up with tempo increases.
+- **Whisker Cup** keeps one persistent 7-cat rival roster across all 3 rounds.
+- **Obstacle courses**: Home Meadow has funnel doors `(5,3)/(4,2)/(3,2)` and yarn-ball bumpers
+  mounted on the spinning turntables; Beach Bay adds wading reef slowdown, blocking sandstone
+  turrets, and sea-star speed rings; Mushroom Forest gives Tip-Toe periodic fake-tile shiver
+  tells and honest AI probing; Candy Clouds has full-width pinball gumdrop pegs and rotating
+  peppermint hurdles; Jungle Forest features temple seesaws and an auto-grab zipline; Sky
+  Castle features alternating wind gusts, cloud seesaws, and a raised jump-to-grab crown.
 - Courses float over a sea of cloud (`world/fx/cloud_sea.gd`, also under the Cat School).
 - Menus use a live toy slice of each course (`race_diorama.gd`), built from the same pieces.
 
