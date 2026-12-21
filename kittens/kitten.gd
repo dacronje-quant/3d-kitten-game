@@ -213,7 +213,8 @@ func rebuild() -> void:
 	var gh := br.geometry_hash()
 	var res: KittenBuilder.Result = _built.get(gh)
 	if res == null:
-		res = KittenBuilder.new(br).build()
+		# (Built anew under a moving slider: she is right in front of the camera, and it has to be quick.)
+		res = KittenBuilder.new(br).build(model == null)
 		keep_build(gh, res)
 	if model == null:
 		model = Node3D.new()

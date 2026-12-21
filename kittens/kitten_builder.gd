@@ -191,7 +191,8 @@ func _init(breed: KittenBreed = null) -> void:
 	b = breed if breed != null else KittenBreed.new()
 
 
-func build() -> Result:
+## `far_too`: also makes the simpler meshes for far away, which takes about as long again.
+func build(far_too := true) -> Result:
 	_layout()
 	var fur := Part.new()
 	_build_body(fur)
@@ -236,7 +237,8 @@ func build() -> Result:
 		res.surfaces[entry[0]] = made.get_surface_count()
 		_commit(made, part)
 	# Simpler versions of the mesh for a kitten far away (the renderer picks one by itself).
-	made.generate_lods(60.0, 25.0, [])
+	if far_too:
+		made.generate_lods(60.0, 25.0, [])
 	res.mesh = made.get_mesh()
 	res.bone_names = BONE_NAMES
 	res.bone_parents = BONE_PARENTS
@@ -750,6 +752,10 @@ func _head_look(d: Vector3) -> Dictionary:
 	var cheek := _g(d, cheek_dirs[0], 0.42) + _g(d, cheek_dirs[1], 0.42)
 	fur += (0.2 + 0.9 * ruff) * cheek
 	fur *= 1.0 - 0.9 * clampf(_g(d, eye_dirs[0], 0.19) + _g(d, eye_dirs[1], 0.19), 0.0, 1.0)
+	# Round her eyes it stays short however fluffy she is, or it would hang over them.
+	var rim := re / Rh
+	var off := minf(d.angle_to(eye_dirs[0]), d.angle_to(eye_dirs[1]))
+	fur = lerpf(minf(fur, 0.14), fur, smoothstep(rim * 0.95, rim * 1.8, off))
 	fur *= 1.0 - 0.8 * _g(d, nose_dir, 0.14)
 	var top := smoothstep(0.15, 0.6, d.y)
 	var stripe := lerpf(lp.y, lp.x, top)

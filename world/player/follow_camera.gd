@@ -344,10 +344,14 @@ func _keep_clear(delta: float) -> void:
 	var goal := _want_len
 	var run := 0
 	var run_len := INF
+	# (Standing still, the moment ahead looks like now: one look does.)
+	var still := _move.length_squared() < 0.0025 and _turn.length_squared() < 0.0004
+	var free := INF
 	for k in STEPS + 1:
 		var t := LOOK_AHEAD * float(k) / STEPS
 		var dir := Basis.from_euler(Vector3(clampf(pitch + clampf(_turn.x * t, -0.4, 0.4), -1.2, 0.35), yaw + clampf(_turn.y * t, -0.7, 0.7), 0.0)).z
-		var free := _clear_length(global_position + _move * t, dir)
+		if k == 0 or not still:
+			free = _clear_length(global_position + _move * t, dir)
 		if free < _want_len:
 			run += 1
 			run_len = minf(run_len, free)

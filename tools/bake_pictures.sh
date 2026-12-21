@@ -2,11 +2,17 @@
 # Makes world/ui/pictures.res again: photographs every little picture the menus use
 # (see world/ui/ui_pictures.gd). Opens game windows for a few minutes.
 #   GODOT=/path/to/godot bash tools/bake_pictures.sh [folder]      (GODOT_ARGS="--position 6000,40" keeps the windows out of sight)
+#   ONLY=cat:,class: ... bash tools/bake_pictures.sh      just the pictures whose names start like that; the rest stay
 cd "$(dirname "$0")/.."
 OUT=${1:-$(mktemp -d)}
 mkdir -p "$OUT"
 DIR=$(cygpath -m "$OUT" 2>/dev/null || echo "$OUT")
 play() { timeout 400 "$GODOT" --path . --resolution 2560x1600 $GODOT_ARGS -- --fresh --bake="$DIR" "$@" > /dev/null 2>&1; echo "$(ls "$OUT" | wc -l) pictures after $*"; }
+if [ -n "$ONLY" ]; then
+	play --bake-all --bake-only="$ONLY"
+	"$GODOT" --headless --path . res://tools/pack_pictures.tscn -- "$DIR" --merge
+	exit
+fi
 play --bake-all
 play --menutaptest
 play --schooltest
