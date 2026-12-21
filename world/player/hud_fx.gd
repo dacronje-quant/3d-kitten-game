@@ -131,6 +131,8 @@ func _draw() -> void:
 func _draw_count() -> void:
 	var wild := FishFrenzy.on()
 	var k := UiTheme.ease_out_back(clampf(_in, 0.0, 1.0)) * (1.0 + 0.32 * _pop * _pop)
+	if k < 0.05:
+		return
 	var c := goal_below() + Vector2(58.0, 62.0)
 	if wild:
 		c += Vector2(sin(_t * 31.0), cos(_t * 27.0)) * 1.5

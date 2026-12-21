@@ -44,6 +44,7 @@ const SIT_CHEST_LIFT := 0.35
 const BUILD_CACHE := 16
 
 static var _built: Dictionary = {}
+static var _being_built: Dictionary = {}   # geometry hash -> true, while warm() is at it
 
 @export var breed: KittenBreed:
 	set(value):
@@ -190,11 +191,19 @@ func get_breed() -> KittenBreed:
 ## Building a kitten's mesh takes longer than a frame. `await Kitten.warm(breed)` has a
 ## worker thread do it first, so that adding her to the game doesn't freeze it.
 static func warm(br: KittenBreed) -> void:
-	if br == null or _built.has(br.geometry_hash()):
+	if br == null:
 		return
+	var gh := br.geometry_hash()
+	# (Somebody may ask again every frame until she is there: that is still one job.)
+	while _being_built.has(gh):
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	if _built.has(gh):
+		return
+	_being_built[gh] = true
 	var out: Array = [null]
 	await Background.run(func() -> void: out[0] = KittenBuilder.new(br).build(), "kitten")
-	keep_build(br.geometry_hash(), out[0])
+	keep_build(gh, out[0])
+	_being_built.erase(gh)
 
 
 static func keep_build(geometry_hash: int, res: KittenBuilder.Result) -> void:
@@ -408,6 +417,7 @@ func _trim_coat(hairs: float) -> void:
 			layers.append(int(shells * 0.70))
 	var prev := _fur_mats[0]
 	for k in layers:
+		(_fur_mats[k] as ShaderMaterial).set_shader_parameter("alone", 1.0 if coat == 2 else 0.0)
 		prev.next_pass = _fur_mats[k]
 		prev = _fur_mats[k]
 	prev.next_pass = null

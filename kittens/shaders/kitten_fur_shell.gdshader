@@ -7,6 +7,7 @@ render_mode cull_back;
 #include "res://kittens/shaders/kitten_coat.gdshaderinc"
 
 uniform float shell_h = 0.5;   // 0 = skin, 1 = fur tips
+uniform float alone = 0.0;        // 1 = the only shell drawn (far away): closed all over, or fluffy tips show holes
 
 void vertex() {
 	v_rest = CUSTOM0.xyz;
@@ -38,7 +39,7 @@ void fragment() {
 	float footprint = clamp(length(fwidth(q)) * 0.7 - 0.3, 0.0, 1.0);
 	// Strands finer than a pixel would sparkle along her outline with every step. From
 	// there on the fur closes into a soft solid coat, whose edge is smoothed properly.
-	float close_up = 1.0 - smoothstep(0.35, 0.85, footprint);
+	float close_up = (1.0 - smoothstep(0.35, 0.85, footprint)) * (1.0 - alone);
 	float strand_len = mix(0.70, 0.45 + 0.55 * rnd.x, close_up);
 	float hh = shell_h / strand_len;
 	if (hh > 1.0) {

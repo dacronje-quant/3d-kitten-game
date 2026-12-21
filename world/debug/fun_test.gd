@@ -163,12 +163,15 @@ func _run() -> void:
 		var k := n as NpcKitten
 		if k and k.can_wish() and (kit == null or k.global_position.distance_to(home) < kit.global_position.distance_to(home)):
 			kit = k
+	# (On open ground: wherever it is just now may be a swing or a slide, which she'd get onto.)
+	if kit:
+		kit.global_position = home + Vector3(1.5, 0.3, 1.5)
 	var names: Array[String] = []
 	var ok := kit != null
 	for what: String in ["meow", "pet", "emote:wave", "emote:dance", "emote:roll", "emote:sit"]:
 		if kit == null:
 			break
-		p.place_at(kit.global_position + Vector3(2.5, 0.4, 0.0))
+		p.place_at(home)
 		await _wait(0.2)
 		w.make_wish(kit, what)
 		w._wait = 999.0
