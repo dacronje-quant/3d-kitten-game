@@ -2,7 +2,7 @@
 // with a higher shell_h, so the skinned mesh is drawn as a stack of hair slices.
 // The strands live in rest-pose space, so the fur moves with the body.
 shader_type spatial;
-render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_back;
+render_mode cull_back;
 
 #include "res://kittens/shaders/kitten_coat.gdshaderinc"
 
@@ -12,9 +12,19 @@ void vertex() {
 	v_rest = CUSTOM0.xyz;
 	v_region = int(CUSTOM0.w + 0.5);
 	v_mask = CUSTOM1;
+	v_low = kitten_low(v_rest);
 	float len = fur_length * CUSTOM1.z * shell_h;
 	vec3 down = normalize(transpose(mat3(MODEL_MATRIX)) * vec3(0.0, -1.0, 0.0));
-	VERTEX += NORMAL * len + down * (fur_gravity * len * shell_h * 0.7);
+	// Combed: hair lies back along her body and down her legs, more towards its tip.
+	vec3 lie = vec3(0.0);
+	if (v_region == 0 || v_region == 1 || v_region == 7) {
+		lie = vec3(0.0, -0.30, -0.85);
+	} else if (v_region == 2 || v_region == 3) {
+		lie = vec3(0.0, -0.80, -0.20);
+	}
+	lie -= NORMAL * dot(lie, NORMAL);
+	VERTEX += NORMAL * len * (1.0 - 0.18 * length(lie) * shell_h)
+		+ (lie * 0.85 + down * (fur_gravity * 0.7)) * (len * shell_h);
 }
 
 void fragment() {
@@ -43,6 +53,10 @@ void fragment() {
 		if (face.x + face.y > 0.15) {
 			discard;
 		}
+		// No hair hangs over the rim of her eyes.
+		if (UV2.x > 0.0 && length((vec2(abs(UV.x), UV.y) - eye_at.xy) / eye_at.zw) < 1.09) {
+			discard;
+		}
 	}
 	vec3 alb;
 	vec3 emi;
@@ -50,15 +64,22 @@ void fragment() {
 	float mt;
 	kitten_coat(v_rest, v_mask, v_region, COLOR, UV, UV2, shell_h, TIME, alb, emi, r, mt);
 	// Self-shadowing: dark roots and light, airy tips.
-	alb *= mix(root_shade, 1.06, shell_h) * (0.94 + 0.12 * mix(0.5, rnd.y, close_up));
+	alb *= mix(fur_root(alb, root_shade), vec3(1.06), smoothstep(0.0, 0.85, shell_h)) * (0.955 + 0.09 * mix(0.5, rnd.y, close_up));
 	ALBEDO = alb;
 	EMISSION = emi * (0.6 + 0.4 * shell_h);
 	ROUGHNESS = r;
 	METALLIC = mt * 0.7;
-	SPECULAR = 0.2;
-	RIM = 0.35 * shell_h;
-	RIM_TINT = 0.7;
+	SPECULAR = 0.15;
+}
+
+void light() {
+	vec3 lit = fur_light(NORMAL, VIEW, LIGHT, LIGHT_COLOR / PI, ATTENUATION, shell_h);
 	if (v_region == 5) {
-		BACKLIGHT = inner_ear_color * 0.25 * UV2.x;
+		lit += LIGHT_COLOR / PI * inner_ear_color * (0.30 * UV2.x * ATTENUATION);
+	}
+	DIFFUSE_LIGHT += lit;
+	if (METALLIC > 0.01) {
+		float s = pow(clamp(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0, 1.0), mix(90.0, 8.0, ROUGHNESS));
+		SPECULAR_LIGHT += LIGHT_COLOR / PI * ALBEDO * (s * METALLIC * ATTENUATION * 1.6);
 	}
 }

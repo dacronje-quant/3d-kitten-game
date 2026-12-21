@@ -28,6 +28,14 @@ enum Bone {
 }
 
 const TAIL_SEGMENTS := 6
+## Her head at head_size = 1 (metres), and her eyes as a share of it.
+const HEAD_R := 0.088
+const EYE_R := 0.415
+## How far her eyes bulge (1 = a ball).
+const EYE_FLAT := 0.80
+const EAR_H := 0.073
+const EAR_W := 0.074
+const EAR_D := 0.034
 const BONE_NAMES: PackedStringArray = [
 	"root", "hips", "spine", "chest", "neck", "head", "ear_l", "ear_r", "eye_l", "eye_r",
 	"front_upper_l", "front_lower_l", "front_paw_l", "front_upper_r", "front_lower_r", "front_paw_r",
@@ -70,6 +78,9 @@ class Part:
 	var idx := PackedInt32Array()
 	## Only for hair: which way the strands run. Parts that fill in `n` themselves keep it.
 	var tan := PackedFloat32Array()
+	## Vertex -> [normal, weight]: where one shape grows out of another (a leg out of the body)
+	## it is lit like what it grows out of, so there is no crease.
+	var soft_n: Dictionary = {}
 
 	## [param w] is a flat list [bone, weight, bone, weight, ...] with up to 4 influences.
 	func add(p: Vector3, h: Vector3, region: int, m: Vector4, t_uv: Vector2, t_uv2: Vector2,
@@ -142,6 +153,9 @@ class Part:
 				n[i] = n[i].normalized()
 			else:
 				n[i] = hint[i].normalized()
+		for i: int in soft_n:
+			var to: Array = soft_n[i]
+			n[i] = n[i].lerp(to[0], to[1]).normalized()
 
 	func is_empty() -> bool:
 		return idx.is_empty()
@@ -185,6 +199,7 @@ func build() -> Result:
 	_build_head(fur)
 	_build_ear(fur, 1.0)
 	_build_ear(fur, -1.0)
+	_build_tufts(fur)
 	var horn := Part.new()
 	var mane := Part.new()
 	var magic := KittycornParts.new(self) if b.kittycorn else null
@@ -210,7 +225,7 @@ func build() -> Result:
 	_build_whiskers(whiskers)
 
 	var res := Result.new()
-	res.mesh = ArrayMesh.new()
+	var made := ImporterMesh.new()
 	var named := [["fur", fur], ["eyes", eyes], ["nose", nose], ["whiskers", whiskers], ["horn", horn], ["mane", mane]]
 	for entry in named:
 		var part: Part = entry[1]
@@ -218,16 +233,19 @@ func build() -> Result:
 			continue
 		if part.n.size() != part.v.size():
 			part.compute_normals()
-		res.surfaces[entry[0]] = res.mesh.get_surface_count()
-		_commit(res.mesh, part)
+		res.surfaces[entry[0]] = made.get_surface_count()
+		_commit(made, part)
+	# Simpler versions of the mesh for a kitten far away (the renderer picks one by itself).
+	made.generate_lods(60.0, 25.0, [])
+	res.mesh = made.get_mesh()
 	res.bone_names = BONE_NAMES
 	res.bone_parents = BONE_PARENTS
 	res.bone_rest = bone_pos
 	var front_shoulder: Vector3 = bone_pos[Bone.FL_UPPER]
 	var ear_l := _ear_frame(1.0)
 	var ear_r := _ear_frame(-1.0)
-	var ear_h := 0.07 * b.ear_size * b.head_size
-	var ear_w := 0.064 * b.ear_size * b.head_size * b.ear_width
+	var ear_h := EAR_H * b.ear_size * b.head_size
+	var ear_w := EAR_W * b.ear_size * b.head_size * b.ear_width
 	var ear_top_y := (ear_l.base as Vector3).y + (ear_l.up as Vector3).y * ear_h * lerpf(1.0, 0.35, b.ear_fold)
 	var head_top := head_surface(Vector3.UP)
 	var head_side := head_surface(Vector3.RIGHT)
@@ -279,7 +297,9 @@ func build() -> Result:
 		"nose_r": nose_r,
 		"eye_l": eye_centers[0],
 		"eye_r": eye_centers[1],
-		"eye_front_z": eye_centers[0].z + re * 1.07,
+		# (In the face coordinates of the coat shader: UV of the head.)
+		"eye_face": _eye_rim(),
+		"eye_front_z": eye_centers[0].z + re * EYE_FLAT * 1.05,
 		"ear_base_l": ear_l.base,
 		"ear_base_r": ear_r.base,
 		"ear_up_l": ear_l.up,
@@ -318,25 +338,24 @@ func _layout() -> void:
 	rx = 0.06 * (1.0 + 0.45 * ch)
 	L = 0.25 * b.body_length
 	yb = leg_h + ry * 0.9
-	Rh = 0.082 * b.head_size
+	Rh = HEAD_R * b.head_size
 	hc = Vector3(0.0, yb + ry * 0.95 + Rh * 0.42, L * 0.5 + Rh * 0.32)
 	flat = b.face_flat
-	re = Rh * 0.3 * b.eye_size
-
-	var eye_up := 0.06 + 0.04 * flat
-	eye_dirs = [Vector3(0.4, eye_up, 0.915).normalized(), Vector3(-0.4, eye_up, 0.915).normalized()]
+	eye_dirs = [eye_dir(1.0, flat), eye_dir(-1.0, flat)]
+	# Big kitten eyes, but never so big that they meet over her nose.
+	re = minf(Rh * EYE_R * b.eye_size, head_surface(eye_dirs[0]).x * 0.93)
 	muzzle_dir = Vector3(0.0, -0.42 + 0.12 * flat, 0.91).normalized()
 	chin_dir = Vector3(0.0, -0.78, 0.62).normalized()
-	cheek_dirs = [Vector3(0.72, -0.34, 0.6).normalized(), Vector3(-0.72, -0.34, 0.6).normalized()]
-	nose_dir = Vector3(0.0, -0.2 + 0.14 * flat, 1.0).normalized()
+	cheek_dirs = [cheek_dir(1.0), cheek_dir(-1.0)]
+	nose_dir = Vector3(0.0, -0.21 + 0.14 * flat, 1.0).normalized()
 
 	eye_centers = []
 	for i in 2:
 		var d: Vector3 = eye_dirs[i]
-		eye_centers.append(hc + head_surface(d) - d * re * 0.5)
+		eye_centers.append(hc + head_surface(d) - d * re * 0.56)
 
 	var ns := b.head_size * b.nose_size
-	nose_r = Vector3(0.0165, 0.011, 0.009) * ns
+	nose_r = Vector3(0.0165, 0.0115, 0.0095) * ns
 	nose_pos = hc + head_surface(nose_dir) + nose_dir * 0.0015
 	nose_bottom_y = (nose_pos - hc).y - nose_r.y * 0.9
 
@@ -389,22 +408,22 @@ func _leg_layout(leg: int) -> Dictionary:
 		var ys := yb - ry * 0.2
 		pts = PackedVector3Array([Vector3(x, ys, z), Vector3(x, ys * 0.5, z - 0.006 * ll),
 			Vector3(x, 0.03, z + 0.003), Vector3(x, 0.014, z + 0.01)])
-		radii = PackedVector2Array([Vector2(0.031, 0.034) * lt * (1.0 + 0.25 * ch),
-			Vector2(0.023, 0.024) * lt, Vector2(0.019, 0.02) * lt, Vector2(0.02, 0.02) * lt])
+		radii = PackedVector2Array([Vector2(0.033, 0.041) * lt * (1.0 + 0.25 * ch),
+			Vector2(0.0255, 0.028) * lt, Vector2(0.0215, 0.0225) * lt, Vector2(0.023, 0.0235) * lt])
 	else:
 		var x := side * rx * 0.48
 		var z := -L * 0.3
 		var yh := yb + ry * 0.05
 		pts = PackedVector3Array([Vector3(x, yh, z), Vector3(x, yh * 0.5, z + 0.03 * ll),
 			Vector3(x, maxf(0.045 * ll, 0.032), z - 0.02 * ll), Vector3(x, 0.014, z - 0.004)])
-		radii = PackedVector2Array([Vector2(0.033, 0.044) * lt * (1.0 + 0.3 * ch),
-			Vector2(0.026, 0.03) * lt, Vector2(0.017, 0.019) * lt, Vector2(0.02, 0.02) * lt])
+		radii = PackedVector2Array([Vector2(0.036, 0.057) * lt * (1.0 + 0.3 * ch),
+			Vector2(0.0295, 0.038) * lt, Vector2(0.0195, 0.0225) * lt, Vector2(0.023, 0.0235) * lt])
 	if b.kittycorn:
 		# (Her legs end in hooves, which begin higher up.)
 		pts[3].y = 0.026
 		radii[2] *= 1.12
 		radii[3] *= 1.10
-	var paw_r := Vector3(0.024 * lt, 0.016, 0.03 * lt)
+	var paw_r := Vector3(0.0272 * lt, 0.0185, 0.0335 * lt)
 	return {
 		"pts": pts, "radii": radii, "side": side,
 		"paw_r": paw_r, "paw_center": Vector3(pts[3].x, paw_r.y, pts[3].z + 0.008),
@@ -417,34 +436,51 @@ func head_surface(d: Vector3) -> Vector3:
 	return head_point(b, d)
 
 
+## Which way her eyes sit on the head (side = 1 left, -1 right): low and wide apart, like a
+## young kitten's.
+static func eye_dir(side: float, flat_face: float) -> Vector3:
+	return Vector3(side * 0.425, 0.025 + 0.05 * flat_face, 0.905).normalized()
+
+
+static func cheek_dir(side: float) -> Vector3:
+	return Vector3(side * 0.77, -0.38, 0.50).normalized()
+
+
 ## Static version of head_surface() so OutfitBuilder can conform straps and
 ## masks to the exact skull surface of any breed.
 static func head_point(br: KittenBreed, d: Vector3) -> Vector3:
-	var rh := 0.082 * br.head_size
+	var rh := HEAD_R * br.head_size
 	var fl := br.face_flat
-	var eye_up := 0.06 + 0.04 * fl
-	var ed0 := Vector3(0.4, eye_up, 0.915).normalized()
-	var ed1 := Vector3(-0.4, eye_up, 0.915).normalized()
+	# (Everything on her face is the same left and right, so one side does for both.)
+	var a := Vector3(absf(d.x), d.y, d.z)
+	var ed := eye_dir(1.0, fl)
 	var m_dir := Vector3(0.0, -0.42 + 0.12 * fl, 0.91).normalized()
-	var c_dir := Vector3(0.0, -0.78, 0.62).normalized()
-	var ck0 := Vector3(0.72, -0.34, 0.6).normalized()
-	var ck1 := Vector3(-0.72, -0.34, 0.6).normalized()
-	var e := Vector3(d.x * 1.08 * br.head_width, d.y * 0.92, d.z * 0.96) * rh
+	var e := Vector3(d.x * 1.09 * br.head_width, d.y * 0.91, d.z * 0.95) * rh
 	var add := 0.0
-	var ch := 0.1 * (0.35 + br.cheeks)
-	add += ch * (_g(d, ck0, 0.36) + _g(d, ck1, 0.36))
-	var mz := (0.06 + 0.16 * br.muzzle) * (1.0 - 0.75 * fl)
-	add += mz * _g(d, m_dir, 0.26)
-	var pad := (0.05 + 0.05 * br.muzzle) * (1.0 - 0.5 * fl)
-	add += pad * (_g(d, Vector3(0.21, -0.4 + 0.1 * fl, 0.89).normalized(), 0.17)
-		+ _g(d, Vector3(-0.21, -0.4 + 0.1 * fl, 0.89).normalized(), 0.17))
-	add += 0.05 * _g(d, c_dir, 0.22)
-	add -= 0.075 * (_g(d, ed0, 0.2) + _g(d, ed1, 0.2))
-	add += 0.03 * _g(d, Vector3(0.0, 0.45, 0.89).normalized(), 0.3)
+	# Full cheeks, low and to the sides.
+	add += 0.115 * (0.38 + br.cheeks) * _g(a, cheek_dir(1.0), 0.36)
+	# The muzzle: a snout with two round whisker pads and a small chin under them.
+	add += (0.055 + 0.15 * br.muzzle) * (1.0 - 0.75 * fl) * _g(d, m_dir, 0.25)
+	add += (0.070 + 0.055 * br.muzzle) * (1.0 - 0.45 * fl) * _g(a, Vector3(0.20, -0.41 + 0.1 * fl, 0.89).normalized(), 0.155)
+	add += 0.055 * _g(d, Vector3(0.0, -0.74, 0.67).normalized(), 0.19)
+	# Eye sockets under soft brows, and the dip between the eyes above the nose.
+	add -= 0.085 * _g(a, ed, 0.21)
+	add += 0.038 * _g(a, Vector3(0.36, 0.40, 0.84).normalized(), 0.24)
+	add -= 0.030 * (1.0 - 0.5 * fl) * _g(d, Vector3(0.0, 0.10, 0.995).normalized(), 0.15)
+	add += 0.022 * _g(d, Vector3(0.0, 0.55, 0.83).normalized(), 0.28)
+	# A little flat between the ears.
+	add -= 0.045 * _g(d, Vector3.UP, 0.42)
 	var p := e + d * add * rh
 	if p.z > 0.0:
 		p.z *= 1.0 - 0.28 * fl
 	return p
+
+
+## How thick her body is along its length (0 = rump, 1 = chest): round haunches, a waist
+## (a tummy, if she is chubby) and a proud chest.
+static func body_knots(ch: float) -> Array:
+	return [Vector2(0.0, 0.84), Vector2(0.2, 1.0), Vector2(0.48, 0.88 + 0.12 * ch),
+		Vector2(0.78, 1.0), Vector2(1.0, 0.88)]
 
 
 ## Exact torso cross-section at parameter u in [0..1] (0 = rump, 1 = chest),
@@ -456,9 +492,7 @@ static func body_section(info: Dictionary, u: float) -> Dictionary:
 	var rx_v: float = float(info.get("body_rx", 0.06))
 	var ry_v: float = float(info.get("body_ry", 0.07))
 	var len_v: float = float(info.get("body_length", 0.25))
-	var knots := [Vector2(0.0, 0.84), Vector2(0.2, 0.97), Vector2(0.48, 0.88 + 0.1 * ch),
-		Vector2(0.78, 1.0), Vector2(1.0, 0.9)]
-	var g := _profile(uc, knots)
+	var g := _profile(uc, body_knots(ch))
 	var sag := sin(PI * uc)
 	var center := Vector3(0.0, yb_v + 0.005 * sag - 0.008 * ch * sag + 0.01 * uc * uc, -len_v * 0.5 + uc * len_v)
 	return {
@@ -616,7 +650,7 @@ func _sphere(part: Part, lat: int, lon: int, cb: Callable) -> void:
 		part.connect_rings(rings[i], rings[i + 1])
 
 
-func _commit(mesh: ArrayMesh, part: Part) -> void:
+func _commit(mesh: ImporterMesh, part: Part) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = part.v
@@ -633,18 +667,23 @@ func _commit(mesh: ArrayMesh, part: Part) -> void:
 		arrays[Mesh.ARRAY_TANGENT] = part.tan
 	var flags := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+	mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, "", flags)
 
 
 # ---------------------------------------------------------------------------
 # Body parts
 # ---------------------------------------------------------------------------
 
+## The way her body faces at a point on it or near it.
+func _body_normal(p: Vector3) -> Vector3:
+	var n := Vector3(p.x / (rx * rx), (p.y - yb) / (ry * ry), (p.z - clampf(p.z, -L * 0.5, L * 0.5)) / (ry * ry))
+	return n.normalized() if n.length_squared() > 1e-8 else Vector3.UP
+
+
 func _build_body(part: Part) -> void:
 	var ch := b.chubby
 	var count := 22
-	var knots := [Vector2(0.0, 0.84), Vector2(0.2, 0.97), Vector2(0.48, 0.88 + 0.1 * ch),
-		Vector2(0.78, 1.0), Vector2(1.0, 0.9)]
+	var knots := body_knots(ch)
 	var pts := PackedVector3Array()
 	var rad := PackedVector2Array()
 	for i in count:
@@ -685,40 +724,132 @@ func _build_neck(part: Part) -> void:
 		var under := clampf(0.3 + 0.65 * nrm.z - 0.35 * nrm.y, 0.0, 1.0)
 		var fur := 1.0 + 1.6 * ruff
 		var presence := 0.85 * (1.0 - smoothstep(0.55, 0.9, under))
-		return pt.add(p, nrm, Region.NECK, Vector4(under, 0.0, fur, p.y), Vector2(ang / TAU, t),
-			Vector2.ZERO, Color(presence, smoothstep(0.7, 0.98, nrm.y) * 0.6, 1.0, 0.0),
+		# (Shaded under her chin.)
+		var i := pt.add(p, nrm, Region.NECK, Vector4(under, 0.0, fur, p.y), Vector2(ang / TAU, t),
+			Vector2.ZERO, Color(presence, smoothstep(0.7, 0.98, nrm.y) * 0.6, 1.0 - 0.45 * smoothstep(0.35, 0.95, t), 0.0),
 			_chain_w(t, [0.0, 0.5, 1.0], [Bone.CHEST, Bone.NECK, Bone.HEAD]))
+		pt.soft_n[i] = [_body_normal(p), 0.75 * (1.0 - smoothstep(0.0, 0.5, t))]
+		return i
 	_loft(part, pts, rad, PackedFloat32Array(), 20, Vector3.UP, 0.6, 0.6, cb)
 
 
-func _build_head(part: Part) -> void:
-	var front_dir := Vector3(0.0, -0.12, 1.0).normalized()
+## Everything the coat shader wants to know about a spot on her head: which part of the mask,
+## the belly colour and the stripes it belongs to, and how long the fur is there.
+func _head_look(d: Vector3) -> Dictionary:
 	var ruff := b.ruff
+	var lp := head_surface(d)
+	var front_dir := Vector3(0.0, -0.12, 1.0).normalized()
+	var under := maxf(0.9 * _g(d, muzzle_dir, 0.3), 0.95 * _g(d, chin_dir, 0.33))
+	var blaze := exp(-d.x * d.x / 0.01) * smoothstep(0.5, 0.9, d.z) * 0.62
+	under = clampf(maxf(under, blaze) + 0.3 * maxf(0.0, -d.y - 0.3), 0.0, 1.0)
+	# The mask of a Siamese: darkest round the nose, up between the eyes and out to the ears.
+	var mask := maxf(_g(d, front_dir, 0.50), 0.72 * _g(d, Vector3(0.0, 0.42, 0.91).normalized(), 0.34))
+	var point := smoothstep(0.10, 0.78, mask)
+	var fur := 0.6 + 0.35 * maxf(0.0, -d.z)
+	fur = lerpf(fur, 0.22, _g(d, front_dir, 0.42))
+	var cheek := _g(d, cheek_dirs[0], 0.42) + _g(d, cheek_dirs[1], 0.42)
+	fur += (0.2 + 0.9 * ruff) * cheek
+	fur *= 1.0 - 0.9 * clampf(_g(d, eye_dirs[0], 0.19) + _g(d, eye_dirs[1], 0.19), 0.0, 1.0)
+	fur *= 1.0 - 0.8 * _g(d, nose_dir, 0.14)
+	var top := smoothstep(0.15, 0.6, d.y)
+	var stripe := lerpf(lp.y, lp.x, top)
+	var presence := (1.0 - _g(d, muzzle_dir, 0.42)) * (1.0 - 0.85 * _g(d, front_dir, 0.3))
+	var dorsal := smoothstep(0.55, 0.95, d.y) * smoothstep(-0.3, 0.4, -d.z) * 0.6
+	# Soft shade under her chin, round the eyes and beside the nose.
+	var ao := 1.0 - 0.34 * smoothstep(0.55, 0.95, -d.y)
+	ao -= 0.22 * clampf(_g(d, eye_dirs[0], 0.24) + _g(d, eye_dirs[1], 0.24), 0.0, 1.0)
+	var face := Vector2(lp.x, lp.y - nose_bottom_y) / Rh
+	return {
+		"p": hc + lp, "mask": Vector4(under, point, fur, stripe), "uv": face,
+		"uv2": Vector2(d.z, 0.0), "col": Color(presence, dorsal, ao, 0.0),
+		"w": [Bone.HEAD, 0.75, Bone.NECK, 0.25] if d.y < -0.6 and d.z < 0.2 else [Bone.HEAD, 1.0],
+	}
+
+
+func _build_head(part: Part) -> void:
 	var cb := func(pt: Part, d: Vector3) -> int:
-		var lp := head_surface(d)
-		var p := hc + lp
-		var under := maxf(0.9 * _g(d, muzzle_dir, 0.3), 0.95 * _g(d, chin_dir, 0.33))
-		var blaze := exp(-d.x * d.x / 0.01) * smoothstep(0.5, 0.9, d.z) * 0.62
-		under = clampf(maxf(under, blaze) + 0.3 * maxf(0.0, -d.y - 0.3), 0.0, 1.0)
-		var point := smoothstep(0.2, 0.7, _g(d, front_dir, 0.55))
-		var fur := 0.6 + 0.35 * maxf(0.0, -d.z)
-		fur = lerpf(fur, 0.22, _g(d, front_dir, 0.42))
-		var cheek := _g(d, cheek_dirs[0], 0.42) + _g(d, cheek_dirs[1], 0.42)
-		fur += (0.2 + 0.9 * ruff) * cheek
-		fur *= 1.0 - 0.9 * clampf(_g(d, eye_dirs[0], 0.17) + _g(d, eye_dirs[1], 0.17), 0.0, 1.0)
-		fur *= 1.0 - 0.8 * _g(d, nose_dir, 0.14)
-		var top := smoothstep(0.15, 0.6, d.y)
-		var stripe := lerpf(lp.y, lp.x, top)
-		var presence := (1.0 - _g(d, muzzle_dir, 0.42)) * (1.0 - 0.85 * _g(d, front_dir, 0.3))
-		var dorsal := smoothstep(0.55, 0.95, d.y) * smoothstep(-0.3, 0.4, -d.z) * 0.6
-		var ao := 1.0 - 0.3 * smoothstep(0.6, 0.95, -d.y)
-		var face := Vector2(lp.x, lp.y - nose_bottom_y) / Rh
-		var w := [Bone.HEAD, 1.0]
-		if d.y < -0.6 and d.z < 0.2:
-			w = [Bone.HEAD, 0.75, Bone.NECK, 0.25]
-		return pt.add(p, d, Region.HEAD, Vector4(under, point, fur, stripe), face,
-			Vector2(d.z, 0.0), Color(presence, dorsal, ao, 0.0), w)
-	_sphere(part, 26, 40, cb)
+		var at := _head_look(d)
+		return pt.add(at.p, d, Region.HEAD, at.mask, at.uv, at.uv2, at.col, at.w)
+	_sphere(part, 28, 40, cb)
+
+
+## One lock of fur: a flat, bent cone that lies out from the coat. It is lit like the coat it
+## grows from, so only its outline shows.
+## [param look] is what the coat shader needs there: region, mask, uv, uv2, col, w.
+func _tuft(part: Part, root: Vector3, nrm: Vector3, dir: Vector3, bend: Vector3, length: float, width: float, look: Dictionary) -> void:
+	dir = dir.normalized()
+	var side := dir.cross(nrm)
+	side = side.normalized() if side.length_squared() > 1e-8 else Vector3.RIGHT
+	var up := side.cross(dir).normalized()
+	var mask: Vector4 = look.mask
+	var rings: Array[PackedInt32Array] = []
+	var steps := 4
+	var segs := 6
+	for k in steps + 1:
+		var s := float(k) / steps
+		var c := root + dir * length * s + bend * length * s * s
+		if k == steps:
+			var tip := part.add(c, dir, look.region, Vector4(mask.x, mask.y, 0.12, mask.w), look.uv, look.uv2, look.col, look.w)
+			part.soft_n[tip] = [nrm, 0.55]
+			rings.append(PackedInt32Array([tip]))
+			break
+		var r := width * sqrt(1.0 - s) * (0.85 + 0.5 * s * (1.0 - s))
+		var ring := PackedInt32Array()
+		for j in segs:
+			var a := TAU * j / segs
+			var out := side * cos(a) + up * sin(a)
+			var i := part.add(c + side * cos(a) * r + up * sin(a) * r * 0.55, out, look.region,
+				Vector4(mask.x, mask.y, lerpf(0.5, 0.15, s), mask.w), look.uv, look.uv2, look.col, look.w)
+			part.soft_n[i] = [nrm, 0.62]
+			ring.append(i)
+		rings.append(ring)
+	for i in rings.size() - 1:
+		part.connect_rings(rings[i], rings[i + 1])
+
+
+## Locks of fur that break up her outline: whiskery cheeks, a bib on her chest, and white
+## fluff in her ears. The longer her coat, the longer they are; a Sphynx has none.
+func _build_tufts(part: Part) -> void:
+	if b.fur_length < 0.05 or b.kittycorn:
+		return
+	var fluffy := clampf(b.fur_length * 0.65 + b.ruff * 0.65, 0.0, 1.0)
+	for side: float in [1.0, -1.0]:
+		var cheeks := [[Vector3(0.90, -0.20, 0.16), 0.78], [Vector3(0.86, -0.40, 0.20), 1.0], [Vector3(0.74, -0.60, 0.24), 0.82]]
+		# (On short fur they would stick out like fins.)
+		for entry: Array in (cheeks if b.fur_length >= 0.45 else []):
+			var d: Vector3 = (entry[0] as Vector3 * Vector3(side, 1.0, 1.0)).normalized()
+			var look := _head_look(d)
+			look.region = Region.HEAD
+			_tuft(part, look.p - d * Rh * 0.10, d, Vector3(side * 0.80, -0.42, -0.34), Vector3(side * 0.05, 0.22, -0.18),
+				Rh * (0.26 + 0.30 * fluffy) * float(entry[1]), Rh * 0.15, look)
+		# In her ears.
+		var f := _ear_frame(side)
+		var es := b.ear_size * b.head_size
+		var up: Vector3 = f.up
+		var right: Vector3 = f.right
+		var fwd: Vector3 = f.fwd
+		var inward := right * (-1.0 if right.x * side > 0.0 else 1.0)
+		if b.ear_fold < 0.5:
+			var bone := Bone.EAR_L if side > 0.0 else Bone.EAR_R
+			for k in 3:
+				var look := {"region": Region.EAR, "mask": Vector4(1.0, 0.35, 0.4, 0.0), "uv": Vector2(0.0, 0.3),
+					"uv2": Vector2(0.55, 0.0), "col": Color(0.0, 0.0, 1.0, 0.0), "w": [bone, 1.0]}
+				var from: Vector3 = f.base + inward * EAR_W * es * (0.26 - 0.12 * k) + fwd * EAR_D * es * 0.10 + up * EAR_H * es * (0.08 + 0.03 * k)
+				_tuft(part, from, fwd, up * 0.9 - inward * (0.34 - 0.16 * k) + fwd * 0.10, -inward * 0.25,
+					EAR_H * es * (0.42 + 0.12 * fluffy - 0.05 * k), EAR_W * es * 0.075, look)
+	# Her bib.
+	var r_end := Vector2(rx, ry) * 0.88 * Vector2(1.0, 1.05)
+	var mid := Vector3(0.0, yb + 0.01, L * 0.5)
+	var half := Vector3(r_end.x, r_end.y, 0.8 * minf(r_end.x, r_end.y))
+	for entry: Array in [[Vector3(0.0, 0.34, 0.94), 0.8], [Vector3(0.42, 0.16, 0.89), 0.85], [Vector3(-0.42, 0.16, 0.89), 0.85],
+			[Vector3(0.0, -0.06, 1.0), 1.0], [Vector3(0.30, -0.28, 0.91), 0.8], [Vector3(-0.30, -0.28, 0.91), 0.8]]:
+		var a: Vector3 = (entry[0] as Vector3).normalized()
+		var root := mid + a * half
+		var n := (a / half).normalized()
+		var look := {"region": Region.BODY, "mask": Vector4(1.0, 0.0, 0.5, root.z - 0.35 * (root.y - yb)), "uv": Vector2.ZERO,
+			"uv2": Vector2.ZERO, "col": Color(0.0, 0.0, 1.0, 0.0), "w": [Bone.CHEST, 1.0]}
+		_tuft(part, root - n * ry * 0.10, n, Vector3(a.x * 0.35, -0.86, 0.40), Vector3(0.0, 0.10, 0.10),
+			ry * (0.34 + 0.40 * fluffy) * float(entry[1]), ry * 0.21, look)
 
 
 func _ear_frame(side: float) -> Dictionary:
@@ -739,10 +870,12 @@ func _build_ear(part: Part, side: float) -> void:
 	var fwd: Vector3 = f.fwd
 	var right: Vector3 = f.right
 	var es := b.ear_size * b.head_size
-	var H := 0.07 * es
-	var W := 0.064 * es * b.ear_width
-	var D := 0.03 * es
-	var pointy := lerpf(0.55, 1.05, b.ear_pointiness)
+	var H := EAR_H * es
+	var W := EAR_W * es * b.ear_width
+	var D := EAR_D * es
+	# Its sides are rounded like a petal, not straight like a tent's.
+	var belly := lerpf(2.3, 1.30, b.ear_pointiness)
+	var taper := lerpf(0.60, 0.92, b.ear_pointiness)
 	var fold := b.ear_fold
 	var tufts := b.ear_tufts
 	var bone := Bone.EAR_L if side > 0.0 else Bone.EAR_R
@@ -765,16 +898,19 @@ func _build_ear(part: Part, side: float) -> void:
 		var lh: Vector3 = fold_xf.call(hint_local, v, true)
 		var p: Vector3 = base + to_world.call(lp)
 		var h: Vector3 = to_world.call(lh)
-		var fur := lerpf(0.35, 0.75, inner) + tufts * 2.4 * smoothstep(0.72, 1.0, v)
-		return part.add(p, h, Region.EAR, Vector4(0.0, 1.0, fur, 0.0), Vector2(0.0, v),
-			Vector2(inner, 0.0), Color(0.0, 0.0, lerpf(1.0, 0.8, inner), 0.0), [bone, 1.0])
+		var fur := lerpf(0.30, 0.55, inner) + tufts * 2.4 * smoothstep(0.72, 1.0, v)
+		var i := part.add(p, h, Region.EAR, Vector4(0.0, 1.0, fur, 0.0), Vector2(0.0, v),
+			Vector2(inner, 0.0), Color(0.0, 0.0, lerpf(1.0, 0.62 + 0.38 * smoothstep(0.1, 0.7, v), inner), 0.0), [bone, 1.0])
+		if inner < 0.05:
+			part.soft_n[i] = [(p - hc).normalized(), 0.7 * (1.0 - smoothstep(0.0, 0.34, v))]
+		return i
 
 	var rings: Array[PackedInt32Array] = []
 	rings.append(PackedInt32Array([add_v.call(Vector3(0.0, -0.25 * H, -D * 0.15), Vector3(0.0, -1.0, 0.0), 0.0, 0.0)]))
 	for k in nv:
 		var v := float(k) / nv * 0.97
 		var y := lerpf(-0.25 * H, H, v)
-		var hw := W * 0.5 * pow(maxf(1.0 - v, 0.0), pointy)
+		var hw := W * 0.5 * pow(maxf(1.0 - pow(v, belly), 0.0), taper)
 		var depth := D * (1.0 - 0.55 * v)
 		var ring := PackedInt32Array()
 		for j in segs:
@@ -819,10 +955,13 @@ func _build_leg(part: Part, leg: int) -> void:
 		if b.kittycorn:
 			# Fluffy feathers over her hooves.
 			fur = lerpf(fur, 1.0, smoothstep(0.45, 0.85, t))
-		var ao := 0.75 + 0.25 * smoothstep(0.0, 0.25, t)
-		return pt.add(p, nrm, Region.FRONT_LEG if front else Region.REAR_LEG,
+		# (Darker between her legs, not where her shoulder goes over into her side.)
+		var ao := 1.0 - 0.42 * inner * (1.0 - smoothstep(0.25, 0.8, t))
+		var i := pt.add(p, nrm, Region.FRONT_LEG if front else Region.REAR_LEG,
 			Vector4(under, point, fur, p.y), Vector2(ang / TAU, t), Vector2.ZERO,
 			Color(0.9, 0.0, ao, 0.0), _chain_w(s, [0.5, 1.5, 2.5], [first, first + 1, first + 2]))
+		pt.soft_n[i] = [_body_normal(p), 0.85 * (1.0 - smoothstep(0.10, 0.42 if front else 0.36, t))]
+		return i
 	_loft(part, pts, rad, params, 16, Vector3.BACK, 0.8, 0.6, cb)
 
 
@@ -834,16 +973,21 @@ func _build_paw(part: Part, leg: int) -> void:
 	var front := leg < 2
 	var cb := func(pt: Part, d: Vector3) -> int:
 		var psi := atan2(d.x, d.z)
+		# Four round toes, with a crease between each two.
 		var groove := 0.0
-		for k in [-0.42, 0.0, 0.42]:
-			groove += exp(-pow(psi - k, 2.0) / 0.014)
-		var shrink := 1.0 - 0.09 * groove * smoothstep(-0.1, 0.5, d.y) * smoothstep(0.2, 0.7, d.z)
+		for k: float in [-0.44, 0.0, 0.44]:
+			groove += exp(-pow(psi - k, 2.0) / 0.012)
+		var toe := 0.0
+		for k: float in [-0.70, -0.22, 0.22, 0.70]:
+			toe += exp(-pow(psi - k, 2.0) / 0.022)
+		var ahead := smoothstep(0.15, 0.7, d.z) * smoothstep(-0.75, 0.1, d.y)
+		var shrink := 1.0 + (0.075 * toe - 0.13 * groove) * ahead
 		var p := center + Vector3(d.x * r.x, d.y * r.y, d.z * r.z) * shrink
 		var h := Vector3(d.x / r.x, d.y / r.y, d.z / r.z).normalized()
 		var pad := smoothstep(-0.35, -0.75, d.y)
 		return pt.add(p, h, Region.PAW, Vector4(1.0, 1.0, 0.32, p.y), Vector2(d.x, d.z),
-			Vector2(0.0, pad), Color(0.25, 0.0, 1.0 if front else 0.95, 0.0), [bone, 1.0])
-	_sphere(part, 12, 30, cb)
+			Vector2(0.0, pad), Color(0.25, 0.0, (1.0 if front else 0.95) - 0.55 * minf(groove, 1.0) * ahead, 0.0), [bone, 1.0])
+	_sphere(part, 12, 32, cb)
 
 
 func _build_tail(part: Part) -> void:
@@ -857,7 +1001,7 @@ func _build_tail(part: Part) -> void:
 	var rad := PackedVector2Array()
 	for s in params:
 		var t := s / TAIL_SEGMENTS
-		var r := thick * (0.016 + 0.006 * (1.0 - smoothstep(0.0, 0.15, t))) * (1.0 - 0.3 * t)
+		var r := thick * (0.0175 + 0.008 * (1.0 - smoothstep(0.0, 0.20, t))) * (1.0 - 0.22 * smoothstep(0.55, 1.0, t))
 		rad.append(Vector2(r, r))
 	var mids := []
 	var bones := []
@@ -871,28 +1015,67 @@ func _build_tail(part: Part) -> void:
 		var fur := (0.9 + 1.4 * fluff) * (0.75 + 0.25 * sin(PI * t)) + 0.3 * t
 		var tip := smoothstep(0.82, 0.97, t)
 		var ao := 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.12, t))
-		return pt.add(p, nrm, Region.TAIL, Vector4(under, point, fur, t * tl), Vector2(ang / TAU, t),
+		var i := pt.add(p, nrm, Region.TAIL, Vector4(under, point, fur, t * tl), Vector2(ang / TAU, t),
 			Vector2.ZERO, Color(1.0, 0.0, ao, tip), _chain_w(s, mids, bones))
-	_loft(part, pts, rad, params, 16, Vector3.UP, 0.5, 1.0, cb)
+		pt.soft_n[i] = [_body_normal(p), 0.7 * (1.0 - smoothstep(0.0, 0.12, t))]
+		return i
+	_loft(part, pts, rad, params, 14, Vector3.UP, 0.5, 1.7, cb)
+
+
+## The way an eye looks: nearly straight ahead, a touch outwards.
+static func _eye_frame(side: float) -> Basis:
+	var f := Vector3(side * 0.16, 0.03, 1.0).normalized()
+	var bx := Vector3.UP.cross(f).normalized()
+	return Basis(bx, f.cross(bx), f)
+
+
+## The rim of her left eye, where it comes out of her head: middle (xy) and half its width
+## and height (zw), in the face coordinates of the coat shader. Sideways, up and down along
+## the eye, looks for the spot where it goes under her skin.
+func _eye_rim() -> Vector4:
+	var fr := _eye_frame(1.0)
+	var spots: Array[Vector3] = []
+	for ph in [0.0, 0.5 * PI, PI, 1.5 * PI]:
+		var lo := 0.2
+		var hi := deg_to_rad(112.0)
+		var p := Vector3.ZERO
+		for i in 9:
+			var th := (lo + hi) * 0.5
+			p = eye_centers[0] - hc + fr * Vector3(sin(th) * cos(ph), sin(th) * sin(ph), cos(th) * EYE_FLAT) * re
+			if p.length() > head_surface(p.normalized()).length():
+				lo = th
+			else:
+				hi = th
+		spots.append(p)
+	return Vector4((spots[0].x + spots[2].x) * 0.5, (spots[1].y + spots[3].y) * 0.5 - nose_bottom_y,
+		(spots[0].x - spots[2].x) * 0.5, (spots[1].y - spots[3].y) * 0.5) / Rh
 
 
 func _build_eye(part: Part, side: float) -> void:
 	var i_side := 0 if side > 0.0 else 1
 	var c: Vector3 = eye_centers[i_side]
-	var r := re
-	var f := Vector3(side * 0.16, 0.03, 1.0).normalized()
-	var bx := Vector3.UP.cross(f).normalized()
-	var by := f.cross(bx)
+	var fr := _eye_frame(side)
+	var bx := fr.x
+	var by := fr.y
+	var f := fr.z
 	var bone := Bone.EYE_L if side > 0.0 else Bone.EYE_R
-	var cb := func(pt: Part, q: Vector3) -> int:
-		# Eye-local unit vector: +Z looks out of the face (sphere poles hide under the lids).
-		var local := q
-		var rr := r * (1.0 + 0.07 * smoothstep(0.55, 1.0, local.z))
-		var w := bx * local.x + by * local.y + f * local.z
-		var idx := pt.add(c + w * rr, w, 0, Vector4.ZERO, Vector2.ZERO, Vector2.ZERO, Color.WHITE, [bone, 1.0])
-		pt.set_c0(idx, Vector4(local.x, local.y, local.z, side))
-		return idx
-	_sphere(part, 22, 32, cb)
+	# Eye-local unit vectors: +Z looks out of the face. Rings from the middle of the pupil to
+	# a bit past the rim; the back of the eye is inside her head.
+	var rings: Array[PackedInt32Array] = []
+	for k in 12:
+		var th := deg_to_rad(112.0) * k / 11.0
+		var ring := PackedInt32Array()
+		for j in (1 if k == 0 else 26):
+			var ph := TAU * j / 26.0
+			var q := Vector3(sin(th) * cos(ph), sin(th) * sin(ph), cos(th))
+			var w := bx * q.x + by * q.y + f * q.z
+			var out := bx * q.x + by * q.y + f * q.z * EYE_FLAT
+			var idx := part.add(c + out * re, w, 0, Vector4.ZERO, Vector2.ZERO, Vector2.ZERO, Color.WHITE, [bone, 1.0])
+			part.set_c0(idx, Vector4(q.x, q.y, q.z, side))
+			ring.append(idx)
+		rings.append(ring)
+	for i in rings.size() - 1:
+		part.connect_rings(rings[i], rings[i + 1])
 
 
 func _build_nose(part: Part) -> void:

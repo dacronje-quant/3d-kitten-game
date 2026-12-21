@@ -33,6 +33,9 @@ const MANE_SHADER := preload("res://kittens/shaders/kittycorn_mane.gdshader")
 const SHELLS_BY_QUALITY: PackedInt32Array = [0, 8, 14, 22]
 const B := KittenBuilder.Bone
 const BLEND_TIME := 0.28
+## When each leg swings, in parts of a stride (front left and right, rear left and right).
+const GALLOP: PackedFloat32Array = [0.0, 0.12, 0.5, 0.62]
+const STROLL: PackedFloat32Array = [0.25, 0.75, 0.0, 0.5]
 ## How much of the sit tilt comes from bending the spine rather than the hips.
 const SIT_SPINE_SHARE := 0.9
 ## Extra upward bend of the chest when sitting (does not change shoulder height).
@@ -99,6 +102,21 @@ var horn_tucked := false:
 		horn_tucked = value
 		if _horn_mat:
 			_horn_mat.set_shader_parameter("tucked", value)
+## How often she takes a new pose, in seconds (0 = every frame), see _look_from_camera().
+var _pose_every := 0.0
+var _owed := 0.0
+var _lod_timer := 0.0
+## What her bones and eyes were last set to, so that only what changes is sent again.
+var _sent_rot: Array[Quaternion] = []
+var _sent_off: Array[Vector3] = []
+var _sent_scl: Array[Vector3] = []
+var _sent_eyes := Vector4.INF
+## Her tail and ears lag behind her on springs: x = tail sideways, y = tail up and down,
+## z = ears back.
+var _loose := Vector3.ZERO
+var _loose_v := Vector3.ZERO
+var _was_at := Vector3.INF
+var _was_yaw := 0.0
 var _head_was := Vector3.INF
 var _blown := Vector3.ZERO
 var _geo_hash := 0
@@ -144,10 +162,9 @@ class Pose:
 		reset()
 
 	func reset() -> void:
-		for i in rot.size():
-			rot[i] = Quaternion.IDENTITY
-			off[i] = Vector3.ZERO
-			scl[i] = Vector3.ONE
+		rot.fill(Quaternion.IDENTITY)
+		off.fill(Vector3.ZERO)
+		scl.fill(Vector3.ONE)
 
 
 func _ready() -> void:
@@ -220,6 +237,12 @@ func rebuild() -> void:
 		_rest_local[i] = local
 		skeleton.set_bone_rest(i, Transform3D(Basis.IDENTITY, local))
 	skeleton.reset_bone_poses()
+	_sent_rot.resize(res.bone_names.size())
+	_sent_rot.fill(Quaternion.IDENTITY)
+	_sent_off.resize(res.bone_names.size())
+	_sent_off.fill(Vector3.ZERO)
+	_sent_scl.resize(res.bone_names.size())
+	_sent_scl.fill(Vector3.ONE)
 	_out_pose = Pose.new(res.bone_names.size())
 	_tmp_pose = Pose.new(res.bone_names.size())
 	mesh_instance.mesh = res.mesh
@@ -244,6 +267,7 @@ func refresh_materials() -> void:
 	if _fur_mats.size() != shells + 1:
 		_fur_mats.clear()
 		_sleek = false
+		_lod_timer = 0.0
 		var base := ShaderMaterial.new()
 		base.shader = FUR_BASE_SHADER
 		_fur_mats.append(base)
@@ -299,6 +323,7 @@ func refresh_materials() -> void:
 		"root_shade": 0.62 if shells > 0 else 1.0,
 		"mouth_open": _mouth,
 		"kittycorn": 1.0 if br.kittycorn else 0.0,
+		"eye_at": info.get("eye_face", Vector4(0.45, 0.29, 0.24, 0.24)),
 	}
 	for m in _fur_mats:
 		for key in params:
@@ -315,26 +340,52 @@ func refresh_materials() -> void:
 	_mat_hash = br.material_hash()
 
 
-## From far away single hairs are finer than a pixel, and the fur shader closes them into a
-## smooth coat. Only the outermost layer of that can be seen, so the others are left out: it
-## looks exactly the same and is a fraction of the work (a race has eight kittens in it).
-func _trim_coat() -> void:
-	var shells := _fur_mats.size() - 1
-	if shells < 2 or not is_inside_tree():
+## How big she is on the screen decides how much work she is worth. (Looked up a few times a
+## second: a village has eighteen kittens in it, and nobody sees the back row wiggle an ear.)
+##
+## Her coat: from far away single hairs are finer than a pixel, and the fur shader closes them
+## into a smooth coat. Only the outermost layer of that can be seen, so the others are left
+## out: it looks exactly the same and is a fraction of the work.
+##
+## Her pose: when she is small she takes a new one every second, third or fifth frame, and
+## when she is not on the screen at all, five times a second.
+func _look_from_camera() -> void:
+	_pose_every = 0.0
+	if not is_inside_tree():
 		return
 	var vp := get_viewport()
 	var cam := vp.get_camera_3d()
-	if cam == null:
+	if cam == null or cam.projection != Camera3D.PROJECTION_PERSPECTIVE or cam.keep_aspect != Camera3D.KEEP_HEIGHT:
+		_trim_coat(0.0)
 		return
-	var tall := float((vp as Window).size.y if vp is Window else (vp as SubViewport).size.y) * vp.scaling_3d_scale
+	var screen := Vector2((vp as Window).size if vp is Window else (vp as SubViewport).size)
 	var big := mesh_instance.global_basis.get_scale().abs()
 	var scl := maxf(big[big.max_axis_index()], 0.001)
+	var at := cam.global_transform.affine_inverse() * global_position
 	# The size of a pixel on her, at the spot nearest to the camera.
-	var px := 2.0 * tan(deg_to_rad(cam.fov) * 0.5) * maxf(cam.global_position.distance_to(global_position) - 0.5 * scl, 0.0) / maxf(tall, 1.0)
-	if cam.projection != Camera3D.PROJECTION_PERSPECTIVE or cam.keep_aspect != Camera3D.KEEP_HEIGHT:
-		px = 0.0
+	var slope := 2.0 * tan(deg_to_rad(cam.fov) * 0.5)
+	var px := slope * maxf(at.length() - 0.5 * scl, 0.0) / maxf(screen.y, 1.0)
+	_trim_coat(px / maxf(vp.scaling_3d_scale, 0.01) / scl * 420.0 * get_breed().fur_density)
+	# (She is about 0.4 of her scale tall, and may stick a tail into the picture.)
+	var room := maxf(-at.z, 0.0) * slope * 0.5
+	var aside := absf(at.x) > room * screen.x / maxf(screen.y, 1.0) + scl or absf(at.y) > room + scl
+	if at.z > scl or aside:
+		_pose_every = 0.18
+		return
+	var tall := 0.4 * scl / maxf(px, 0.00001)
+	if tall < 30.0:
+		_pose_every = 0.075
+	elif tall < 60.0:
+		_pose_every = 0.042
+	elif tall < 110.0:
+		_pose_every = 0.025
+
+
+func _trim_coat(hairs: float) -> void:
+	var shells := _fur_mats.size() - 1
+	if shells < 2:
+		return
 	# (In the shader `close_up` is 0 from a footprint of 0.85 on.)
-	var hairs := px / scl * 420.0 * get_breed().fur_density
 	var sleek := hairs > (1.22 if _sleek else 1.3)
 	if sleek == _sleek:
 		return
@@ -409,12 +460,27 @@ func _process(delta: float) -> void:
 			return
 	if skeleton == null or skeleton.get_bone_count() == 0:
 		return
+	_owed += delta
+	if not is_visible_in_tree():
+		_owed = minf(_owed, 0.3)
+		return
+	_lod_timer -= delta
+	if _lod_timer <= 0.0:
+		_lod_timer = _rng.randf_range(0.12, 0.2)
+		_look_from_camera()
+	if _owed < _pose_every:
+		return
+	delta = _owed
+	_owed = 0.0
 	_t += delta
-	_trim_coat()
-	var count := skeleton.get_bone_count()
+	var count := _rest_local.size()
 
-	for a in Anim.size():
-		_w[a] = move_toward(_w[a], 1.0 if a == anim else 0.0, delta / BLEND_TIME)
+	var step := delta / BLEND_TIME
+	var live := 0
+	for a in _w.size():
+		_w[a] = move_toward(_w[a], 1.0 if a == anim else 0.0, step)
+		if _w[a] >= 0.001:
+			live += 1
 	var w_walk := _w[Anim.WALK]
 	var w_run := _w[Anim.RUN]
 	var freq := 1.7
@@ -428,27 +494,70 @@ func _process(delta: float) -> void:
 	else:
 		_out_pose.reset()
 	var out := _out_pose
-	var tmp := _tmp_pose
-	var acc := 0.0
-	for a in Anim.size():
-		var w := _w[a]
-		if w < 0.001:
-			continue
-		tmp.reset()
-		_pose(a, tmp)
-		acc += w
-		var k := w / acc
-		for i in count:
-			out.rot[i] = out.rot[i].slerp(tmp.rot[i], k)
-			out.off[i] = out.off[i].lerp(tmp.off[i], k)
-			out.scl[i] = out.scl[i].lerp(tmp.scl[i], k)
+	if live == 1:
+		# Nearly always: just this one.
+		_pose(_w.find(1.0) if _w[anim] < 0.001 else anim, out)
+	else:
+		var tmp := _tmp_pose
+		var acc := 0.0
+		for a in _w.size():
+			var w := _w[a]
+			if w < 0.001:
+				continue
+			tmp.reset()
+			_pose(a, tmp)
+			acc += w
+			var k := w / acc
+			for i in count:
+				out.rot[i] = out.rot[i].slerp(tmp.rot[i], k)
+				out.off[i] = out.off[i].lerp(tmp.off[i], k)
+				out.scl[i] = out.scl[i].lerp(tmp.scl[i], k)
+	_follow_through(out, delta)
 	_overlay(out, delta)
 	for i in count:
-		skeleton.set_bone_pose_position(i, _rest_local[i] + out.off[i])
-		skeleton.set_bone_pose_rotation(i, out.rot[i].normalized())
-		skeleton.set_bone_pose_scale(i, out.scl[i])
+		var r := out.rot[i]
+		if r != _sent_rot[i]:
+			_sent_rot[i] = r
+			skeleton.set_bone_pose_rotation(i, r.normalized())
+		var o := out.off[i]
+		if o != _sent_off[i]:
+			_sent_off[i] = o
+			skeleton.set_bone_pose_position(i, _rest_local[i] + o)
+		var c := out.scl[i]
+		if c != _sent_scl[i]:
+			_sent_scl[i] = c
+			skeleton.set_bone_pose_scale(i, c)
 	if _surfaces.has("mane"):
 		_move_mane(delta)
+
+
+## Loose ends come after: her tail swings wide in a turn, floats up in a fall and wags out
+## when she stops, and the wind lays her ears back. (Springs, so they go a bit too far.)
+func _follow_through(p: Pose, delta: float) -> void:
+	var at := global_position
+	var front := global_basis.z
+	var yaw := atan2(front.x, front.z)
+	var want := Vector3.ZERO
+	if _was_at != Vector3.INF and _was_at.distance_squared_to(at) < 9.0 and delta > 0.0001:
+		var v := (at - _was_at) / delta
+		var turn := clampf(angle_difference(_was_yaw, yaw) / delta, -6.0, 6.0)
+		want.x = clampf(-turn * 0.11, -0.5, 0.5)
+		want.y = clampf(v.y * 0.03, -0.30, 0.22)
+		want.z = clampf(v.dot(front.normalized()) * 0.035 - v.y * 0.02, -0.06, 0.32)
+	_was_at = at
+	_was_yaw = yaw
+	if delta > 0.06 or not alive:
+		_loose = want
+		_loose_v = Vector3.ZERO
+	else:
+		_loose_v += ((want - _loose) * 130.0 - _loose_v * 9.5) * delta
+		_loose += _loose_v * delta
+	if _loose.length_squared() < 0.000004:
+		return
+	for i in KittenBuilder.TAIL_SEGMENTS:
+		p.rot[B.TAIL_0 + i] = p.rot[B.TAIL_0 + i] * qy(_loose.x * (0.12 + 0.055 * i)) * qx(_loose.y * 0.2)
+	p.rot[B.EAR_L] = p.rot[B.EAR_L] * qx(_loose.z)
+	p.rot[B.EAR_R] = p.rot[B.EAR_R] * qx(_loose.z)
 
 
 ## The tip of her horn, in the world (her head, if she has none).
@@ -577,36 +686,38 @@ func _pose_idle(p: Pose) -> void:
 func _pose_gait(p: Pose, run: bool) -> void:
 	var ph := _phase
 	# Walk is a lateral sequence. Run is a bounding gallop.
-	var offsets: Array = [0.0, 0.12, 0.5, 0.62] if run else [0.25, 0.75, 0.0, 0.5]
+	var offsets := GALLOP if run else STROLL
 	var amp_f := 0.85 if run else 0.42
 	var amp_r := 0.8 if run else 0.38
 	for leg in 4:
-		var o: float = float(offsets[leg]) * TAU
+		var o := offsets[leg] * TAU
 		var s := sin(ph + o)
 		var lift := maxf(0.0, cos(ph + o))
 		var i := B.FL_UPPER + leg * 3
 		if leg < 2:
 			p.rot[i] = qx(-amp_f * s)
-			p.rot[i + 1] = qx((1.4 if run else 1.0) * lift)
-			p.rot[i + 2] = qx(0.7 * lift)
+			p.rot[i + 1] = qx((1.4 if run else 1.2) * lift)
+			p.rot[i + 2] = qx(0.8 * lift)
 		else:
 			p.rot[i] = qx(-amp_r * s - 0.25 * lift)
 			p.rot[i + 1] = qx(0.9 * lift)
 			p.rot[i + 2] = qx(-0.5 * lift)
 	if run:
 		var flex := sin(ph + PI * 0.25)
-		p.off[B.HIPS] = Vector3(0.0, 0.012 * absf(sin(ph)), 0.0)
-		p.rot[B.HIPS] = qx(0.1 * flex)
-		p.rot[B.SPINE] = qx(-0.22 * flex)
+		p.off[B.HIPS] = Vector3(0.0, 0.017 * absf(sin(ph)), 0.0)
+		p.rot[B.HIPS] = qx(0.13 * flex)
+		p.rot[B.SPINE] = qx(-0.27 * flex)
 		p.rot[B.NECK] = qx(0.12 * flex - 0.05)
 		p.rot[B.TAIL_0] = qx(-0.1 + 0.2 * flex)
 		p.rot[B.TAIL_1] = qx(-0.25)
 		p.rot[B.TAIL_2] = qx(-0.25)
 	else:
-		p.off[B.HIPS] = Vector3(0.0, 0.0035 * sin(ph * 2.0), 0.0)
-		p.rot[B.HIPS] = qz(0.035 * sin(ph))
-		p.rot[B.CHEST] = qz(-0.05 * sin(ph)) * qy(0.03 * sin(ph))
-		p.rot[B.NECK] = qx(-0.06 + 0.03 * sin(ph * 2.0))
+		# A bouncy little trot: hips and shoulders swing against each other, the head nods.
+		var swing := sin(ph)
+		p.off[B.HIPS] = Vector3(0.0, 0.0055 * sin(ph * 2.0), 0.0)
+		p.rot[B.HIPS] = qz(0.055 * swing) * qy(-0.05 * swing)
+		p.rot[B.CHEST] = qz(-0.075 * swing) * qy(0.075 * swing)
+		p.rot[B.NECK] = qx(-0.06 + 0.05 * sin(ph * 2.0 + 0.5)) * qy(-0.03 * swing)
 		p.rot[B.TAIL_0] = qx(0.35)
 		p.rot[B.TAIL_1] = qx(0.1)
 
@@ -1034,7 +1145,9 @@ func _overlay(p: Pose, delta: float) -> void:
 	_face_happy = lerpf(_face_happy, t_happy, fk)
 	_face_surprised = lerpf(_face_surprised, t_surp, fk)
 	_face_sleepy = lerpf(_face_sleepy, t_sleepy, fk)
-	if _eye_mat:
+	var eyes := Vector4(lids, _face_happy, _face_surprised, _face_sleepy)
+	if _eye_mat and not eyes.is_equal_approx(_sent_eyes):
+		_sent_eyes = eyes
 		_eye_mat.set_shader_parameter("blink", lids)
 		_eye_mat.set_shader_parameter("happy", _face_happy)
 		_eye_mat.set_shader_parameter("surprised", _face_surprised)
