@@ -33,11 +33,15 @@ var thick: Array[Vector3] = []
 
 
 func _ready() -> void:
-	if prebuilt:
-		return
-	if terrain and not terrain.is_node_ready():
-		await terrain.ready
-	build()
+	if not prebuilt:
+		if terrain and not terrain.is_node_ready():
+			await terrain.ready
+		build()
+	if terrain and not Engine.is_editor_hint():
+		var lawn := GrassCarpet.make(terrain, kind)
+		if lawn:
+			# (Its tufts are placed in the ground's space.)
+			terrain.add_child(lawn)
 
 
 func build() -> void:
@@ -73,7 +77,7 @@ func build() -> void:
 			var leaf: Color = LEAF[rng.randi() % LEAF.size()]
 			for k in rng.randi_range(2, 3):
 				var o := Vector3(rng.randf_range(-0.6, 0.6), h + rng.randf_range(0.2, 1.2), rng.randf_range(-0.6, 0.6))
-				mk.sphere(Transform3D(Basis.IDENTITY, p + o), rng.randf_range(1.3, 1.9), leaf, 6, 10, 0.12, rng.randf() * 50.0, 0.85, leaf.darkened(0.35))
+				mk.leaf_ball(Transform3D(Basis.IDENTITY, p + o), rng.randf_range(1.3, 1.9), leaf, 54, 0.36, 0.12, rng.randf() * 50.0, 0.85)
 		var cs := CollisionShape3D.new()
 		var cyl := CylinderShape3D.new()
 		cyl.radius = 0.38
@@ -93,7 +97,7 @@ func build() -> void:
 			_note_thick(mk, from, p)
 			continue
 		var leaf: Color = LEAF[rng.randi() % LEAF.size()].lightened(0.05)
-		mk.sphere(Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.3), rng.randf_range(0.6, 0.95), leaf, 5, 9, 0.15, rng.randf() * 50.0, 0.75, leaf.darkened(0.3))
+		mk.leaf_ball(Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.3), rng.randf_range(0.6, 0.95), leaf, 40, 0.40, 0.15, rng.randf() * 50.0, 0.75)
 		if rng.randf() < 0.5:
 			var fc: Color = flower_colors[rng.randi() % flower_colors.size()]
 			for k in 4:
@@ -268,7 +272,7 @@ func _themed_tree(mk: MeshKit, rng: RandomNumberGenerator, p: Vector3) -> float:
 			mk.cylinder(Transform3D(lean, p + Vector3.DOWN * 0.3), 0.32, 0.18, h + 0.3, 7, Color(0.35, 0.28, 0.3), true, 3, Color(0.4, 0.3, 0.35), 0.15, 0.6)
 			var leaf: Color = [Color(0.55, 0.42, 0.85), Color(0.35, 0.65, 0.7), Color(0.45, 0.35, 0.7)][rng.randi() % 3]
 			for k in 2:
-				mk.sphere(Transform3D(Basis.IDENTITY, p + Vector3(rng.randf_range(-0.5, 0.5) + 0.4, h + 0.5 + k * 0.7, rng.randf_range(-0.5, 0.5))), rng.randf_range(1.1, 1.6), leaf, 6, 10, 0.12, rng.randf() * 9.0, 0.85, leaf.darkened(0.3))
+				mk.leaf_ball(Transform3D(Basis.IDENTITY, p + Vector3(rng.randf_range(-0.5, 0.5) + 0.4, h + 0.5 + k * 0.7, rng.randf_range(-0.5, 0.5))), rng.randf_range(1.1, 1.6), leaf, 54, 0.36, 0.12, rng.randf() * 9.0, 0.85)
 			return h
 		Kind.SKY:
 			var h := rng.randf_range(2.0, 3.0)

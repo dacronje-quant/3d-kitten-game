@@ -590,6 +590,7 @@ func _on_landed() -> void:
 			return
 	var fall := _air_peak_y - global_position.y
 	_land_squash = clampf(fall / 4.0, 0.25, 1.0)
+	GrassCarpet.thump(global_position, clampf(fall / 3.0, 0.3, 1.0))
 	var surf := _detect_surface()
 	Sfx.play("land_soft", global_position, randf_range(0.92, 1.08), clampf(-16.0 + fall * 1.4, -16.0, -5.0))
 	Sfx.play("step_" + surf, global_position, 0.85, -13.0)

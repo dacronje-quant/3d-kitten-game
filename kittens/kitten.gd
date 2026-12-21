@@ -83,7 +83,8 @@ var info: Dictionary = {}
 var _surfaces: Dictionary = {}
 var _rest_local: PackedVector3Array = PackedVector3Array()
 var _fur_mats: Array[ShaderMaterial] = []
-var _sleek := false
+## How much of the fur is left out: 0 = nothing, 1 = every other layer, 2 = all but one.
+var _coat := 0
 var _face_timer := 0.0
 var _face_happy := 0.0
 var _face_surprised := 0.0
@@ -266,7 +267,7 @@ func refresh_materials() -> void:
 	var shells := SHELLS_BY_QUALITY[fur_quality] if br.fur_length > 0.01 else 0
 	if _fur_mats.size() != shells + 1:
 		_fur_mats.clear()
-		_sleek = false
+		_coat = 0
 		_lod_timer = 0.0
 		var base := ShaderMaterial.new()
 		base.shader = FUR_BASE_SHADER
@@ -345,7 +346,7 @@ func refresh_materials() -> void:
 ##
 ## Her coat: from far away single hairs are finer than a pixel, and the fur shader closes them
 ## into a smooth coat. Only the outermost layer of that can be seen, so the others are left
-## out: it looks exactly the same and is a fraction of the work.
+## out: it looks exactly the same and is a fraction of the work. In between, half will do.
 ##
 ## Her pose: when she is small she takes a new one every second, third or fifth frame, and
 ## when she is not on the screen at all, five times a second.
@@ -385,14 +386,30 @@ func _trim_coat(hairs: float) -> void:
 	var shells := _fur_mats.size() - 1
 	if shells < 2:
 		return
-	# (In the shader `close_up` is 0 from a footprint of 0.85 on.)
-	var sleek := hairs > (1.22 if _sleek else 1.3)
-	if sleek == _sleek:
+	# (In the shader `close_up` goes from 1 to 0 between a footprint of 0.35 and of 0.85. The
+	# steps lie a little apart, so that she doesn't flip to and fro on the edge of one.)
+	var coat := 0
+	if hairs > (1.22 if _coat == 2 else 1.3):
+		coat = 2
+	elif shells >= 6 and hairs > (0.92 if _coat >= 1 else 1.0):
+		coat = 1
+	if coat == _coat:
 		return
-	_sleek = sleek
-	var top := int(shells * 0.70)
-	_fur_mats[0].next_pass = _fur_mats[top if sleek else 1]
-	_fur_mats[top].next_pass = null if sleek else _fur_mats[top + 1]
+	_coat = coat
+	var layers: Array[int] = []
+	match coat:
+		0:
+			layers.assign(range(1, shells + 1))
+		1:
+			# Half closed already: every second layer.
+			layers.assign(range(2 - shells % 2, shells + 1, 2))
+		2:
+			layers.append(int(shells * 0.70))
+	var prev := _fur_mats[0]
+	for k in layers:
+		prev.next_pass = _fur_mats[k]
+		prev = _fur_mats[k]
+	prev.next_pass = null
 
 
 ## Roughly the fur colour around the eyes. Used for the eyelids.
