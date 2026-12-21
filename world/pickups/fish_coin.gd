@@ -20,6 +20,7 @@ var _taken := false
 var _vis: MeshInstance3D
 var _magnet: KittenPlayer
 var _magnet_t := 0.0
+var _magnet_max := 0.28
 
 
 static func gold_material() -> ShaderMaterial:
@@ -60,6 +61,7 @@ func _ready() -> void:
 	collision_mask = Layers.PLAYER
 	monitorable = false
 	set_process(false)
+	add_to_group("fish_coins")
 	_vis = MeshInstance3D.new()
 	_vis.mesh = fish_mesh()
 	_vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -85,7 +87,7 @@ func _process(delta: float) -> void:
 	var goal := _magnet.global_position + Vector3.UP * 0.55
 	var step := (10.0 + _magnet_t * 36.0) * delta
 	global_position = global_position.move_toward(goal, step)
-	if global_position.distance_to(goal) < 0.75 or _magnet_t > 0.28:
+	if global_position.distance_to(goal) < 0.75 or _magnet_t > _magnet_max:
 		set_process(false)
 		_collect()
 
@@ -102,6 +104,16 @@ func _on_body(body: Node) -> void:
 	set_process(true)
 
 
+## In a FishFrenzy they come from further off.
+func come_to(p: KittenPlayer) -> void:
+	if _taken or _magnet != null or not is_inside_tree():
+		return
+	_magnet = p
+	_magnet_t = 0.0
+	_magnet_max = 0.7
+	set_process(true)
+
+
 func _collect() -> void:
 	if _taken:
 		return
@@ -113,10 +125,11 @@ func _collect() -> void:
 		_streak = 0
 	_last_coin_ms = now_ms
 	var pitch: float = STREAK_PITCH[_streak]
+	var worth := FishFrenzy.caught(global_position)
 	if persistent:
-		Game.collect_coin(Game.id_for(self))
+		Game.collect_coin(Game.id_for(self), worth)
 	else:
-		Game.add_coins(1, false)
+		Game.add_coins(worth, false)
 	Sfx.play("coin", null, pitch, -6.0)
 	var tw := create_tween()
 	tw.set_parallel(true)

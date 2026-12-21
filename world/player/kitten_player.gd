@@ -949,8 +949,8 @@ func _animate(delta: float, wish: Vector3) -> void:
 	else:
 		_last_step_half = -1
 
-	if is_kittycorn() or _rainbow:
-		_trail_rainbow(is_kittycorn() and (speed > 4.2 or flight.on))
+	if is_kittycorn() or _rainbow or FishFrenzy.on():
+		_trail_rainbow(FishFrenzy.on() or is_kittycorn() and (speed > 4.2 or flight.on))
 	if flight.on:
 		kitten.anim = Kitten.Anim.FLY
 		_idle = 0.0
@@ -1195,7 +1195,7 @@ func _surface_dust_color(surf: String) -> Color:
 			return Color(0.88, 0.94, 0.78, 0.65)
 
 
-## Stars in all colours come off her hooves.
+## Stars in all colours come off her hooves (and off any kitten's paws in a FishFrenzy).
 func _trail_rainbow(on: bool) -> void:
 	if _rainbow == null:
 		_rainbow = KittycornMagic.make_burst(34, 0.15)

@@ -10,6 +10,8 @@ extends Control
 ##
 ## Critter.hint says what each one wants; this only draws them. At most two at once,
 ## the nearest first, so it never gets busy. It sits under the buttons in the UI layer.
+##
+## A kitten with a wish (KittenWishes) has the same kind of bubble; that one comes first.
 
 const MOST := 2
 ## Bubble radius close up and further off (screen pixels).
@@ -22,6 +24,8 @@ const INK := Color(0.36, 0.22, 0.52)
 
 var player: KittenPlayer
 var controls: TouchControls
+## Where it's put away (the title, the wardrobe...) the bubbles are too.
+var hud: Control
 
 var _pop: Dictionary = {}     # Critter -> 0..1, how far it has popped up
 var _kind: Dictionary = {}    # Critter -> the hint it shows (kept while it shrinks away)
@@ -44,8 +48,8 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	var live := _wanted()
-	for c: Critter in live:
-		_kind[c] = c.hint
+	for c: Node3D in live:
+		_kind[c] = c.get("hint")
 		_pop[c] = minf(1.0, float(_pop.get(c, 0.0)) + delta / 0.3)
 	for c: Variant in _pop.keys():
 		if not is_instance_valid(c):
@@ -57,7 +61,7 @@ func _process(delta: float) -> void:
 				_pop.erase(c)
 				_kind.erase(c)
 	# The nearest one's button glows on screen.
-	var first: String = (live[0] as Critter).hint if not live.is_empty() else ""
+	var first: String = str(live[0].get("hint")) if not live.is_empty() else ""
 	if controls:
 		controls.nudge = button_of(first)
 	EmoteWheel.wanted = first.trim_prefix("emote:") if first.begins_with("emote:") else ""
@@ -70,7 +74,8 @@ func _process(delta: float) -> void:
 func _wanted() -> Array:
 	var out: Array = []
 	var cam := get_viewport().get_camera_3d()
-	if player == null or cam == null or not is_visible_in_tree() or player.has_overlay_open():
+	if player == null or cam == null or not is_visible_in_tree() or player.has_overlay_open() \
+			or (hud and not hud.visible):
 		return out
 	var near: Array = []
 	for n in get_tree().get_nodes_in_group("critters"):
@@ -82,6 +87,9 @@ func _wanted() -> Array:
 			continue
 		near.append([at.distance_squared_to(cam.global_position), c])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for n in get_tree().get_nodes_in_group("wishes"):
+		if not cam.is_position_behind(n.hint_point()):
+			near.push_front([0.0, n])
 	for k in mini(MOST, near.size()):
 		out.append(near[k][1])
 	return out
@@ -106,6 +114,8 @@ static func picture_of(hint: String, at := "") -> String:
 			return "meow"
 		"sit":
 			return "act%d" % Interactable.Icon.SIT
+		"pet":
+			return "act%d" % Interactable.Icon.HEART
 		"nap":
 			return "act%d" % Interactable.Icon.SLEEP
 		"play":
@@ -136,8 +146,8 @@ func _draw() -> void:
 	for c: Variant in _pop.keys():
 		if not is_instance_valid(c):
 			continue
-		var cr := c as Critter
-		var at := cr.hint_point()
+		var cr := c as Node3D
+		var at: Vector3 = cr.call("hint_point")
 		if cam.is_position_behind(at):
 			continue
 		var p := cam.unproject_position(at)
@@ -150,7 +160,7 @@ func _draw() -> void:
 		bc.x = clampf(bc.x, r + MARGIN, view.x - r - MARGIN)
 		bc.y = clampf(bc.y, TOP + r, view.y - r - MARGIN)
 		_bubble(bc, r, p)
-		_picture(str(_kind.get(c, "")), str(cr.rule.get("at", "")), bc, r * 0.74)
+		_picture(str(_kind.get(c, "")), str((cr as Critter).rule.get("at", "")) if cr is Critter else "", bc, r * 0.74)
 
 
 ## A round speech bubble with its little tail pointing down at the critter.

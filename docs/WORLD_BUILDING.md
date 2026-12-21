@@ -104,6 +104,22 @@ and so on. Tap it to start.
 | | Wardrobe | Wear outfit items she has won (below). |
 | **Cat School** | Red schoolhouse with bell tower, desks, chalkboard & **Miss Whiskers** | Talk to Miss Whiskers (Book icon) to warp up to the **Sky Schoolyard** for **Stop / Go** (Red Light, Green Light), **Copy Teacher** (Simon Says), and **Color Dash** (Chalkboard Tile Match). The first time each class starts, a How-to-Play card shows three picture steps (tap, any key or button, or wait 6 s). In Copy Teacher she stands on a little stage in front of the class; her move lights up its button, and on your turn a bouncing paw points at it if you need a hint. |
 
+**Little surprises.** Nothing here can be missed, lost or failed:
+
+- **Fish Frenzy** (`FishFrenzy`): fish caught soon after one another count up in a badge
+  under the counters. At eight in a row a frenzy starts: for a few seconds every fish
+  counts double, fish near her swim to her by themselves and her paws leave a rainbow.
+- **Balloon presents** (`BalloonDrift`, `BalloonGift`): now and then a balloon with a present
+  drifts by a small hop above the ground, never more than three. She hops into it, it
+  goes pop, and out come fish. A golden one has an outfit item in it. If nobody comes it floats away.
+- **Kitten Wishes** (`KittenWishes`): a friend kitten near her wishes for a meow, a cuddle, a
+  wave or a dance, shown in the same picture bubble as the hidden critters have
+  (`CritterHints`: anything in the group "wishes" with a `hint` and a `hint_point()`). Grant it
+  and the kitten is overjoyed; every third wish sets all the kittens around dancing.
+- **Fish fly into the counter** (`HudFx.fly(from, how_many)`): the counter goes up when they land.
+
+They stay away in races, in class and during the `--…test` runs (`HomeMeadow._set_up_fun`).
+
 **Day and night (`DayNight`).**
 
 - One sky shader draws the sun by day, a crescent moon and stars at night, and a sunset in between.
@@ -113,6 +129,18 @@ and so on. Tap it to start.
 - The sun button in the dock (or T) cycles Day, Golden Sunset and Starry Night. A nap
   in bed still goes straight between day and night.
 - The time of day is saved (`time_phase`, plus the old `night` flag).
+
+**The lawn (`GrassCarpet`).** Every island's grass is one `MultiMesh` of tufts, one draw call:
+
+- The vertex shader wraps the same patch of tufts round the camera wherever she goes, so
+  there is grass everywhere and never more than about 5,000 tufts. Nothing is moved by script.
+- Height and colour come from the terrain's own corner arrays (`IslandTerrain.corner_heights()`,
+  `corner_colors()`), so a tuft stands on the ground and has its colour. The alpha of the ground
+  colour says how grassy it is: none grows on paths, sand, snow or stone.
+- A few rays a frame feel out what stands on the ground (houses, rocks, floors) and keep it free.
+- It parts for her paws, sways in the wind and ripples outward where she lands
+  (`GrassCarpet.thump()`).
+- `MeshKit.leaf_ball()` makes the leafy treetops and bushes.
 
 **Look and feel.** Everything is low-poly and vertex-coloured, so the art
 direction stays in the colours; shaders add the texture:
@@ -409,7 +437,8 @@ world/
   audio/       sfx.gd (autoload "Sfx": every sound synthesised at startup)
   day_night.gd, sky.gdshader           sunny day / starry night
   islands/     island.gd, island_streamer.gd and one .tscn per island
-  npc/         npc_kitten.gd (friends who wander, swing, dance and meow back)
+  npc/         npc_kitten.gd (friends who wander, swing, dance and meow back),
+               kitten_wishes.gd (what they wish for)
   outfits/     outfit_catalog.gd (334 items), outfit_builder.gd (fitting) + outfit_shapes_head.gd / outfit_shapes_body.gd (the garments) + outfit_mesh.gd,
                outfit_material.gdshader + outfit_translucent.gdshader, chest_trio.gd,
                capsule_machine.gd, reward_pop.gd, wardrobe_ui.gd, wardrobe_spot.gd,
@@ -425,9 +454,12 @@ world/
               tower_wizard.gd + spell_circle.gd (Merlin conjures the tower floors)
   climb/    climb_path.gd (generator), climb_platform.gd (all platform styles),
             laser_gate.gd (the tower's laser fences), ladder_climb.gd (ladders)
-  pickups/  fish_coin.gd, golden_yarn.gd, checkpoint.gd, treasure_chest.gd
-  player/   kitten_player.gd, follow_camera.gd, touch_controls.gd, hud.gd, climb_bot.gd
+  pickups/  fish_coin.gd, fish_frenzy.gd, balloon_drift.gd + balloon_gift.gd, golden_yarn.gd,
+            checkpoint.gd, treasure_chest.gd
+  player/   kitten_player.gd, follow_camera.gd, touch_controls.gd, hud.gd, hud_fx.gd (fish flying
+            to the counter, the frenzy badge), climb_bot.gd
   props/    mesh_kit.gd (low-poly builder), cottage.gd, dock.gd, meadow_decor.gd,
+            grass_carpet.gd + .gdshader (the lawn),
             stylized_world.gdshaderinc (+ one- and two-sided shaders), foliage_sway.gdshader,
             detail_noise.png, biome_atmosphere.gd (island weather and butterflies)
   ocean/    ocean.gd, ocean.gdshader, water_normal.png, sea_life.gd, fish_swim.gdshader
@@ -540,6 +572,7 @@ godot --path . -- --fresh --skip-creator --flickerprobe=FOLDER,races
 # Make the menus' picture book again (after changing how an icon, a prop or an outfit looks), and
 # list the icons that aren't in it after any windowed test
 GODOT=/path/to/godot bash tools/bake_pictures.sh
+# (only the kittens: ONLY=cat:,class: in front of it; the other pictures stay as they are)
 godot --path . -- --fresh --menutaptest --picturemiss
 
 # Screenshots of races and their menus: --race=ID, --racecard=ID, --racegate [--racegate-tab=1],
@@ -605,6 +638,10 @@ godot --headless --path . --fixed-fps 60 -- --fresh --sprintatest
 # Feel, sound and settings: grass bend, world shader night input, baked shading, pawsteps and dust,
 # hazard rings, settings (Easy Mode, left-handed), audio buses and ambience, hit-stop, faces, camera lead
 godot --headless --path . --fixed-fps 60 -- --fresh --sprintbtest
+
+# Fish Frenzy, balloon presents, kitten wishes, fish flying to the counter, the lawn
+# (--fun=balloon,gold,wish:pet,combo,frenzy puts them in front of the camera for a --shot)
+godot --headless --path . --fixed-fps 60 -- --fresh --skip-creator --funtest
 
 # Screenshot the settings card (--settings=more with the grown-ups' drawer open)
 godot --path . -- --fresh --settings --shot=settings.png --frames=150
@@ -694,7 +731,10 @@ What made the game flicker or stutter, and the rule that keeps each from coming 
 - Each prop group is one merged vertex-coloured mesh, all sharing one material.
 - The terrain is about 22k vertices.
 - The far islands are low-resolution and have no collision.
-- The player kitten uses 8 fur shells on mobile (`fur_quality = 1`). From about 10 m away a hair is finer than a pixel, so `Kitten._trim_coat()` draws only the one shell that shows (same picture, 40 to 60% fewer triangles in the hub and in races).
+- The player kitten uses 8 fur shells on mobile (`fur_quality = 1`). From about 10 m away a hair is finer than a pixel, so `Kitten._trim_coat()` draws only the one shell that shows (same picture, 40 to 60% fewer triangles in the hub and in races). More of what kittens save by themselves is in [KITTEN_MODELS.md](KITTEN_MODELS.md#performance).
+- The lawn is one draw call; see `GrassCarpet` above. The quickest way to try the game without it is `GrassCarpet.visible = false`.
+- `FollowCamera` looks ahead for walls with five probes a frame, with one while nothing moves.
+- To see where script time goes: `godot --headless -d --profiling --path . -- --fresh --skip-creator` lists the costliest functions every second.
 - On mobile: 2x MSAA, and small omni lights fade out by about 30 m. The Mobile renderer drops lights past 8 per mesh, and the terrain and sea are big meshes.
 - The ocean is a camera-following grid with a flat skirt out to 4 km, so it has no visible edge.
 - Not yet profiled on the device. Coins could move to a MultiMesh if draw calls
