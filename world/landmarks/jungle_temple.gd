@@ -71,8 +71,8 @@ func _shape(solid: MeshKit, deco: MeshKit, glow: MeshKit, rng: RandomNumberGener
 		var p := Vector3(cos(a) * 3.2, 23.5 + rng.randf_range(-0.6, 1.2), sin(a) * 3.2)
 		var br := rng.randf_range(2.4, 3.2)
 		_tree.append(Vector4(p.x, p.y, p.z, br))
-		deco.sphere(Transform3D(Basis.IDENTITY, p), br, [Color(0.3, 0.6, 0.3), Color(0.36, 0.68, 0.32), Color(0.28, 0.55, 0.3)][k % 3], 6, 10, 0.12, rng.randf() * 9.0, 0.7)
-	deco.sphere(Transform3D(Basis.IDENTITY, Vector3(0, 26.0, 0)), 3.3, Color(0.34, 0.65, 0.32), 6, 10, 0.12, 3.0, 0.7)
+		deco.leaf_ball(Transform3D(Basis.IDENTITY, p), br, [Color(0.3, 0.6, 0.3), Color(0.36, 0.68, 0.32), Color(0.28, 0.55, 0.3)][k % 3], 80, 0.28, 0.12, rng.randf() * 9.0, 0.7)
+	deco.leaf_ball(Transform3D(Basis.IDENTITY, Vector3(0, 26.0, 0)), 3.3, Color(0.34, 0.65, 0.32), 80, 0.28, 0.12, 3.0, 0.7)
 	# Steps carved up the front face.
 	for k in 6:
 		var step := deco.verts.size()

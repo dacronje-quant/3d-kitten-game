@@ -10,6 +10,8 @@ extends RefCounted
 ##
 ## After changing how an icon, a prop or an outfit looks, make the book again:
 ##   bash tools/bake_pictures.sh
+## or, when only some of them changed (the kittens, say):
+##   ONLY=cat:,class: bash tools/bake_pictures.sh
 
 const BOOK := "res://world/ui/pictures.res"
 
@@ -19,6 +21,8 @@ static var _lock := Mutex.new()
 static var _opened := false
 ## Where `--bake=<folder>` puts new pictures; "" = this is an ordinary game.
 static var _bake := ""
+## With `--bake-only=cat:,class:`: only UiStage's pictures whose names start with one of these.
+static var _only: PackedStringArray = []
 ## Names that had to be made on the spot (`--bake` and `--picturemiss` list them).
 static var missed: Array[String] = []
 
@@ -31,6 +35,8 @@ static func open() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bake="):
 			_bake = a.trim_prefix("--bake=")
+		elif a.begins_with("--bake-only="):
+			_only = a.trim_prefix("--bake-only=").split(",", false)
 	if _bake != "" or DisplayServer.get_name() == "headless" or not ResourceLoader.exists(BOOK):
 		return
 	var book := load(BOOK) as UiPictureBook
@@ -90,7 +96,7 @@ static func take(name: String) -> Texture2D:
 ## A picture has just been made on the spot.
 static func made(name: String, img: Image) -> void:
 	missed.append(name)
-	if _bake == "" or img == null or img.is_empty():
+	if _bake == "" or img == null or img.is_empty() or not _asked_for(name.trim_prefix("shot_")):
 		return
 	var one := img.duplicate() as Image
 	one.clear_mipmaps()
@@ -102,18 +108,13 @@ static func made(name: String, img: Image) -> void:
 ## Asks for everything there is a list of (`--bake=<folder> --bake-all`); the icons the
 ## menus draw themselves come along when those menus are opened.
 static func bake_all(tree: SceneTree) -> void:
-	for what: String in ["fish", "yarn", "star", "trophy", "crown", "medal1", "medal2", "medal3", "course:whisker_cup"]:
-		UiStage.shot(what)
-	for c in RaceDefs.COURSES:
-		UiStage.shot("course:" + str(c.id))
-	for c in TeacherNpc.CLASSES:
-		for k in 3:
-			UiStage.shot("class:%s:%d" % [c.id, k])
-	for k: String in Dolphin.ALL_KINDS:
-		UiStage.shot("ride:%s:classic" % k)
-	for f in ResourceLoader.list_directory("res://kittens/breeds"):
-		UiStage.shot("cat:" + f.get_basename())
-	UiStage.shot("cat:kittycorn")
+	for what in _stage_names():
+		if _asked_for(what):
+			UiStage.shot(what)
+	if not _only.is_empty():
+		await _all_taken(tree)
+		tree.quit()
+		return
 	for it in OutfitCatalog.items():
 		if not str(it.id).begins_with("coat_"):
 			OutfitIcons.request(str(it.id))
@@ -121,10 +122,41 @@ static func bake_all(tree: SceneTree) -> void:
 	var page := Control.new()
 	page.draw.connect(_draw_rare.bind(page))
 	tree.root.add_child.call_deferred(page)
+	await _all_taken(tree)
+	tree.quit()
+
+
+static func _asked_for(what: String) -> bool:
+	if _only.is_empty():
+		return true
+	for start in _only:
+		if what.begins_with(start):
+			return true
+	return false
+
+
+static func _all_taken(tree: SceneTree) -> void:
 	while not UiStage._queue.is_empty() or UiStage._taking != "" or not OutfitIcons._queue.is_empty():
 		await tree.create_timer(0.5).timeout
 	await tree.create_timer(1.5).timeout
-	tree.quit()
+
+
+## Every picture UiStage takes that there is a list of.
+static func _stage_names() -> Array[String]:
+	var out: Array[String] = []
+	for what: String in ["fish", "yarn", "star", "trophy", "crown", "medal1", "medal2", "medal3", "course:whisker_cup"]:
+		out.append(what)
+	for c in RaceDefs.COURSES:
+		out.append("course:" + str(c.id))
+	for c in TeacherNpc.CLASSES:
+		for k in 3:
+			out.append("class:%s:%d" % [c.id, k])
+	for k: String in Dolphin.ALL_KINDS:
+		out.append("ride:%s:classic" % k)
+	for f in ResourceLoader.list_directory("res://kittens/breeds"):
+		out.append("cat:" + f.get_basename())
+	out.append("cat:kittycorn")
+	return out
 
 
 static func _draw_rare(page: Control) -> void:

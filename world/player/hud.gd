@@ -15,6 +15,7 @@ var _toast_len := 2.4
 var _toast_text := ""
 var _queue: Array[Dictionary] = []
 var _coin_bump := 0.0
+var _count_tw: Tween
 var _yarn_bump := 0.0
 var _xp_bump := 0.0
 var _xp_shown := 0.0
@@ -69,6 +70,10 @@ func _ready() -> void:
 	Game.input_mode_changed.connect(_on_input_mode_changed)
 	Game.critter_found.connect(_on_critter_found)
 	_coins.text = str(Game.coins)
+	var fx := HudFx.new()
+	fx.name = "HudFx"
+	fx.hud = self
+	add_child(fx)
 	_update_yarn()
 	var pr := Game.xp_progress()
 	_xp_shown = float(pr.x) / maxf(1.0, float(pr.y))
@@ -115,9 +120,25 @@ func _on_input_mode_changed(_is_gamepad: bool) -> void:
 
 
 func _on_coins_changed(n: int) -> void:
-	_coins.text = str(n)
+	# (Fish on their way to the counter aren't there yet.)
+	_coins.text = str(maxi(0, n - HudFx.in_air()))
 	_coin_bump = 1.0
 	queue_redraw()
+
+
+## Where the fish of the fish counter is.
+func fish_spot() -> Vector2:
+	return Vector2(60.0 + _safe.x, 52.0 + _safe.y)
+
+
+func fish_landed() -> void:
+	_on_coins_changed(Game.coins)
+	_coins.pivot_offset = Vector2(0.0, _coins.size.y * 0.5)
+	if _count_tw:
+		_count_tw.kill()
+	_coins.scale = Vector2(1.28, 1.28)
+	_count_tw = create_tween()
+	_count_tw.tween_property(_coins, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _on_yarn_changed(_n: int) -> void:
@@ -456,11 +477,11 @@ func _draw_toast_card() -> void:
 
 
 ## A still of one of the 3D props (a plain star where nothing renders).
-func _pic(what: String, c: Vector2, side: float, a := 1.0) -> void:
+func _pic(what: String, c: Vector2, side: float, a := 1.0, on: CanvasItem = self) -> void:
 	var t := UiStage.shot(what)
 	if t:
-		draw_texture_rect(t, Rect2(c - Vector2(side, side) * 0.5 + Vector2(0, side * 0.05), Vector2(side, side)), false, Color(0.10, 0.05, 0.22, 0.28 * a))
-		draw_texture_rect(t, Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side)), false, Color(1, 1, 1, a))
+		on.draw_texture_rect(t, Rect2(c - Vector2(side, side) * 0.5 + Vector2(0, side * 0.05), Vector2(side, side)), false, Color(0.10, 0.05, 0.22, 0.28 * a))
+		on.draw_texture_rect(t, Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side)), false, Color(1, 1, 1, a))
 	else:
 		_draw_star5(c, side * 0.28, Color(1.0, 0.88, 0.36, a))
 
@@ -504,9 +525,9 @@ func _draw_gamepad_prompt() -> void:
 	UiTheme.draw_puffy(self, Vector2(r.position.x + 72.0, r.position.y + 39.0), _pad_prompt_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE, Color(0.30, 0.16, 0.46))
 
 
-func draw_fish(c: Vector2, s: float, alpha := 1.0) -> void:
+func draw_fish(c: Vector2, s: float, alpha := 1.0, on: CanvasItem = self) -> void:
 	if UiStage.shot("fish"):
-		_pic("fish", c, 62.0 * s, alpha)
+		_pic("fish", c, 62.0 * s, alpha, on)
 		return
 	var gold := Color(1.0, 0.82, 0.26)
 	var deep := Color(0.94, 0.56, 0.14)
@@ -514,11 +535,11 @@ func draw_fish(c: Vector2, s: float, alpha := 1.0) -> void:
 	for i in 20:
 		var a := TAU * i / 20.0
 		body.append(c + Vector2(cos(a) * 23.0, sin(a) * 15.0) * s)
-	draw_colored_polygon(body, gold)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-18, 0) * s, c + Vector2(-35, -14) * s, c + Vector2(-35, 14) * s]), deep)
-	draw_circle(c + Vector2(10, -3) * s, 3.2 * s, Color(0.2, 0.12, 0.08))
-	draw_circle(c + Vector2(11, -4) * s, 1.1 * s, Color.WHITE)
-	draw_polyline(body + PackedVector2Array([body[0]]), Color(0.55, 0.3, 0.1), 2.2 * s, true)
+	on.draw_colored_polygon(body, gold)
+	on.draw_colored_polygon(PackedVector2Array([c + Vector2(-18, 0) * s, c + Vector2(-35, -14) * s, c + Vector2(-35, 14) * s]), deep)
+	on.draw_circle(c + Vector2(10, -3) * s, 3.2 * s, Color(0.2, 0.12, 0.08))
+	on.draw_circle(c + Vector2(11, -4) * s, 1.1 * s, Color.WHITE)
+	on.draw_polyline(body + PackedVector2Array([body[0]]), Color(0.55, 0.3, 0.1), 2.2 * s, true)
 
 
 func draw_yarn(c: Vector2, s: float, a := 1.0) -> void:

@@ -1,11 +1,14 @@
 extends Node
 ## Puts the pictures `--bake=<folder>` made into the book the game ships with
 ## (see tools/bake_pictures.sh):
-##   godot --headless res://tools/pack_pictures.tscn -- <folder>
+##   godot --headless res://tools/pack_pictures.tscn -- <folder> [--merge]
+## --merge keeps the pictures of the old book that aren't in the folder.
 
 func _ready() -> void:
 	var dir := OS.get_cmdline_user_args()[0]
 	var book := UiPictureBook.new()
+	if OS.get_cmdline_user_args().has("--merge"):
+		book.pics = (load(UiPictures.BOOK) as UiPictureBook).pics.duplicate()
 	var bytes := 0
 	for f in DirAccess.get_files_at(dir):
 		if f.ends_with(".pic"):

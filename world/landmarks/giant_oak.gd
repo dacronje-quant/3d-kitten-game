@@ -233,5 +233,5 @@ func _build_canopy(mk: MeshKit, rng: RandomNumberGenerator) -> void:
 	_blobs = blobs
 	for b in blobs:
 		var col: Color = LEAVES[rng.randi() % LEAVES.size()]
-		mk.sphere(Transform3D(Basis.IDENTITY, Vector3(b.x, b.y, b.z)), b.w, col, 7, 11,
-			0.12, rng.randf() * 100.0, 0.78, col.darkened(0.4))
+		mk.leaf_ball(Transform3D(Basis.IDENTITY, Vector3(b.x, b.y, b.z)), b.w, col, 130, 0.21,
+			0.12, rng.randf() * 100.0, 0.78)

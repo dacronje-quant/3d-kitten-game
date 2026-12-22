@@ -55,6 +55,8 @@ extends Node3D
 ##   --schooltest            verify Cat School, Miss Whiskers picker, Stop/Go, Copy Teacher, Color Dash & return (PASS/FAIL)
 ##   --controllertest        verify gamepad actions, touch auto-hide, camera pitch/zoom, B cancel/dash, EmoteWheel, WorldMap & Copy Teacher (PASS/FAIL)
 ##   --school=stop_go        warp straight into a Cat School Sky Schoolyard mini-game (stop_go|copy_teacher|color_dash)
+##   --funtest               fish frenzy, balloons, wishes, the lawn, fish flying to the counter: PASS/FAIL
+##   --fun=balloon,gold,wish:pet,combo,frenzy   puts those in front of the camera
 ##   --emotewheel            open the Emote Wheel on startup (for screenshots)
 ##   --skip-creator          jump straight into Home Meadow without the title menu or Cat Creator
 ##   --title                 show the title menu (three saved games) even with --fresh or --shot
@@ -83,6 +85,9 @@ const HOME_RADIUS := 62.0
 @onready var follow: FollowCamera = $FollowCamera
 @onready var controls: TouchControls = $UI/TouchControls
 @onready var hud: Hud = $UI/Hud
+var frenzy: FishFrenzy
+var balloons: BalloonDrift
+var wishes: KittenWishes
 @onready var dock: Dock = $Dock
 
 var args: Dictionary = {}
@@ -161,6 +166,7 @@ func _ready() -> void:
 	var hints := CritterHints.new()
 	hints.player = player
 	hints.controls = controls
+	hints.hud = hud
 	$UI.add_child(hints)
 	$UI.move_child(hints, 0)
 	player.camera = follow
@@ -173,6 +179,7 @@ func _ready() -> void:
 	_show_dolphin_hint()
 	_setup_wave1_props()
 	_spawn_critters()
+	_set_up_fun()
 	# Nothing flies past right in front of the camera.
 	var fade := CamFade.new()
 	fade.name = "CamFade"
@@ -184,6 +191,26 @@ func _ready() -> void:
 			print("(climb is baked: regenerate in the editor or run tools/bake_world.gd for the hop report)")
 		print(climb.describe())
 	_apply_args()
+
+
+## Fish frenzies, balloons with presents, kittens with wishes. (The last two come by chance,
+## so not while something is being tested or measured.)
+func _set_up_fun() -> void:
+	frenzy = FishFrenzy.new()
+	frenzy.name = "FishFrenzy"
+	frenzy.player = player
+	add_child(frenzy)
+	balloons = BalloonDrift.new()
+	balloons.name = "BalloonDrift"
+	add_child(balloons)
+	wishes = KittenWishes.new()
+	wishes.name = "KittenWishes"
+	add_child(wishes)
+	for a: String in args:
+		if a.ends_with("test") or a.ends_with("scan") or a.ends_with("probe") or a in ["bot", "racebot", "perf", "report"]:
+			return
+	balloons.player = player
+	wishes.player = player
 
 
 func _apply_args() -> void:
@@ -348,6 +375,11 @@ func _apply_args() -> void:
 		_sprinta_test()
 	if args.has("sprintbtest"):
 		_sprintb_test()
+	if args.has("funtest") or args.has("fun"):
+		var ft := FunTest.new()
+		ft.show = str(args.get("fun", ""))
+		ft.meadow = self
+		add_child(ft)
 	if args.has("racetest"):
 		_race_test()
 	if args.has("racebot"):
@@ -539,8 +571,8 @@ func _startup() -> void:
 func _should_skip_startup_creator() -> bool:
 	for k in ["bot", "shot", "cam", "at", "island", "falltest", "extrastest", "activitytest",
 		"travel", "cannontest", "abilitytest", "flytest", "flyfilm", "hairtest", "hairfilm", "kittycorntest", "kittycornfilm", "wardrobetest", "creatortest", "wave1test", "polish234test", "towertest",
-		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "school",
-		"race", "racetest", "racebot", "menutaptest", "bake-all", "overlapscan", "groundscan", "arrivetest", "strolltest", "flickerprobe", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
+		"schooltest", "controllertest", "stucktest", "sprintatest", "sprintbtest", "funtest", "school",
+		"race", "racetest", "racebot", "menutaptest", "bake-all", "bake-only", "overlapscan", "groundscan", "arrivetest", "strolltest", "flickerprobe", "racegate", "racegate-tab", "racecard", "racepodium", "racecup",
 		"emotewheel", "worldmap", "settings", "ridepicker", "teacher", "toast", "schoolplay", "schoolwin", "ride", "wardrobe", "skip-creator", "noui", "perf", "place",
 		"crittertest", "critterscan", "critterbook", "critterpop", "critterview", "slottest"]:
 		if args.has(k):

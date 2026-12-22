@@ -93,6 +93,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		kitten.anim = pose as Kitten.Anim
 		return
+	add_to_group("npc_kittens")
 	_hearts = Seat.make_hearts()
 	add_child(_hearts, false, Node.INTERNAL_MODE_BACK)
 	if mode == Mode.SWING and swing_set:
@@ -421,6 +422,39 @@ func petted(p: KittenPlayer) -> void:
 	Sfx.play("purr", global_position, 1.1 / size)
 	Game.add_xp(10)
 	_face(p.global_position, 1.0)
+
+
+# ---------------------------------------------------------------------------
+# Wishes (see KittenWishes)
+# ---------------------------------------------------------------------------
+
+func can_wish() -> bool:
+	if _far or not visible or _player == null or not mode in [Mode.SPOT, Mode.WANDER, Mode.ROAM]:
+		return false
+	return pettable and act in [Act.REST, Act.WALK] and kitten.anim != Kitten.Anim.SLEEP
+
+
+## She has a wish: she stays where she is and looks.
+func wait_for_her() -> void:
+	_look_timer = maxf(_look_timer, 0.5)
+	if mode == Mode.ROAM and act in [Act.REST, Act.WALK]:
+		if act == Act.WALK or _rest_anim != Kitten.Anim.SIT:
+			_rest(Kitten.Anim.SIT, 2.0)
+		_act_t = maxf(_act_t, 1.0)
+		if _player:
+			_face(_player.global_position, get_process_delta_time())
+	elif mode == Mode.WANDER:
+		_pause = maxf(_pause, 1.5)
+
+
+## Wish granted: hearts and a little dance.
+func rejoice(seconds: float) -> void:
+	_copy_anim = Kitten.Anim.DANCE
+	act = Act.EMOTE
+	_act_t = seconds
+	kitten.set_face(Kitten.Face.HAPPY, seconds + 1.0)
+	_show_hearts()
+	_reply = 0.2
 
 
 # ---------------------------------------------------------------------------

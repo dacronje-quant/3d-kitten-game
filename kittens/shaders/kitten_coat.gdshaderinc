@@ -26,9 +26,11 @@ uniform float fur_gravity = 0.35;
 global uniform float daylight;       // 1 by day, hardly any at night (see DayNight)
 uniform float kittycorn = 0.0;       // 1 = a rainbow heart on her brow and rosy cheeks
 uniform float root_shade = 0.62;     // darkening at the fur roots (1.0 when there are no shells)
+uniform vec4 eye_at = vec4(0.45, 0.29, 0.24, 0.24);  // the rim of her eye in face coordinates: middle and radii
 
 varying vec3 v_rest;
 varying vec4 v_mask;
+varying vec4 v_low;                  // the slow noises, see kitten_low()
 varying flat int v_region;
 
 float k_hash(vec3 p) {
@@ -64,6 +66,44 @@ float k_fbm(vec3 p) {
 	return s / 0.875;
 }
 
+// The slow noises of the coat: (soft value changes, stripe warp, tortie blotches, white
+// patches). They change over centimetres, and her vertices are closer together than that, so
+// they are worked out per vertex. (Per pixel, on every layer of the fur, they were most of
+// the work of drawing her.)
+vec4 kitten_low(vec3 P) {
+	vec3 Q = P * pattern_scale + seed_offset;
+	vec4 n = vec4(0.5);
+	n.x = k_fbm(Q * 16.0);
+	if (pattern == 1 || pattern == 2) {
+		n.y = k_fbm(Q * 7.0);
+	} else if (pattern == 3) {
+		n.z = k_fbm(Q * 6.5 + vec3(3.1, 1.7, 8.3));
+	}
+	if (white_amount > 0.001 && white_patchiness > 0.001) {
+		n.w = k_fbm(Q * 4.5 + vec3(7.7, 2.2, 5.1));
+	}
+	return n;
+}
+
+// Down between the hairs less light gets in, and what does has been from hair to hair: the
+// colour gets deeper there, not just darker. `k` = root_shade.
+vec3 fur_root(vec3 c, float k) {
+	return mix(c, vec3(1.0), k) * mix(0.70, 1.0, k);
+}
+
+// How the sun falls on fur (both fur shaders call this from light()). It goes round her
+// softly, since hair stands up from the skin; it shines through the tips on the far side;
+// and along her outline there is a bright downy edge. Her own shadow on herself ends softly
+// too: sharp, it would fall between the hairs as white and blue specks.
+vec3 fur_light(vec3 n, vec3 v, vec3 l, vec3 light, float att, float tip) {
+	float nl = dot(n, l);
+	float soft = clamp((nl + 0.5) / 1.5, 0.0, 1.0);
+	att = mix(att, 1.0, 0.55 * (1.0 - smoothstep(-0.25, 0.35, nl)));
+	float down = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+	down *= down * down;
+	return light * (att * (soft * soft * 0.94 + 0.06 + down * (0.16 + 0.24 * tip) * (0.35 + 0.65 * soft)));
+}
+
 float k_voronoi(vec3 p) {
 	vec3 i = floor(p);
 	vec3 f = fract(p);
@@ -94,7 +134,7 @@ float k_seg(vec2 p, vec2 a, vec2 b) {
 
 // Tabby stripes along a per-part coordinate (metres) with organic warping.
 float k_stripes(float coord, vec3 q, float width) {
-	float warp = (k_fbm(q * 7.0) - 0.5) * 2.2;
+	float warp = (v_low.y - 0.5) * 2.2;
 	float s = sin(coord * 210.0 * pattern_scale + warp * 2.6) * 0.5 + 0.5;
 	float grain = (k_noise(q * 60.0) - 0.5) * 0.25;
 	return smoothstep(1.0 - width - 0.08, 1.0 - width + 0.08, s + grain);
@@ -174,7 +214,7 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 	float dorsal = col.g;
 	float ao = col.b;
 	float tip = col.a;
-	float vr = k_fbm(Q * 16.0);
+	float vr = v_low.x;
 
 	vec3 c = base_color * (0.9 + 0.2 * vr);
 	c = mix(c, c * 0.8, dorsal * 0.45);
@@ -200,18 +240,33 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 		c = mix(c, rosette, s * pattern_contrast);
 	} else if (pattern == 3) {
 		// Tortoiseshell blotches with fine brindling.
-		float n = k_fbm(Q * 6.5 + vec3(3.1, 1.7, 8.3)) + (k_noise(Q * 40.0) - 0.5) * 0.18;
+		float n = v_low.z + (k_noise(Q * 40.0) - 0.5) * 0.18;
 		float bl = smoothstep(0.47, 0.53, n);
 		c = mix(c, secondary_color * (0.85 + 0.3 * vr), bl * mix(1.0, pattern_contrast, 0.5));
 	} else if (pattern == 4) {
 		// Colourpoint (Siamese, Ragdoll): darker face, ears, legs and tail.
-		float p = smoothstep(0.2, 0.85, pt + (vr - 0.5) * 0.2);
+		float p = smoothstep(0.12, 0.92, pt + (vr - 0.5) * 0.30 + (k_noise(Q * 60.0) - 0.5) * 0.12);
 		c = mix(c, mix(c, secondary_color, 0.3), dorsal * 0.5);
 		c = mix(c, secondary_color * (0.9 + 0.2 * vr), p * pattern_contrast);
 	}
 
+	if (region == 1 && uv2.x > 0.0) {
+		// Round her eyes: a pale ring and a line like make-up on a tabby, and on every cat a
+		// thin dark rim that sets the eye in.
+		vec2 e = (vec2(abs(uv.x), uv.y) - eye_at.xy) / eye_at.zw;
+		float ed = length(e);
+		if (pattern == 1 || pattern == 2) {
+			vec3 cream = mix(base_color * 1.1, vec3(1.0, 0.92, 0.78), 0.42);
+			c = mix(c, cream, 0.6 * (1.0 - smoothstep(1.2, 1.62, ed)));
+			float line = k_seg(e, vec2(1.02, -0.06), vec2(2.35, -0.60));
+			c = mix(c, secondary_color * 0.85, pattern_contrast * (1.0 - smoothstep(0.06, 0.15, line)));
+		}
+		c = mix(c, c * vec3(0.30, 0.24, 0.22), 1.0 - smoothstep(1.02, 1.17, ed));
+	}
+
 	if (white_amount > 0.001) {
-		float wf = under + white_patchiness * (k_fbm(Q * 4.5 + vec3(7.7, 2.2, 5.1)) - 0.5) * 1.8;
+		// (With a slightly ragged edge, as fur has.)
+		float wf = under + white_patchiness * (v_low.w - 0.5) * 1.8 + (k_noise(Q * 70.0) - 0.5) * 0.06;
 		float t = 1.03 - white_amount * 1.15;
 		float w = smoothstep(t - 0.035, t + 0.035, wf);
 		c = mix(c, white_color * (0.96 + 0.06 * vr), w);

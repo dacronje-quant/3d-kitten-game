@@ -25,6 +25,8 @@ var _body: StaticBody3D
 var _pending := false
 ## The heights of the mesh's corners, once it is built.
 var _hs := PackedFloat32Array()
+## And their colours; alpha is how grassy the ground is there (0 = sand, rock or path).
+var _cols := PackedColorArray()
 ## Set when a worker thread already built it (see Island.prepare).
 var prebuilt := false
 ## Level spots for things that stand on the ground (see make_level).
@@ -84,6 +86,25 @@ func height_at(x: float, z: float) -> float:
 		return a + (b - a) * fx + (d - b) * fz
 	var c := _hs[(j + 1) * (n + 1) + i]
 	return a + (c - a) * fz + (d - c) * fx
+
+
+func corner_heights() -> PackedFloat32Array:
+	return _hs
+
+
+func corner_colors() -> PackedColorArray:
+	return _cols
+
+
+## Grass grows here (nothing about what may stand on it).
+func grassy_at(x: float, z: float) -> bool:
+	var n := resolution
+	var e := extent()
+	var i := roundi((x + e) / (2.0 * e) * n)
+	var j := roundi((z + e) / (2.0 * e) * n)
+	if i < 0 or j < 0 or i > n or j > n or _cols.size() != (n + 1) * (n + 1):
+		return false
+	return _cols[j * (n + 1) + i].a > 0.3
 
 
 ## Levels the ground for something that needs `radius` metres of it round (x, z), so that
@@ -235,6 +256,8 @@ func build() -> void:
 			var col := _ground_color(x, z, h, nrm)
 			colors[k] = Color(col.r * ao, col.g * ao, col.b * ao, col.a)
 
+	_cols = colors
+
 	var idx := PackedInt32Array()
 	for j in n:
 		for i in n:
@@ -285,6 +308,11 @@ func _ground_color(x: float, z: float, h: float, nrm: Vector3) -> Color:
 		c = c.lerp(p.seabed_color, smoothstep(-0.4, -3.0, h))
 	var steep := smoothstep(0.82, 0.62, nrm.y)
 	c = c.lerp(p.rock_color, steep)
-	if h > 0.6:
-		c = c.lerp(p.path_color, _path_weight(x, z) * 0.9)
+	var path := _path_weight(x, z) if h > 0.6 else 0.0
+	c = c.lerp(p.path_color, path * 0.9)
+	# (The ground's shader has no use for alpha; the grass on it has.)
+	c.a = (1.0 - sand_w) * (1.0 - steep) * (1.0 - path)
+	for l in _level:
+		if Vector2(x, z).distance_to(l.at) < float(l.radius):
+			c.a = 0.0
 	return c

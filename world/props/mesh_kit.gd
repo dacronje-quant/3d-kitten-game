@@ -48,6 +48,7 @@ static func shy_material() -> ShaderMaterial:
 static func set_night(amount: float) -> void:
 	for m: ShaderMaterial in [material(), material(true), shy_material()]:
 		m.set_shader_parameter("night_amount", amount)
+	GrassCarpet.set_night(amount)
 
 
 static func _world_mat(sh: Shader) -> ShaderMaterial:
@@ -269,6 +270,51 @@ func sphere(xf: Transform3D, r: float, col: Color, rings := 8, segs := 12,
 				add_tri_idx(a, b, e, n)
 			if j != rings - 1:
 				add_tri_idx(a, e, c, n)
+	_shape_done(base)
+
+
+## A ball of leaves (a treetop, a bush): a lumpy sphere like the one above, tiled with
+## leaves that stick up a little from it. They are lit like the ball they are on, so it looks
+## soft and full, not spiky. `size`: how long a leaf is, in parts of the radius.
+func leaf_ball(xf: Transform3D, r: float, col: Color, leaves := 54, size := 0.36,
+		lump := 0.12, seed := 0.0, squash := 0.85) -> void:
+	var base := verts.size()
+	var was_shy := shy
+	shy = false
+	var under := col.darkened(0.30).lerp(Color(0.16, 0.34, 0.36), 0.18)
+	sphere(xf, r * 0.94, col.darkened(0.12), 6, 10, lump, seed, squash, under)
+	shy = was_shy
+	for k in leaves:
+		# Evenly all over it (a sunflower's pattern wound round a ball), each a bit off its place.
+		var h1 := hash3(Vector3(k, seed, 1.7))
+		var h2 := hash3(Vector3(k, seed, 5.3))
+		var h3 := hash3(Vector3(seed, k, 9.1))
+		var y := 1.0 - 2.0 * (k + 0.5) / leaves
+		var th := k * 2.399963 + h1 * 0.9
+		var flat := sqrt(maxf(0.0, 1.0 - y * y))
+		var d := Vector3(flat * cos(th), y, flat * sin(th))
+		var at := Vector3(d.x, d.y * squash, d.z) * r * (0.92 + 0.10 * h2)
+		# It hangs: its tip points down along the ball and away from it.
+		var down := (Vector3.DOWN - d * Vector3.DOWN.dot(d))
+		if down.length() < 0.2:
+			down = Vector3(cos(th), 0.0, sin(th))
+		down = down.normalized().rotated(d, (h3 - 0.5) * 1.7)
+		var side := down.cross(d).normalized()
+		var long := r * size * (0.75 + 0.5 * h2)
+		var wide := long * 0.36
+		var tip := at + down * long * 0.72 + d * long * 0.34
+		var up := at - down * long * 0.34 - d * long * 0.02
+		var mid := at + d * long * 0.17
+		var light := clampf(d.y * 0.5 + 0.6, 0.0, 1.0)
+		var c := under.lerp(col.lightened(0.05 + 0.10 * h3), light)
+		var ct := under.lerp(col.lightened(0.18).lerp(Color(0.86, 0.92, 0.42), 0.16), light)
+		var n := (xf.basis * Vector3(d.x, d.y / squash, d.z)).normalized()
+		var a := add_vertex(xf * up, n, c.darkened(0.10))
+		var b := add_vertex(xf * (mid - side * wide), n, c)
+		var e := add_vertex(xf * tip, (n + (xf.basis * down).normalized() * 0.35).normalized(), ct)
+		var f := add_vertex(xf * (mid + side * wide), n, c)
+		add_tri_idx(a, b, e, n)
+		add_tri_idx(a, e, f, n)
 	_shape_done(base)
 
 

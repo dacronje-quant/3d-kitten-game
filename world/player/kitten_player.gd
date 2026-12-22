@@ -590,6 +590,7 @@ func _on_landed() -> void:
 			return
 	var fall := _air_peak_y - global_position.y
 	_land_squash = clampf(fall / 4.0, 0.25, 1.0)
+	GrassCarpet.thump(global_position, clampf(fall / 3.0, 0.3, 1.0))
 	var surf := _detect_surface()
 	Sfx.play("land_soft", global_position, randf_range(0.92, 1.08), clampf(-16.0 + fall * 1.4, -16.0, -5.0))
 	Sfx.play("step_" + surf, global_position, 0.85, -13.0)
@@ -948,8 +949,8 @@ func _animate(delta: float, wish: Vector3) -> void:
 	else:
 		_last_step_half = -1
 
-	if is_kittycorn() or _rainbow:
-		_trail_rainbow(is_kittycorn() and (speed > 4.2 or flight.on))
+	if is_kittycorn() or _rainbow or FishFrenzy.on():
+		_trail_rainbow(FishFrenzy.on() or is_kittycorn() and (speed > 4.2 or flight.on))
 	if flight.on:
 		kitten.anim = Kitten.Anim.FLY
 		_idle = 0.0
@@ -1194,7 +1195,7 @@ func _surface_dust_color(surf: String) -> Color:
 			return Color(0.88, 0.94, 0.78, 0.65)
 
 
-## Stars in all colours come off her hooves.
+## Stars in all colours come off her hooves (and off any kitten's paws in a FishFrenzy).
 func _trail_rainbow(on: bool) -> void:
 	if _rainbow == null:
 		_rainbow = KittycornMagic.make_burst(34, 0.15)

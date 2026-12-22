@@ -12,9 +12,11 @@ extends Node3D
 ##          --back              one big view from behind and above (capes, wings)
 ##          --anim=walk         idle (default), walk, run, sit or loaf
 ##          --cols=4            items per row
+##          --frames=10         take the picture sooner (45), for a computer without a GPU
 
 var _shot := ""
 var _frames := 0
+var _shoot_at := 45
 
 
 func _ready() -> void:
@@ -38,6 +40,8 @@ func _ready() -> void:
 			back = true
 		elif a == "--close":
 			close = true
+		elif a.begins_with("--frames="):
+			_shoot_at = maxi(3, int(a.substr(9)))
 		elif a.begins_with("--cols="):
 			cols = maxi(1, int(a.substr(7)))
 		elif a.begins_with("--anim="):
@@ -142,7 +146,7 @@ func _build_lights() -> void:
 
 func _process(_delta: float) -> void:
 	_frames += 1
-	if _shot != "" and _frames == 45:
+	if _shot != "" and _frames == _shoot_at:
 		var img := get_viewport().get_texture().get_image()
 		print("wear sheet -> %s %s" % [_shot, error_string(img.save_png(_shot))])
 		get_tree().quit()
