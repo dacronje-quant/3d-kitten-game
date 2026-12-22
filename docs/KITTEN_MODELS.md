@@ -62,7 +62,8 @@ Any skin works on any breed (`skin` in the Special Skin group).
 ```
 kittens/
   kitten_breed.gd       KittenBreed (Resource): all the knobs. Data only.
-  kitten_builder.gd     KittenBuilder: breed -> 28-bone rig + skinned ArrayMesh
+  kitten_builder.gd     KittenBuilder: breed -> 28-bone rig + skinned ArrayMesh with simpler
+                        versions of it for far away
   kittycorn_parts.gd    KittycornParts: horn, hooves, lashes, mane and tail of a Kittycorn
   kitten.gd             Kitten (Node3D): builds itself, shell fur, procedural animation
   shaders/
@@ -98,6 +99,11 @@ tools/test_kitten_build.gd  headless smoke test for every breed
   moves the iris when the kitten glances, keeping the eyelids and lashes in place.
   Kittycorn's lashes follow `KittenBuilder.eye_point()`. The builder also calculates
   the clearance for glasses from the shape of both eyes.
+- **Black cats keep their shape.** `coat_light()` gives dark fur a cool gloss, and a cat
+  that is black all over gets light lips (`Kitten._mouth_color()`), so her smile shows.
+- **Soft things follow through.** Tail and ears hang on little springs
+  (`Kitten._follow_through()`): they lag behind when she sets off, swing past when she
+  stops or lands, and settle.
 
 ## Using kittens in game code
 
@@ -162,6 +168,15 @@ vertices and 41,798 triangles including her mane and horn. These counts exclude
 outfits and additional fur passes. For the Galaxy Tab S9, use `fur_quality = 1`
 (8 shells) for the player and AI kittens. Use `2` in wardrobe close-ups and `0`
 for distant kittens.
+
+What keeps a meadow full of kittens cheap (all by itself, nothing to set):
+
+- **Simpler meshes** further off; Godot picks one by the size on screen.
+- **Less fur** further off: all shells, then half, then just the one that shows
+  (`_trim_coat()`).
+- **Fewer poses**: a kitten that is small in the picture gets a new pose 40, 24 or 13 times a
+  second, one outside it about 5 times (`_look_from_camera()`). Only the bones that moved are
+  sent on.
 
 Run the smoke test to check the meshes, glasses clearance and all 16 poses on
 each breed and both story cats.

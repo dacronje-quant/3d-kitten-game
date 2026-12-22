@@ -537,6 +537,17 @@ coats, so they cost nothing.
 - **Far away it sleeps:** past 40 m it stops moving; past 60 m it isn't drawn
   (`visibility_range_end`).
 
+### Their fluff
+
+Furry and feathered critters are covered in shell fur, like the kittens
+(`critter_fur.gdshader`, six layers through `next_pass`). `CritterKit.pile()` gives thick
+shapes long fur and thin ones none, `face()` keeps the eyes and mouth clear, and `fuzz`
+makes a species woollier or sleeker. A marking has to lie on top of it: `patch()` does that
+by itself, anything else drawn on a furry shape needs `lift()`.
+
+Only critters near the camera have the layers (`Critter._groom()`). The hairs get shorter
+with the distance first, so the change can't be seen.
+
 ### What they cost (Galaxy Tab S9)
 
 | | Vertices | Built in |
