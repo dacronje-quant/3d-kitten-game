@@ -266,7 +266,7 @@ static func story_box(fill: Color, border := Color.WHITE, radius := 22, depth :=
 	sb.depth = depth
 	sb.border_w = int(opts.get("border_w", 3))
 	sb.shadow = int(opts.get("shadow", 12))
-	sb.sheen = float(opts.get("sheen", 0.32 if fill.get_luminance() > 0.6 else 0.22))
+	sb.sheen = float(opts.get("sheen", 0.16 if fill.get_luminance() > 0.6 else 0.24))
 	sb.stitch = opts.get("stitch", Color(0, 0, 0, 0))
 	sb.stitch_inset = float(opts.get("stitch_inset", 9.0))
 	sb.dots = opts.get("dots", Color(0, 0, 0, 0))
@@ -613,13 +613,13 @@ static func draw_gloss_circle(canvas: CanvasItem, c: Vector2, r: float, fill: Co
 	if pressed:
 		d *= 0.35
 	# Soft drop shadow.
-	draw_disc(canvas, c + Vector2(0.0, d + 3.0), r + 1.5, Color(0.10, 0.06, 0.18, 0.24))
+	draw_disc(canvas, c + Vector2(0.0, d + 3.0), r + 1.5, Color(0.17, 0.09, 0.32, 0.18))
 	if d > 0.5:
-		draw_disc(canvas, c + Vector2(0.0, d), r, Color(fill.darkened(0.32), maxf(fill.a, 0.7)))
+		draw_disc(canvas, c + Vector2(0.0, d), r, Color(fill.lerp(Color(0.22, 0.17, 0.35), 0.35), maxf(fill.a, 0.7)))
 	# Main colored disc, shaded like a dome of polished plastic.
 	var base := fill.darkened(0.06) if pressed else fill
 	draw_disc(canvas, c, r, base)
 	var a := clampf(fill.a, 0.25, 1.0)
-	canvas.draw_texture_rect(dome_tex(), Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(1, 1, 1, a * (0.75 if pressed else 1.0)))
+	canvas.draw_texture_rect(dome_tex(), Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(1, 1, 1, a * (0.54 if pressed else 0.78)))
 	# Crisp outer rim.
 	canvas.draw_arc(c, r, 0.0, TAU, 44, border, 3.0 if r >= 48.0 else 2.5, true)

@@ -594,6 +594,12 @@ func _physics_process(_delta: float) -> void:
 			_owns_void = false
 
 
+func _notification(what: int) -> void:
+	# A cancelled arrival may never enter the tree, so _exit_tree can miss it.
+	if what == NOTIFICATION_PREDELETE and not _critter_models.is_empty():
+		CritterModels.free_unplaced(_critter_models)
+
+
 func _exit_tree() -> void:
 	if _owns_void and not Engine.is_editor_hint() and is_inside_tree():
 		var p := get_tree().get_first_node_in_group("player") as KittenPlayer

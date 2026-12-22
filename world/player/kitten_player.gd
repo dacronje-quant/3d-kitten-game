@@ -117,6 +117,12 @@ var _overlay_block_t := 0.0
 var _air_frames := 0
 ## Seconds a launch (swing, slide, cannon) keeps its speed in the air.
 var _momentum := 0.0
+## Velocity-based race zone state (latch timers prevent 1-frame flickers from physics order).
+var _ice_t := 0.0
+var _slow_t := 0.0
+var _slow_mult := 1.0
+var _zone_speed_cap := 0.0
+var _zone_boost_t := 0.0
 var _scale := 1.0
 var _size_timer := 0.0
 var _size_tween: Tween
@@ -279,6 +285,13 @@ func _physics_process(delta: float) -> void:
 	_activity_cooldown = maxf(0.0, _activity_cooldown - delta)
 	_overlay_block_t = maxf(0.0, _overlay_block_t - delta)
 	_knockback_invuln = maxf(0.0, _knockback_invuln - delta)
+	_ice_t = maxf(0.0, _ice_t - delta)
+	_slow_t = maxf(0.0, _slow_t - delta)
+	if _slow_t <= 0.0:
+		_slow_mult = 1.0
+	_zone_boost_t = maxf(0.0, _zone_boost_t - delta)
+	if _zone_boost_t <= 0.0:
+		_zone_speed_cap = move_toward(_zone_speed_cap, 0.0, 14.0 * delta)
 	if _size_timer > 0.0:
 		_size_timer -= delta
 		if _size_timer <= 0.0 and absf(_scale - 1.0) > 0.02:
@@ -384,14 +397,21 @@ func _physics_process(delta: float) -> void:
 	# Horizontal: speed scales with how far the stick is pushed.
 	var mag := wish.length()
 	var top := m.ground_run_speed if on_floor else m.run_speed
+	if _slow_t > 0.0:
+		top *= _slow_mult
+	if _zone_boost_t > 0.0 or _momentum > 0.0:
+		top += _zone_speed_cap
 	var target := wish.normalized() * lerpf(0.0, top, smoothstep(0.0, 1.0, mag)) if mag > 0.05 else Vector3.ZERO
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	var accel := m.ground_accel if on_floor else m.air_accel
-	if on_floor and target.length() < hv.length():
-		accel = m.ground_decel
+	if on_floor:
+		if _ice_t > 0.0:
+			accel = 5.0 if target.length() < hv.length() else 7.5
+		elif target.length() < hv.length():
+			accel = m.ground_decel
 	if _momentum > 0.0:
 		# Flying off a swing or a slide: keep the speed, the stick only steers.
-		target = hv if mag < 0.05 else wish.normalized() * maxf(hv.length(), m.run_speed * mag)
+		target = hv if mag < 0.05 else wish.normalized() * maxf(hv.length(), (m.run_speed + _zone_speed_cap) * mag)
 		accel = m.air_accel * 0.4
 	hv = hv.move_toward(target, accel * delta)
 	if _dash_t > 0.0:
@@ -518,6 +538,61 @@ func apply_knockback(impulse: Vector3, tumble := true) -> void:
 	Game.rumble(0.26, 0.34, 0.10)
 	if camera:
 		camera.add_trauma(0.20)
+
+
+## Smoothly accelerates along `dir` from RaceObstacles.RaceZone boost pads.
+func apply_zone_boost(dir: Vector3, power: float, preserve_momentum := 0.40) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length() <= 0.001:
+		return
+	d = d.normalized()
+	var delta := get_physics_process_delta_time()
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	var cur_along := hv.dot(d)
+	var target_along := maxf(cur_along, metrics.run_speed + power)
+	var next_along := move_toward(cur_along, target_along, 36.0 * delta)
+	hv += d * (next_along - cur_along)
+	velocity.x = hv.x
+	velocity.z = hv.z
+	_zone_speed_cap = maxf(_zone_speed_cap, maxf(0.0, power))
+	_zone_boost_t = 0.14
+	_momentum = maxf(_momentum, preserve_momentum)
+
+
+## Low-friction icy surface with downhill push from RaceObstacles.RaceZone.
+func apply_zone_ice(slope_dir: Vector3, push: float) -> void:
+	var d := Vector3(slope_dir.x, 0.0, slope_dir.z)
+	if d.length() <= 0.001:
+		return
+	d = d.normalized()
+	_ice_t = 0.12
+	_zone_speed_cap = maxf(_zone_speed_cap, maxf(0.0, push))
+	_zone_boost_t = 0.14
+	_momentum = maxf(_momentum, 0.45)
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	hv += d * push * 1.35 * get_physics_process_delta_time()
+	hv = hv.limit_length(metrics.run_speed + maxf(0.0, push))
+	velocity.x = hv.x
+	velocity.z = hv.z
+
+
+## Continuous horizontal push from RaceObstacles.RaceZone wind fans.
+func apply_zone_wind(dir: Vector3, power: float) -> void:
+	if activity != null:
+		return
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length() <= 0.001:
+		return
+	d = d.normalized()
+	var push := d * power * 2.4 * get_physics_process_delta_time()
+	velocity.x += push.x
+	velocity.z += push.z
+
+
+## Temporary speed multiplier from RaceObstacles.RaceZone wading water or bog.
+func apply_zone_slow(mult: float) -> void:
+	_slow_t = 0.12
+	_slow_mult = minf(_slow_mult, clampf(mult, 0.3, 1.0))
 
 
 func _start_dash() -> void:
@@ -754,6 +829,11 @@ func respawn(xf: Transform3D) -> void:
 	if _shadow:
 		_shadow.reset_physics_interpolation()
 	velocity = Vector3.ZERO
+	_ice_t = 0.0
+	_slow_t = 0.0
+	_slow_mult = 1.0
+	_zone_boost_t = 0.0
+	_zone_speed_cap = 0.0
 	_air_peak_y = xf.origin.y
 	if camera:
 		camera.snap_to_target()
@@ -770,6 +850,11 @@ func place_at(p: Vector3, face_yaw := NAN) -> void:
 	if _shadow:
 		_shadow.reset_physics_interpolation()
 	velocity = Vector3.ZERO
+	_ice_t = 0.0
+	_slow_t = 0.0
+	_slow_mult = 1.0
+	_zone_boost_t = 0.0
+	_zone_speed_cap = 0.0
 	flight.stop()
 	_air_peak_y = p.y
 	last_safe = Transform3D(Basis.IDENTITY, p)
@@ -1046,8 +1131,13 @@ func _update_shadow() -> void:
 	fz = fz.normalized() if fz.length() > 0.01 else Vector3.FORWARD
 	var bz := -fz
 	var b := Basis(n.cross(bz).normalized(), n, bz)
-	# Flying, it grows with the height into a ring that shows where she'd come down.
-	_ring = move_toward(_ring, smoothstep(2.0, 5.0, h) if flight.on else 0.0, get_physics_process_delta_time() * 3.0)
+	# Flying or airborne in a race, it grows with height into a ring showing where she'd land.
+	var ring_target := 0.0
+	if flight.on:
+		ring_target = smoothstep(2.0, 5.0, h)
+	elif RaceArena.is_active() and not is_on_floor() and h > 1.8:
+		ring_target = smoothstep(1.8, 4.5, h)
+	_ring = move_toward(_ring, ring_target, get_physics_process_delta_time() * 3.0)
 	var big := lerpf(lerpf(0.6, 1.0, k), 1.0 + clampf(h / 22.0, 0.0, 2.2), _ring)
 	_shadow.global_transform = Transform3D(b.orthonormalized().scaled(Vector3.ONE * big), hit.position + n * 0.03)
 	if not was_vis:

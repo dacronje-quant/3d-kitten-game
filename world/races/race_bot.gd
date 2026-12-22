@@ -114,15 +114,20 @@ func _play_run(delta: float) -> void:
 		if w.z < l.z - 1.5:
 			tgt = w
 			break
+	if arena.course_id == "sky_castle" and l.z < -92.0:
+		tgt = Vector3(0.0, 8.2, -98.5)
 	if arena.course_id == "snowy_peaks":
-		# Aim for the best ring just ahead.
+		# Aim for the best ring just ahead (world-relative for BullseyeWheel rings).
 		var best := 0
 		for rg in arena._course_data.get("rings", []):
 			var r := rg as Node3D
-			var dz: float = l.z - r.position.z
+			if r == null or not is_instance_valid(r):
+				continue
+			var rl := r.global_position - arena.global_position
+			var dz: float = l.z - rl.z
 			if dz > 0.5 and dz < 14.0 and int(rg.points) > best:
 				best = int(rg.points)
-				tgt = r.position
+				tgt = rl
 	# Doors: head for one we haven't bounced off yet.
 	for dr in arena._course_data.get("doors", []):
 		var row := dr as RaceObstacles.RaceDoorRow
@@ -165,20 +170,23 @@ func _play_run(delta: float) -> void:
 			tgt.z = l.z
 	var dir := Vector3(tgt.x - l.x, 0.0, tgt.z - l.z)
 	dir = dir.normalized() if dir.length() > 0.05 else Vector3.FORWARD
-	# Step round posts and rolling things (a kid misses every other one).
+	# Step round posts and rolling things (world-relative for spinner-mounted bumpers).
 	var sees := skill >= 1.0 or int(elapsed * 0.7) % 2 == 0
-	for n in arena._course_root.get_children():
+	for n in arena._course_data.get("bumpers", []):
 		var b := n as RaceObstacles.RaceBumper
-		if sees and b and b.mode == RaceObstacles.RaceBumper.Mode.POST:
-			var dz := l.z - b.position.z
-			var dx := l.x - b.position.x
+		if sees and b and is_instance_valid(b) and b.mode == RaceObstacles.RaceBumper.Mode.POST:
+			var bl := b.global_position - arena.global_position
+			var dz := l.z - bl.z
+			var dx := l.x - bl.x
 			if dz > -0.6 and dz < 3.4 and absf(dx) < b.radius + 0.8:
 				var s := signf(dx) if absf(dx) > 0.05 else _side
 				dir = (dir + Vector3(s * 1.3, 0, 0)).normalized()
+	for n in arena._course_data.get("rollers", []):
 		var rs := n as RaceObstacles.RaceRollerSpawner
-		if rs and sees:
+		if rs and is_instance_valid(rs) and sees:
 			for r in rs._rollers:
-				var rp: Vector3 = (r.node as Node3D).position
+				var rn := r.node as Node3D
+				var rp := rn.global_position - arena.global_position
 				var dz := l.z - rp.z
 				var dx := l.x - rp.x
 				if dz > 0.0 and dz < 7.0 and absf(dx) < 1.5:
@@ -198,10 +206,13 @@ func _play_run(delta: float) -> void:
 		if not _ground_ahead(p, dir, 0.55):
 			player.ai_jump = true
 			_jump_hold = 0.12 if grid and absf(l.z - grid.position.z + 6.0) < 9.0 else 0.5
+		if arena.course_id == "sky_castle" and l.z < -92.0 and Vector2(l.x, l.z + 98.5).length() < 3.6:
+			player.ai_jump = true
+			_jump_hold = 0.55
 		# Hop the sweeper bars.
-		for n in arena._course_root.get_children():
+		for n in arena._course_data.get("bumpers", []):
 			var b := n as RaceObstacles.RaceBumper
-			if b and b.mode == RaceObstacles.RaceBumper.Mode.SWEEPER:
+			if b and is_instance_valid(b) and b.mode == RaceObstacles.RaceBumper.Mode.SWEEPER:
 				var dl := b.to_local(p)
 				var rho := Vector2(dl.x, dl.z).length()
 				if rho < b.arm_length + 1.0 and absf(wrapf(b.lower_angle() - atan2(dl.z, dl.x), -PI, PI)) * rho < 1.5:
@@ -231,8 +242,8 @@ func _play_hex() -> void:
 	var layer := grid.layer_for_world_y(player.global_position.y)
 	var best := Vector3.ZERO
 	var best_s := INF
-	for t in grid.tiles:
-		if int(t.layer) != layer or int(t.state) != 0:
+	for t in grid.tiles_in_layer(layer):
+		if int(t.state) != 0:
 			continue
 		var tp: Vector3 = t.pos
 		var d := Vector2(tp.x - l.x, tp.z - l.z).length()
@@ -258,10 +269,17 @@ func _play_showdown() -> void:
 	var to := Vector3(safe.x - l.x, 0, safe.z - l.z)
 	player.ai_move = to.normalized() if to.length() > 0.8 else Vector3.ZERO
 	var rho := Vector2(l.x, l.z).length()
-	var gap := wrapf(atan2(l.z, l.x) - sw.lower_angle(), -PI, PI) * signf(sw.spin_speed)
+	var phi := atan2(l.z, l.x)
+	var gap := wrapf(phi - sw.lower_angle(), -PI, PI) * signf(sw.spin_speed)
 	var rate := absf(sw.spin_speed) * sw.speed_mult
+	var lower_t := gap / maxf(rate, 0.1) if gap > 0.0 else 99.0
+	var lower_soon := gap > 0.0 and lower_t < 0.24 + 0.4 / maxf(rho, 1.0)
+	var upper_danger := sw.has_upper_bar and absf(wrapf(phi - sw.upper_angle(), -PI, PI)) < 0.48
+	if upper_danger and lower_t < 0.7:
+		var tang := Vector3(-sin(phi), 0.0, cos(phi)) * signf(sw.spin_speed)
+		player.ai_move = (player.ai_move * 0.4 + tang).normalized()
 	if player.is_on_floor():
-		player.ai_jump = gap > 0.0 and gap / maxf(rate, 0.1) < 0.24 + 0.4 / maxf(rho, 1.0)
+		player.ai_jump = lower_soon and (not upper_danger or lower_t < 0.14)
 	else:
 		player.ai_jump = player.velocity.y > 0.0
 

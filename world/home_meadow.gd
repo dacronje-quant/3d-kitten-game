@@ -869,27 +869,26 @@ func _on_chest_opened() -> void:
 	get_tree().create_timer(1.5).timeout.connect(_show_dolphin_hint)
 
 
-## A dolphin fin circling by the end of the dock: the promise of the next trip.
+## A dolphin circles the dock with the same silhouette as the ride.
 func _show_dolphin_hint() -> void:
 	if has_node("DolphinHint"):
 		return
 	var hint := Node3D.new()
 	hint.name = "DolphinHint"
-	var mk := MeshKit.new()
-	var blue := Color(0.45, 0.62, 0.9)
-	mk.cylinder(Transform3D(Basis(Vector3(1, 0, 0), -0.5), Vector3.ZERO), 0.5, 0.0, 1.2, 6, blue)
-	mk.sphere(Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 0)), 0.9, blue, 4, 8, 0.0, 0.0, 0.4, Color(0.9, 0.95, 1.0))
-	mk.make_instance(hint, "Fin")
 	add_child(hint)
-	var end := dock.global_transform * Vector3(2.5, 0.0, -dock.length - 2.0)
-	hint.global_position = end
+	hint.global_position = dock.global_transform * Vector3(2.5, 0.0, -dock.length - 2.0)
+	var friend := SeaFriendModel.new("dolphin", "classic", [])
+	hint.add_child(friend)
+	friend.position = Vector3(3.0, -0.13, 0)
+	friend.rotation.y = PI
+	friend.scale = Vector3.ONE * 0.84
 	var tw := hint.create_tween().set_loops()
 	tw.tween_property(hint, "rotation:y", TAU, 6.0).from(0.0)
-	var fin := hint.get_child(0) as Node3D
-	fin.position = Vector3(3.0, 0.1, 0)
-	var bob := fin.create_tween().set_loops()
-	bob.tween_property(fin, "position:y", 0.3, 0.8).set_trans(Tween.TRANS_SINE)
-	bob.tween_property(fin, "position:y", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+	var bob := friend.create_tween().set_loops()
+	bob.tween_property(friend, "position:y", 0.015, 0.8).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(friend, "position:y", -0.13, 0.8).set_trans(Tween.TRANS_SINE)
+	var swim := friend.create_tween().set_loops()
+	swim.tween_method(friend.stroke, 0.0, TAU, 1.2)
 
 
 ## The hidden critters of Home Meadow and the open sea (see CritterSpots): built on a
@@ -903,6 +902,7 @@ func _spawn_critters() -> void:
 		for id in ids:
 			built[id] = CritterModels.build(id), "critters")
 	if not is_inside_tree():
+		CritterModels.free_unplaced(built)
 		return
 	var root := Node3D.new()
 	root.name = "Critters"
@@ -2071,6 +2071,7 @@ func _school_test() -> void:
 	# 4. Copy Teacher (Simon Says) — 5 rounds matched -> Victory & Star + Glasses reward.
 	var ok_copy := false
 	var copy_floor := false
+	var max_seq := 0
 	if arena:
 		arena.start_game("copy_teacher")
 		arena.skip_intro()
@@ -2095,16 +2096,17 @@ func _school_test() -> void:
 		for r in 5:
 			arena.phase = "turn"
 			arena._phase_t = 5.0
-			arena.submit_copy_move(arena.copy_target_id)
+			max_seq = maxi(max_seq, arena.copy_sequence.size())
+			var guard := 0
+			while arena.phase == "turn" and guard < 5:
+				arena.submit_copy_move(arena.copy_target_id)
+				guard += 1
 			await _wait(0.08)
-			if r < 4:
-				arena._start_copy_round()
-			else:
-				arena._start_copy_round()
+			arena._start_copy_round()
 		await _wait(0.15)
-		ok_copy = copy_floor and arena._victory and arena._stars == 5 \
+		ok_copy = copy_floor and arena._victory and arena._stars == 5 and max_seq >= 2 \
 			and Game.has_flag("school_star_copy_teacher") and Game.owned.has("round_glasses_golden")
-	results.append(["copy_teacher", ok_copy, "stars=%d star=%s" % [arena._stars if arena else -1, Game.has_flag("school_star_copy_teacher")]])
+	results.append(["copy_teacher", ok_copy, "stars=%d max_seq=%d star=%s" % [arena._stars if arena else -1, max_seq, Game.has_flag("school_star_copy_teacher")]])
 
 	# 5. Color Dash (Chalkboard Tile Match) — 5 rounds on matching tiles -> Victory & Star + Beret.
 	var ok_dash := false
@@ -2828,13 +2830,13 @@ func _race_test() -> void:
 	await _wait(0.08)
 	results.append(["ski_fall_points", ok_ski, "rings=%d owned=%s" % [rings.size(), Game.owned.has("goggles_sky")]])
 
-	# 8. Wizard's Tower 5-Layer Arcane Hex-A-Gone: 185 tiles, stepping triggers vanish, fall below L5 = instant podium!
+	# 8. Wizard's Tower 5-Layer Arcane Hex-A-Gone: 497 tiles, stepping triggers vanish, fall below L5 = instant podium!
 	var hex_a := RaceArena.enter(player, null, "wizards_tower", false)
 	await _wait(0.15)
 	hex_a.skip_countdown()
 	var hgrid := hex_a._course_data.get("hex_grid", null) as RaceObstacles.RaceTileGrid
 	var h_tiles := hgrid.tiles.size() if hgrid else 0
-	var ok_hex := hgrid != null and h_tiles == 305
+	var ok_hex := hgrid != null and h_tiles == 497
 	if ok_hex:
 		hgrid.touch_at(hex_a.global_position + Vector3(0, 0.1, 0), false)
 		var trig := 0
@@ -2876,18 +2878,28 @@ func _race_test() -> void:
 	var cup_a := RaceArena.enter(player, hub_gate, "home_meadow", true)
 	await _wait(0.15)
 	var ok_cup := cup_unlocked and cup_a != null and cup_a.cup_playlist.size() == 3
+	var roster_ok := true
+	var roster0: Array[String] = []
 	if ok_cup:
 		for r_i in 3:
+			var names: Array[String] = []
+			for ai in cup_a._rivals:
+				names.append(ai.racer_name)
+			if r_i == 0:
+				roster0 = names
+				roster_ok = roster0.size() == 7
+			else:
+				roster_ok = roster_ok and names == roster0
 			cup_a.skip_countdown()
 			cup_a._finish_event()
 			await _wait(0.12)
 			if r_i < 2:
 				cup_a._on_next_cup_round()
 				await _wait(0.15)
-		ok_cup = Game.has_flag("whisker_cup_won") and Game.owned.has("jetpack_silver") and Game.badges.has(RaceDefs.CUP_BADGE_ID)
+		ok_cup = roster_ok and Game.has_flag("whisker_cup_won") and Game.owned.has("jetpack_silver") and Game.badges.has(RaceDefs.CUP_BADGE_ID)
 		cup_a.return_to_island(true)
 		await _wait(0.12)
-	results.append(["whisker_cup_3r", ok_cup, "won=%s jetpack=%s" % [Game.has_flag("whisker_cup_won"), Game.owned.has("jetpack_silver")]])
+	results.append(["whisker_cup_3r", ok_cup, "roster=%s won=%s jetpack=%s" % [roster_ok, Game.has_flag("whisker_cup_won"), Game.owned.has("jetpack_silver")]])
 
 	# 11. WorldMapUI shows all 9 islands cleanly with earned Race Medals!
 	player.toggle_world_map()

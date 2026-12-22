@@ -107,6 +107,14 @@ static func path_of(slug: String) -> String:
 	return path if ResourceLoader.exists(path) else "res://kittens/npc/%s.tres" % slug
 
 
+## Maximum shell displacement before the local length mask is applied.
+## Garments use the same measurement as the fur shader.
+func fur_metres() -> float:
+	if fur_length <= 0.01:
+		return 0.0
+	return (0.002 + 0.019 * fur_length) * clampf(1.0 / maxf(size, 0.01), 0.75, 1.0)
+
+
 func is_material_prop(prop: StringName) -> bool:
 	return MATERIAL_PROPS.has(String(prop))
 

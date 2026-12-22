@@ -41,11 +41,12 @@ Open the project in Godot 4.7+, open `res://demo/kitten_showcase.tscn` and press
 | Munchkin | Short legs, blue-cream tortie | `leg_length` |
 | Galaxy Kitty | Starlight skin | special skins |
 
-One more is not in `kittens/breeds/` but in `kittens/npc/`, because she has to be met first:
+Two story cats live in `kittens/npc/` and use the same rig.
 
-| | | |
+| Story cat | Look | Special details |
 |---|---|---|
 | Kittycorn | Lilac, with a rainbow horn and heart, hooves, a long pastel mane and tail | `kittycorn` |
+| Rapunzel | Cream coat, green eyes and golden curls | Hair and flower crown attached by `world/landmarks/rapunzel.gd` |
 
 `kittycorn = true` on any breed adds the horn, hooves, lashes, mane and tail
 (`KittycornParts`, two more surfaces of the same skinned mesh), round pupils, and the heart,
@@ -61,8 +62,7 @@ Any skin works on any breed (`skin` in the Special Skin group).
 ```
 kittens/
   kitten_breed.gd       KittenBreed (Resource): all the knobs. Data only.
-  kitten_builder.gd     KittenBuilder: breed -> 28-bone rig + skinned ArrayMesh with simpler
-                        versions of it for far away
+  kitten_builder.gd     KittenBuilder: breed -> 28-bone rig + skinned ArrayMesh
   kittycorn_parts.gd    KittycornParts: horn, hooves, lashes, mane and tail of a Kittycorn
   kitten.gd             Kitten (Node3D): builds itself, shell fur, procedural animation
   shaders/
@@ -73,6 +73,7 @@ kittens/
     kitten_nose.gdshader, kitten_whisker.gdshader
     kittycorn_horn.gdshader, kittycorn_mane.gdshader
   breeds/*.tres         17 ready-made breeds
+  npc/*.tres            Kittycorn and Rapunzel
 demo/kitten_showcase.*  gallery + Kitten Maker
 tools/test_kitten_build.gd  headless smoke test for every breed
 ```
@@ -88,21 +89,15 @@ tools/test_kitten_build.gd  headless smoke test for every breed
   Skinning runs once, so the shells are cheap. Strands live in rest-pose space, so the
   fur moves with the body. A per-vertex fur-length map keeps faces short and lets
   cheeks, ruffs and tails get fluffy. Distant strands fade into a soft coat instead
-  of sparkling. The strands are combed along the body, lie darker at the root and let
-  light through at the tip (`fur_light()`, used by the `light()` function of both fur
-  shaders), so a kitten has a soft bright edge against the sun.
+  of sparkling.
 - **Shader coats.** Patterns are evaluated in rest-pose space from per-vertex masks
   baked by the builder: underside, colour-point, stripe coordinate, dorsal line, AO and
   tail tip. So stripes wrap the legs, rings go round the tail, and tuxedo bibs land in
   the right place on every body shape. `coat_seed` gives each kitten unique markings.
-- **Eyes that sell it.** The eyes are big glossy spheres with a deep radial iris, a slit
-  pupil you can dilate, sparkle catch-lights and shader eyelids that blink, slow-blink
-  and close for sleep. The builder measures the real rim of the eye on the finished face
-  (`info["eye_face"]`), and the coat shader draws the dark liner and the light patch
-  round it exactly there, whatever the breed's face looks like.
-- **Soft things follow through.** Tail and ears hang on little springs
-  (`Kitten._follow_through()`): they lag behind when she sets off, swing past when she
-  stops or lands, and settle.
+- **Eyes and expressions.** Each curved cornea fits the cheek and brow. The shader
+  moves the iris when the kitten glances, keeping the eyelids and lashes in place.
+  Kittycorn's lashes follow `KittenBuilder.eye_point()`. The builder also calculates
+  the clearance for glasses from the shape of both eyes.
 
 ## Using kittens in game code
 
@@ -162,27 +157,20 @@ Positions depend on proportions, so read `kitten.info["head_radius"]` to size ha
 
 ## Performance
 
-About 7.0k vertices and 13.8k triangles per kitten close up, with one skinned draw plus N shell
-passes. For the Galaxy Tab S9, use `fur_quality = 1` (8 shells) for the player and AI
-kittens. Use `2` in the wardrobe/mirror close-ups and `0` for far-away kittens. Rebuilding
-after a slider change leaves out the meshes for far away (`build(false)`), which would take
-almost as long again. Colour and pattern changes are instant.
+The standard mesh has 7,446 vertices and 14,720 triangles. Kittycorn has 22,641
+vertices and 41,798 triangles including her mane and horn. These counts exclude
+outfits and additional fur passes. For the Galaxy Tab S9, use `fur_quality = 1`
+(8 shells) for the player and AI kittens. Use `2` in wardrobe close-ups and `0`
+for distant kittens.
 
-What keeps a meadow full of kittens cheap (all by itself, nothing to set):
-
-- **Simpler meshes** further off; Godot picks one by the size on screen.
-- **Less fur** further off: all shells, then half, then just the one that shows
-  (`_trim_coat()`).
-- **Fewer poses**: a kitten that is small in the picture gets a new pose 40, 24 or 13 times a
-  second, one outside it about 5 times (`_look_from_camera()`). Only the bones that moved are sent on.
-
-Smoke test:
+Run the smoke test to check the meshes, glasses clearance and all 16 poses on
+each breed and both story cats.
 
 ```powershell
 godot --headless --path . --script res://tools/test_kitten_build.gd
 ```
 
-Screenshots (as used for this page):
+Capture a close-up in the showcase.
 
 ```powershell
 godot --path . res://demo/kitten_showcase.tscn -- --shot=shot.png --focus=siamese --anim=sit --yaw=20 --noui --solo

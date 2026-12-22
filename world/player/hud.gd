@@ -162,7 +162,7 @@ func _on_xp_changed(_total: int, _lv: int, _in_l: int, _need: int) -> void:
 
 
 func _on_toast(icon: String, text: String) -> void:
-	var dur := 3.2 if (icon.begins_with("ability_") or icon in ["badge", "level", "ride"]) else 2.4
+	var dur := 3.2 if (icon.begins_with("ability_") or icon in ["badge", "level", "ride"] or icon.begins_with("ride:")) else 2.4
 	_push_toast({"icon": icon, "text": text, "len": dur})
 
 
@@ -408,9 +408,9 @@ func _draw_toast_card() -> void:
 	elif _toast_icon == "badge":
 		accent = UiTheme.CORAL
 		tag = "BADGE!"
-	elif _toast_icon == "ride":
+	elif _toast_icon == "ride" or _toast_icon.begins_with("ride:"):
 		accent = UiTheme.AQUA
-		tag = "NEW FRIEND!"
+		tag = "NEW FRIEND!" if _toast_icon == "ride" or _toast_icon.ends_with(":classic") else "NEW SKIN!"
 	elif _toast_icon.begins_with("ability_"):
 		accent = UiTheme.MINT
 		tag = "NEW POWER!"
@@ -457,8 +457,8 @@ func _draw_toast_card() -> void:
 		UiTheme.draw_puffy(self, ic + Vector2(-60, 26), str(Game.level), HORIZONTAL_ALIGNMENT_CENTER, 120, 54, Color(1, 1, 1, a), Color(0.58, 0.28, 0.04), {"shadow": 0.0})
 	elif _toast_icon == "badge":
 		_pic("medal1", ic, 150.0, a)
-	elif _toast_icon == "ride":
-		_pic("ride:" + Game.selected_ride, ic, 170.0, a)
+	elif _toast_icon == "ride" or _toast_icon.begins_with("ride:"):
+		_pic(_toast_icon if _toast_icon != "ride" else "ride:%s:%s" % [Game.selected_ride, Game.selected_ride_skin], ic, 170.0, a)
 	elif _toast_icon.begins_with("ability_"):
 		UiTheme.draw_gloss_circle(self, ic, 62.0, Color(accent, a), Color(1, 1, 1, a))
 		_draw_ability(ic, 0.80, _toast_icon, Color(1, 1, 1, a))

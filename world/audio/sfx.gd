@@ -147,10 +147,10 @@ func play(sound: String, at: Variant = null, pitch := 1.0, volume_db := 0.0) -> 
 		p.play()
 
 
-func note(i: int, at: Variant = null) -> void:
+func note(i: int, at: Variant = null, duck_music := true, volume_db := -2.0) -> void:
 	if _notes.is_empty():
 		return
-	if is_instance_valid(Music):
+	if duck_music and is_instance_valid(Music):
 		Music.duck(-10.0, 1.8)
 	var ci := clampi(i, 0, _notes.size() - 1)
 	var s := _notes[ci]
@@ -161,13 +161,14 @@ func note(i: int, at: Variant = null) -> void:
 		p.global_position = at
 		p.stream = s
 		p.pitch_scale = pitch
-		p.volume_db = -2.0
+		p.volume_db = volume_db
 		p.play()
 	else:
 		var p := _pool2d[_next2d]
 		_next2d = (_next2d + 1) % _pool2d.size()
 		p.stream = s
 		p.pitch_scale = pitch
+		p.volume_db = volume_db
 		p.play()
 
 

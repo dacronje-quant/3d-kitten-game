@@ -64,6 +64,9 @@ var copy_buttons_active := false
 var copy_phase := ""
 ## Copy Teacher: show the bouncing hint paw over the right button.
 var hint_on := false
+## Copy Teacher: combo sequence length and current step index (0-based).
+var copy_seq_len := 1
+var copy_seq_idx := 0
 ## Which move / round we're on (0-based) and how many there are.
 var round_idx := 0
 var round_max := 5
@@ -80,6 +83,7 @@ var _intro_len := 6.0
 
 var _leave_btn: Button
 var _victory_root: Control
+var _victory_lock := 0.0
 var _copy_bar_rect := Rect2()
 var _copy_centers: Array[Vector2] = []
 var _copy_hover := -1
@@ -184,6 +188,8 @@ func set_game(id: String) -> void:
 	copy_buttons_active = false
 	copy_phase = ""
 	hint_on = false
+	copy_seq_len = 1
+	copy_seq_idx = 0
 	round_idx = 0
 	_flash_t = 0.0
 	_update_copy_layout()
@@ -270,6 +276,7 @@ func _move_index(move_id: String) -> int:
 func show_victory(title: String, earned_stars: int, total_stars: int, coins_won: int, xp_won: int, badge_text: String) -> void:
 	hide_victory()
 	hide_intro(false)
+	_victory_lock = 1.2
 	if _leave_btn:
 		_leave_btn.visible = false
 	_victory_root = Control.new()
@@ -324,19 +331,28 @@ func show_victory(title: String, earned_stars: int, total_stars: int, coins_won:
 	var row1 := HBoxContainer.new()
 	row1.alignment = BoxContainer.ALIGNMENT_CENTER
 	row1.add_theme_constant_override("separation", 20)
+	row1.modulate.a = 0.0
 	vb.add_child(row1)
-	var again := _pill_button("again", "AGAIN", UiTheme.MINT, 300, 88, "A", func() -> void:
+	var again := _pill_button("again", "AGAIN", UiTheme.MINT, 300, 88, "X", func() -> void:
+		if _victory_lock > 0.0:
+			return
 		Sfx.play("click")
 		play_again_requested.emit())
-	row1.add_child(again)
-	row1.add_child(_pill_button("home", "HOME", UiTheme.CORAL, 300, 88, "B", func() -> void:
+	var home_btn := _pill_button("home", "HOME", UiTheme.CORAL, 300, 88, "B", func() -> void:
+		if _victory_lock > 0.0:
+			return
 		Sfx.play("click")
-		leave_requested.emit()))
+		leave_requested.emit())
+	again.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row1.add_child(again)
+	row1.add_child(home_btn)
 
 	# The other two classes, as their pictures.
 	var row2 := HBoxContainer.new()
 	row2.alignment = BoxContainer.ALIGNMENT_CENTER
 	row2.add_theme_constant_override("separation", 20)
+	row2.modulate.a = 0.0
 	vb.add_child(row2)
 	for other_id: String in INTRO:
 		if other_id == game_id:
@@ -352,10 +368,17 @@ func show_victory(title: String, earned_stars: int, total_stars: int, coins_won:
 		pic.set_anchors_preset(Control.PRESET_FULL_RECT)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.pressed.connect(func() -> void:
+			if _victory_lock > 0.0:
+				return
 			Sfx.play("click")
 			switch_game_requested.emit(other_id))
 		row2.add_child(b)
+
+	var rtw := _victory_root.create_tween().set_parallel(true)
+	rtw.tween_property(row1, "modulate:a", 1.0, 0.25).set_delay(0.85)
+	rtw.tween_property(row2, "modulate:a", 1.0, 0.25).set_delay(0.95)
 
 	var paper := RaceHud._Confetti.new()
 	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -372,6 +395,7 @@ func hide_victory() -> void:
 	if _victory_root and is_instance_valid(_victory_root):
 		_victory_root.queue_free()
 	_victory_root = null
+	_victory_lock = 0.0
 	if _leave_btn:
 		_leave_btn.visible = true
 	_sync_touch_blocks()
@@ -396,6 +420,11 @@ func _pill_button(picture: String, word: String, col: Color, w: float, h: float,
 
 func _process(delta: float) -> void:
 	_pulse_t += delta
+	if _victory_lock > 0.0:
+		_victory_lock = maxf(0.0, _victory_lock - delta)
+		if _victory_lock <= 0.0 and _victory_root and is_instance_valid(_victory_root):
+			for n in _victory_root.find_children("*", "Button", true, false):
+				(n as Control).mouse_filter = Control.MOUSE_FILTER_STOP
 	if _flash_t > 0.0:
 		_flash_t = maxf(0.0, _flash_t - delta)
 	if _intro_t > 0.0:
@@ -410,18 +439,38 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if _victory_root != null and is_instance_valid(_victory_root):
-		if event is InputEventJoypadButton and event.pressed:
-			# A presses the focused button (D-pad moves focus); with nothing
-			# focused it means Play Again. B always heads back to school.
+		if event is InputEventJoypadButton:
 			if event.button_index == JOY_BUTTON_A:
-				var f := get_viewport().gui_get_focus_owner()
-				if f is Button and _victory_root.is_ancestor_of(f):
-					(f as Button).pressed.emit()
-				else:
-					Sfx.play("click")
-					play_again_requested.emit()
 				get_viewport().set_input_as_handled()
-			elif event.button_index == JOY_BUTTON_B:
+				return
+			if _victory_lock > 0.0:
+				if event.button_index == JOY_BUTTON_X or event.button_index == JOY_BUTTON_B:
+					get_viewport().set_input_as_handled()
+				return
+			# X presses the focused button (D-pad moves focus); with nothing
+			# focused it means Play Again. B always heads back to school.
+			if event.pressed:
+				if event.button_index == JOY_BUTTON_X:
+					var f := get_viewport().gui_get_focus_owner()
+					if f is Button and _victory_root.is_ancestor_of(f):
+						(f as Button).pressed.emit()
+					else:
+						Sfx.play("click")
+						play_again_requested.emit()
+					get_viewport().set_input_as_handled()
+				elif event.button_index == JOY_BUTTON_B:
+					Sfx.play("click")
+					leave_requested.emit()
+					get_viewport().set_input_as_handled()
+		elif event is InputEventKey:
+			if event.physical_keycode == KEY_SPACE:
+				get_viewport().set_input_as_handled()
+				return
+			if _victory_lock > 0.0:
+				if event.physical_keycode == KEY_ENTER or event.physical_keycode == KEY_ESCAPE:
+					get_viewport().set_input_as_handled()
+				return
+			if event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
 				Sfx.play("click")
 				leave_requested.emit()
 				get_viewport().set_input_as_handled()
@@ -608,6 +657,31 @@ func _draw_copy_banner(r: Rect2) -> void:
 			_eye_art(self, bc, 1.15)
 	_status(r, r.position.x + 116.0, r.position.y + 47.0)
 	_stars_line(r, r.position.x + 116.0)
+	# Combo step dots for multi-move Simon Says rounds.
+	if copy_seq_len > 1:
+		var dot_gap := 21.0
+		var dot_y := r.position.y + 22.0
+		var end_x := r.end.x - 28.0
+		var pill_w := float(copy_seq_len - 1) * dot_gap + 24.0
+		var pill_r := Rect2(Vector2(end_x - pill_w + 12.0, dot_y - 11.0), Vector2(pill_w, 22.0))
+		UiTheme.draw_story_rect(self, pill_r, Color(0.10, 0.07, 0.20, 0.72), Color(1, 1, 1, 0.35), 11, 0.0, {"shadow": 0, "border_w": 2})
+		for i in copy_seq_len:
+			var dc := Vector2(end_x - float(copy_seq_len - 1 - i) * dot_gap, dot_y)
+			var done := i < copy_seq_idx
+			var cur := i == copy_seq_idx and (copy_phase == "show" or copy_phase == "turn")
+			if done:
+				draw_circle(dc, 9.5, Color(UiTheme.GOLD, 0.32))
+				draw_circle(dc, 6.8, UiTheme.GOLD)
+				draw_arc(dc, 6.8, 0.0, TAU, 16, Color.WHITE, 1.8, true)
+			elif cur:
+				var col := UiTheme.LAVENDER if copy_phase == "show" else UiTheme.MINT
+				var pulse := 1.0 + sin(_pulse_t * 8.0) * 0.16
+				draw_circle(dc, 10.5 * pulse, Color(col, 0.42))
+				draw_circle(dc, 7.2 * pulse, col.lightened(0.15))
+				draw_arc(dc, 7.2 * pulse, 0.0, TAU, 16, Color.WHITE, 2.0, true)
+			else:
+				draw_circle(dc, 5.6, Color(1, 1, 1, 0.22))
+				draw_arc(dc, 5.6, 0.0, TAU, 16, Color(1, 1, 1, 0.45), 1.5, true)
 	_timer_tube(r, UiTheme.MINT if timer_frac > 0.35 else UiTheme.CORAL)
 
 

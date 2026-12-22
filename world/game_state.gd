@@ -468,7 +468,7 @@ func unlock_ride(kind: String, notify := true) -> bool:
 		if notify:
 			var titles := {"dolphin": "Dolphin", "turtle": "Sea Turtle", "orca": "Orca",
 				"seahorse": "Seahorse", "narwhal": "Narwhal", "duck": "Giant Rubber Duck"}
-			toast.emit("ride", "%s Unlocked!" % titles.get(kind, kind.capitalize()))
+			toast.emit("ride:%s:classic" % kind, "%s Unlocked!" % titles.get(kind, kind.capitalize()))
 		_mark_dirty(0.0)
 	return fresh_r
 
@@ -479,7 +479,7 @@ func unlock_ride_skin(skin_id: String, notify := true) -> bool:
 	if fresh_s:
 		ride_changed.emit()
 		if notify:
-			toast.emit("ride", "%s Ride Skin!" % skin_id.capitalize())
+			toast.emit("ride:%s:%s" % [selected_ride, skin_id], "%s Ride Skin!" % skin_id.capitalize())
 		_mark_dirty(0.0)
 	return fresh_s
 

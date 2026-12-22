@@ -38,6 +38,7 @@ enum Trans {
 	FAIRY_WING,
 	TULLE,
 	HALO_AURA,
+	SPACE_BUBBLE,
 }
 
 const OPAQUE_SHADER := preload("res://world/outfits/outfit_material.gdshader")
@@ -268,7 +269,7 @@ func lathe(xf: Transform3D, profile: Array, segs: int, col: Color, opts := {}) -
 						var arch := cos(sqrt(d2) * PI * 0.5)
 						ly += ear_lift * arch * arch * y_w
 			var local_p := Vector3(lx, ly, lz) + b_off
-			var local_n := Vector3(ca * pn.x / maxf(ellip.x, 0.05), pn.y, sa * pn.x / maxf(ellip.y, 0.05))
+			var local_n := Vector3(ca * pn.x / maxf(ellip.x, 0.001), pn.y, sa * pn.x / maxf(ellip.y, 0.001))
 			if local_n.length_squared() < 1e-8:
 				local_n = Vector3.UP
 			var local_t := Vector3(-sa * ellip.x, 0.0, ca * ellip.y)
@@ -554,38 +555,39 @@ func rounded_box(xf: Transform3D, size: Vector3, bevel: float, col: Color, segs 
 	var h := size * 0.5
 	var r := clampf(bevel, 0.001, minf(h.x, minf(h.y, h.z)) * 0.85)
 	var inner := h - Vector3.ONE * r
-	# Build as a super-ellipsoid / rounded-cube sphere projection for seamless bevels & UVs.
-	var rings := 6 + segs * 2
-	var cols_s := 10 + segs * 4
-	var base := _bucket().verts.size()
-	for j in rings + 1:
-		var v := float(j) / rings
-		var phi := PI * v
-		var sp := sin(phi)
-		var cp := cos(phi)
-		for i in cols_s + 1:
-			var u := float(i) / cols_s
-			var th := TAU * float(i % cols_s) / cols_s
-			var d := Vector3(sp * cos(th), cp, sp * sin(th))
-			var sx := 1.0 if d.x >= 0.0 else -1.0
-			var sy := 1.0 if d.y >= 0.0 else -1.0
-			var sz := 1.0 if d.z >= 0.0 else -1.0
-			var p := Vector3(sx * inner.x, sy * inner.y, sz * inner.z) + d * r
-			var ao := lerpf(0.80, 1.0, clampf(d.y * 0.5 + 0.65, 0.0, 1.0))
-			var t_loc := Vector3(-sin(th), 0.0, cos(th))
-			add_vertex(xf * p, xf.basis * d, Vector2(u, v), col, xf.basis * t_loc, ao)
-	var stride := cols_s + 1
-	for j in rings:
-		for i in cols_s:
-			var a := base + j * stride + i
-			var b_i := a + 1
-			var c_i := a + stride
-			var d_i := c_i + 1
-			var hint := _bucket().normals[a] + _bucket().normals[d_i]
-			if j != 0:
-				add_tri(a, b_i, d_i, hint)
-			if j != rings - 1:
-				add_tri(a, d_i, c_i, hint)
+	# Sample the straight edges as well as the rounded corners. Every face
+	# uses the same edge samples, with a separate UV island for the fabric.
+	var steps := maxi(segs, 1)
+	var stride := 2 * (steps + 1)
+	for axis in 3:
+		var u := (axis + 1) % 3
+		var v := (axis + 2) % 3
+		var tangent := Vector3.ZERO
+		tangent[u] = 1.0
+		for side: float in [-1.0, 1.0]:
+			var base := _bucket().verts.size()
+			var q := Vector3.ZERO
+			q[axis] = side * h[axis]
+			for j in stride:
+				q[v] = _bevel_coord(j, steps, h[v], r)
+				for i in stride:
+					q[u] = _bevel_coord(i, steps, h[u], r)
+					var core := q.clamp(-inner, inner)
+					var n := (q - core).normalized()
+					var pos := core + n * r
+					var uv := Vector2(pos[u] / size[u], pos[v] / size[v]) + Vector2.ONE * 0.5
+					add_vertex(xf * pos, xf.basis * n, uv, col, xf.basis * tangent.slide(n).normalized(), 0.9 + 0.1 * n.y)
+					if i > 0 and j > 0:
+						var k := base + j * stride + i
+						var hint := xf.basis * n
+						add_tri(k - stride - 1, k - stride, k, hint)
+						add_tri(k - stride - 1, k, k - 1, hint)
+
+
+func _bevel_coord(i: int, steps: int, extent: float, radius: float) -> float:
+	if i <= steps:
+		return -extent + radius * float(i) / steps
+	return extent - radius * float(steps * 2 + 1 - i) / steps
 
 
 # ---------------------------------------------------------------------------

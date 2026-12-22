@@ -133,7 +133,7 @@ const COURSES: Array[Dictionary] = [
 		"badge_id": "race_wizards_tower",
 		"badge_title": "Hex Master",
 		"star_rivals": ["Merlin"],
-		"duration": 60.0,
+		"duration": 80.0,
 		"target_points": 0,
 		"gate_ang": -50.0,
 		"gate_frac": 0.62,
@@ -339,7 +339,15 @@ static func cup_playlist(rng: RandomNumberGenerator = null) -> Array[String]:
 				runs.append(cid)
 		else:
 			specials.append(cid)
-	var finale := "sky_castle" if is_course_unlocked("sky_castle") else "home_meadow"
+	var finale := "sky_castle" if is_course_unlocked("sky_castle") else ""
+	if finale == "":
+		var finale_pool: Array[String] = []
+		for cid in ["wizards_tower", "fairy_ballet", "home_meadow"]:
+			if is_course_unlocked(cid):
+				finale_pool.append(cid)
+		if runs.size() <= 1 and finale_pool.size() > 1:
+			finale_pool.erase("home_meadow")
+		finale = finale_pool[r.randi() % finale_pool.size()] if not finale_pool.is_empty() else "home_meadow"
 	var r1_pool: Array[String] = []
 	for cid in runs:
 		if cid != finale:
@@ -354,6 +362,10 @@ static func cup_playlist(rng: RandomNumberGenerator = null) -> Array[String]:
 	if r2_pool.is_empty():
 		for cid in runs:
 			if cid != r1 and cid != finale:
+				r2_pool.append(cid)
+	if r2_pool.is_empty():
+		for cid in specials:
+			if cid != r1:
 				r2_pool.append(cid)
 	if r2_pool.is_empty():
 		r2_pool.append("beach_bay" if r1 != "beach_bay" else "home_meadow")

@@ -143,7 +143,7 @@ static func build_neck(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 		"bow_tie":
 			om.set_style(M.LEATHER, P.STITCHING, 7.0, b)
 			om.torus(X, 1.0, 0.062, 24, 8, a.darkened(0.18), 0.0, TAU, Vector3(rx, 1.15, rz))
-			var bow_c := Vector3(0.0, 0.0, rz + 0.06)
+			var bow_c := Vector3(0.0, 0.025, rz + 0.11)
 			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
 			for sx: float in [-1.0, 1.0]:
 				var w_grid: Array = []
@@ -154,7 +154,7 @@ static func build_neck(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 						var u := float(c_i) / 6.0
 						var h_wing := lerpf(0.08, 0.25, u) * (1.0 - 0.12 * u * u)
 						var pleat := sin(v * PI * 2.0) * 0.025 * (1.0 - u * 0.5)
-						row.append(Vector3(sx * (0.06 + u * 0.44), v * h_wing, bow_c.z + 0.03 * sin(u * PI) - u * u * 0.08 + pleat))
+						row.append(Vector3(sx * (0.06 + u * 0.44 - 0.065 * u * u * v * v), bow_c.y + v * h_wing, bow_c.z + 0.03 * sin(u * PI) - u * u * 0.08 + pleat))
 					w_grid.append(row)
 				om.wing_sheet(w_grid, a, a.lightened(0.12), true, 0.036, 0.85)
 			om.set_style(M.SATIN_SILK, P.NONE, 8.0, b)
@@ -441,6 +441,11 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 					lo_grid.append(row)
 				om.set_style(T.FAIRY_WING, P.NONE, 5.0, a.lightened(0.25), 0.35, 0.0, true)
 				om.wing_sheet(lo_grid, tip, a.lightened(0.15), false, 0.0, 0.95)
+				om.set_style(M.GEM_PEARL, P.NONE, 6.0, b, 0.22)
+				om.tube_path(lo_grid[0], _const_radii(7, 0.018), 5, b)
+				for index in range(3, 7):
+					var radius := 0.048 - 0.005 * (index - 3)
+					om.ellipsoid(X.translated(up_grid[5][index]), Vector3.ONE * radius, b, 4, 6)
 
 		"butterfly_wings":
 			if part in ["", "harness"]:
@@ -586,7 +591,7 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 			# Puffy side bottle pockets hanging down her flanks.
 			om.set_style(M.CLOTH, P.NONE, 7.0, b)
 			for sx: float in [-1.0, 1.0]:
-				om.rounded_box(tilt * Transform3D(Basis(Vector3.BACK, sx * 0.22), Vector3(sx * 0.58, 0.06, -0.90)), Vector3(0.16, 0.30, 0.56), 0.075, b.darkened(0.06))
+				om.rounded_box(tilt * Transform3D(Basis(Vector3.BACK, sx * 0.22), Vector3(sx * 0.54, 0.12, -0.90)), Vector3(0.16, 0.30, 0.56), 0.075, b.darkened(0.06))
 			# Padded straps looping forward round her chest to a front buckle.
 			if straps:
 				_add_chest_straps(om, brx, strap, gold)
@@ -638,11 +643,11 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 			# Woven straw Easter egg basket perched on the back, overflowing with painted pastel Easter eggs!
 			var straw := Color(0.90, 0.76, 0.46)
 			om.set_style(M.STRAW, P.NONE, 7.0, straw.darkened(0.18))
-			var bc := Vector3(0.0, 0.16, -0.42)
+			var bc := Vector3(0.0, -0.05, -0.52)
 			om.lathe(X.translated(bc), [Vector2(0.48, 0.0), Vector2(0.62, 0.28), Vector2(0.68, 0.56), Vector2(0.58, 0.56), Vector2(0.44, 0.08)], 22, straw, {"ellip": Vector2(1.0, 1.15), "cap_bottom": true, "u_rep": 3.0})
 			om.torus(X.translated(bc + Vector3(0.0, 0.55, 0.0)), 0.65, 0.065, 22, 8, straw.lightened(0.06), 0.0, TAU, Vector3(1.0, 1.0, 1.15))
 			# Arched braided basket handle.
-			om.torus(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), bc + Vector3(0.0, 0.56, 0.0)), 0.62, 0.055, 22, 8, straw, 0.0, PI)
+			om.torus(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), bc + Vector3(0.0, 0.56, 0.0)), 0.62, 0.055, 22, 8, straw, 0.0, PI)
 			# Shredded pastel green grass bed + 5 colorful speckled Easter eggs!
 			om.set_style(M.PLUSH_FUR, P.NONE, 9.0, Color(0.52, 0.88, 0.54))
 			om.ellipsoid(X.translated(bc + Vector3(0.0, 0.48, 0.0)), Vector3(0.54, 0.14, 0.60), Color(0.52, 0.88, 0.54), 5, 12, 0.14, 4.1)
@@ -661,7 +666,10 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 			for off in [Vector3(0.0, 0.12, 0.0), Vector3(-0.46, 0.0, 0.04), Vector3(0.46, 0.0, 0.04), Vector3(-0.24, 0.18, -0.14), Vector3(0.24, 0.18, -0.14), Vector3(0.0, 0.04, 0.22)]:
 				om.ellipsoid(X.translated(cc + (off as Vector3)), Vector3(0.36, 0.28, 0.32), Color(0.98, 0.99, 1.0), 7, 12, 0.10, (off as Vector3).x * 3.0)
 			var rb_cols := [Color(1.0, 0.42, 0.52), Color(1.0, 0.80, 0.30), Color(0.44, 0.88, 0.60), Color(0.42, 0.74, 1.0), Color(0.76, 0.54, 1.0)]
-			var rb_xf := Transform3D(Basis(Vector3.RIGHT, PI * 0.5 - 0.18), cc + Vector3(0.0, 0.18, -0.14))
+			# The two smaller cloud banks anchor the coloured ribbons.
+			for side: float in [-1.0, 1.0]:
+				om.ellipsoid(X.translated(cc + Vector3(side * 0.89, 0.18, -0.13)), Vector3(0.36, 0.18, 0.25), b.lightened(0.62), 7, 12, 0.11, side)
+			var rb_xf := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5 - 0.18), cc + Vector3(0.0, 0.18, -0.14))
 			for k in 5:
 				om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, rb_cols[k], 0.16)
 				om.torus(rb_xf, 1.18 - float(k) * 0.13, 0.068, 28, 8, rb_cols[k], 0.06, PI - 0.06)
@@ -669,7 +677,7 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 
 		"guitar":
 			# Cute miniature acoustic/star guitar slung diagonally across the back!
-			var g_xf := Transform3D(Basis(Vector3.BACK, -0.58) * Basis(Vector3.RIGHT, -0.25), Vector3(0.0, 0.30, -0.44))
+			var g_xf := Transform3D(Basis(Vector3.BACK, -0.94) * Basis(Vector3.RIGHT, -0.42), Vector3(-0.21, 0.40, -0.44))
 			om.set_style(M.GLOSS_ENAMEL, P.NONE, 6.0, b)
 			# Figure-8 acoustic guitar body.
 			om.ellipsoid(g_xf.translated_local(Vector3(0.0, -0.26, 0.0)), Vector3(0.48, 0.44, 0.16), a, 8, 16)
@@ -689,6 +697,15 @@ static func build_back(om: OutfitMesh, shape: String, a: Color, b: Color, p: Dic
 			for sx: float in [-1.0, 1.0]:
 				for pk in 2:
 					om.ellipsoid(g_xf.translated_local(Vector3(sx * 0.14, 1.38 + float(pk) * 0.11, -0.02)), Vector3(0.045, 0.035, 0.035), gold, 4, 6)
+			# Taut strings run from the bridge over the sound hole to the nut.
+			for string in 4:
+				var x := (string - 1.5) * 0.031
+				var cord := PackedVector3Array([g_xf * Vector3(x, -0.24, -0.19),
+					g_xf * Vector3(x, 0.08, -0.20), g_xf * Vector3(x, 0.46, -0.13),
+					g_xf * Vector3(x, 1.34, -0.075)])
+				om.tube_path(cord, _const_radii(4, 0.006), 4, b)
+			for fret in 6:
+				om.rounded_box(g_xf.translated_local(Vector3(0.0, 0.60 + 0.12 * fret, -0.068)), Vector3(0.145, 0.017, 0.012), 0.003, gold, 1)
 			if straps:
 				_add_chest_straps(om, brx, Color(0.24, 0.18, 0.16), gold)
 
@@ -848,7 +865,7 @@ static func _build_single_shoe(om: OutfitMesh, shape: String, a: Color, b: Color
 			om.lathe(xf_foot.translated_local(Vector3(0.0, 0.0, sz * 0.05)), [
 				Vector2(0.98, 0.0), Vector2(1.06, sy * 0.22), Vector2(1.04, sy * 0.44), Vector2(0.95, sy * 0.46),
 			], 18, sole_c, {"ellip": Vector2(sx * 1.04, sz * 1.06), "cap_bottom": true})
-			om.ellipsoid(xf_foot.translated_local(Vector3(0.0, sy * 0.62, sz * 0.72)), Vector3(sx * 0.82, sy * 0.56, sz * 0.40), sole_c, 6, 12)
+			om.ellipsoid(xf_foot.translated_local(Vector3(0.0, sy * 0.78, sz * 0.75)), Vector3(sx * 0.79, sy * 0.68, sz * 0.40), sole_c, 9, 16)
 			# Stitched canvas sneaker upper & ankle collar.
 			om.set_style(M.CLOTH, P.STITCHING, 7.0, b)
 			om.ellipsoid(xf_foot.translated_local(foot_c), Vector3(sx * 1.02, sy * 0.92, sz * 1.02), a, 7, 14)
@@ -860,10 +877,19 @@ static func _build_single_shoe(om: OutfitMesh, shape: String, a: Color, b: Color
 			om.set_style(M.CLOTH, P.NONE, 8.0, b)
 			om.torus(xf_foot.translated_local(shaft_c + Vector3(0.0, cuff_h, 0.0)), 1.02, sy * 0.16, 16, 6, b, 0.0, TAU, Vector3(ankle_rx * 1.06, 1.0, ankle_rz * 1.06))
 			om.set_style(M.CLOTH, P.NONE, 8.0, sole_c)
+			# Follow the upper's ellipsoid from eyelet to eyelet.
 			for lk in 3:
-				var lz := lerpf(sz * 0.18, sz * 0.62, float(lk) / 2.0)
-				var ly := lerpf(sy * 1.46, sy * 1.12, float(lk) / 2.0)
-				om.tube_path(PackedVector3Array([xf_foot * Vector3(-sx * 0.48, ly, lz), xf_foot * Vector3(sx * 0.48, ly, lz)]), PackedFloat32Array([sy * 0.11, sy * 0.11]), 5, sole_c)
+				var lace := PackedVector3Array()
+				var z := 0.28 + 0.16 * lk
+				for step in 7:
+					var x := lerpf(-0.46, 0.46, step / 6.0)
+					var y := sqrt(1.02 * 1.02 - x * x - (z - 0.08) * (z - 0.08))
+					var q := Vector3(x * sx, sy * (0.88 + 0.90 * y), z * sz)
+					lace.append(xf_foot * q)
+					if step == 0 or step == 6:
+						om.ellipsoid(xf_foot.translated_local(q), Vector3.ONE * sy * 0.112, a.darkened(0.4), 4, 6)
+				om.tube_path(lace, _const_radii(7, sy * 0.065), 5, sole_c)
+			om.torus(xf_foot.translated_local(Vector3(0.0, sy * 0.26, sz * 0.05)), 1.06, sy * 0.043, 24, 5, a.darkened(0.18), 0.0, TAU, Vector3(sx * 1.04, 1.0, sz * 1.06))
 
 		"rain_boots":
 			# Glossy waterproof rubber Wellington boot with chunky tread sole, tall shaft, rolled cuff & buckle!
@@ -894,8 +920,8 @@ static func _build_single_shoe(om: OutfitMesh, shape: String, a: Color, b: Color
 			# Dainty criss-cross satin ankle ribbons!
 			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
 			for rk in 2:
-				var ry_r := sy * 1.05 + float(rk) * (boot_h * 0.36)
-				om.torus(xf_foot * Transform3D(Basis(Vector3.BACK, 0.22 if rk == 0 else -0.22), shaft_c + Vector3(0.0, ry_r, 0.0)), 1.04, sy * 0.14, 16, 6, b, 0.0, TAU, Vector3(ankle_rx * 1.06, 1.0, ankle_rz * 1.06))
+				var ry_r := sy * 1.12 + float(rk) * (boot_h * 0.22)
+				om.torus(xf_foot * Transform3D(Basis(Vector3.BACK, 0.22 if rk == 0 else -0.22), shaft_c + Vector3(0.0, ry_r, 0.0)), 1.0, sy * 0.14, 20, 6, b, 0.0, TAU, Vector3(ankle_rx * 0.94, 1.0, ankle_rz * 0.94))
 
 		"cowboy_boots":
 			# Stitched suede Western boots with stacked heel, scalloped top collar & tiny gold spur!
@@ -1060,8 +1086,10 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 				var u := lerpf(0.14, 0.93, t)
 				var sec := KittenBuilder.body_section(info, u)
 				var c: Vector3 = sec.center
-				var rx_s: float = float(sec.rx) + fur_b + 0.005
-				var ry_s: float = float(sec.ry) + fur_b + 0.005
+				# Ease the cloth over the rib cage, with a gathered waist at each cuff.
+				var ease := fur_b + 0.003 + 0.003 * sin(PI * t) * (1.0 + 0.42 * cos(t * TAU * 4.0))
+				var rx_s: float = float(sec.rx) + ease
+				var ry_s: float = float(sec.ry) + ease
 				var row := PackedVector3Array()
 				for c_i in ang_segs + 1:
 					var ang := TAU * float(c_i % ang_segs) / ang_segs
@@ -1069,7 +1097,7 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 					var z_shift := (-cy_v) * (1.0 - t / 0.25) * L * 0.16 if (t < 0.25 and cy_v < 0.0) else 0.0
 					row.append(Vector3(sin(ang) * rx_s, c.y + cy_v * ry_s, c.z + z_shift))
 				s_grid.append(row)
-			om.set_style(M.CLOTH if is_hood else M.KNIT, P.STITCHING if is_hood else P.STRIPES, 7.0, b)
+			om.set_style(M.CLOTH if is_hood else M.KNIT, P.STITCHING if is_hood else P.STRIPES, 7.0, b if is_hood else a.lerp(b, 0.64))
 			om.wing_sheet(s_grid, a, a.darkened(0.05), true, 0.006, 0.88)
 			om.set_style(M.KNIT, P.NONE, 10.0, b)
 			for end_idx in [0, u_steps]:
@@ -1078,6 +1106,15 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 				for k in ang_segs:
 					ring_pts.append(ring_row[k])
 				om.tube_path(ring_pts, _const_radii(ang_segs, 0.011 if end_idx == u_steps else 0.0085), 8, b, true)
+			# Sew a little team badge into each flank, using the same skin weights.
+			var badge_row: PackedVector3Array = s_grid[6]
+			for side: int in [-1, 1]:
+				var anchor := badge_row[7 if side > 0 else 21]
+				var badge := Transform3D(Basis(Vector3.UP, side * PI * 0.5), anchor)
+				om.set_style(M.VELVET_FELT, P.NONE, 6.0, b)
+				om.ellipsoid(badge, Vector3(0.022, 0.022, 0.006), a.darkened(0.28), 7, 12)
+				om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
+				om.star3d(badge.translated_local(Vector3(0.0, 0.0, 0.006)), 0.017, 0.008, 0.005, 5, b)
 			if is_hood:
 				# Adorable sculpted resting folded hoodie hood at the nape + twin knotted drawstrings at chest!
 				var hood_skin := func(_pos: Vector3) -> Array:
@@ -1115,8 +1152,9 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 				var u := lerpf(0.46, 0.90, float(r_i) / u_bod)
 				var sec := KittenBuilder.body_section(info, u)
 				var c: Vector3 = sec.center
-				var rx_s: float = float(sec.rx) + fur_b + 0.005
-				var ry_s: float = float(sec.ry) + fur_b + 0.005
+				var ease := fur_b + 0.004 + 0.002 * sin(PI * r_i / u_bod)
+				var rx_s: float = float(sec.rx) + ease
+				var ry_s: float = float(sec.ry) + ease
 				var row := PackedVector3Array()
 				for c_i in ang_s + 1:
 					var ang := TAU * float(c_i % ang_s) / ang_s
@@ -1130,7 +1168,7 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 			var wc: Vector3 = sec_w.center
 			var wrx: float = float(sec_w.rx) + fur_b + 0.006
 			var wry: float = float(sec_w.ry) + fur_b + 0.006
-			var segs_sk := 36
+			var segs_sk := 72
 			for r_i in 7:
 				var v := float(r_i) / 6.0
 				var u := lerpf(0.46, 0.06, v)
@@ -1139,13 +1177,16 @@ static func build_skinned_garment(item: Dictionary, _kitten: Kitten, fit: Dictio
 				var row := PackedVector3Array()
 				for c_i in segs_sk + 1:
 					var ang := TAU * float(c_i % segs_sk) / segs_sk
-					var pleat := sin(ang * 12.0) * 0.008 * v
+					var pleat := sin(ang * 10.0) * 0.006 * v
 					var rx_k: float = maxf(float(sec.rx) + fur_b + 0.008, wrx) + v * 0.048 + pleat
 					var ry_k: float = maxf(float(sec.ry) + fur_b + 0.008, wry) + v * 0.040 + pleat
 					row.append(Vector3(sin(ang) * rx_k, c.y + cos(ang) * ry_k, c.z))
 				sk_grid.append(row)
 			om.set_style(M.CLOTH, P.POLKA_DOTS, 7.0, b)
 			om.wing_sheet(sk_grid, a, b, true, 0.0045, 0.88)
+			om.set_style(M.SATIN_SILK, P.NONE, 6.0, a)
+			var hem: PackedVector3Array = sk_grid.back().slice(0, segs_sk)
+			om.tube_path(hem, _const_radii(segs_sk, 0.0035), 6, b, true)
 			# Satin waist sash + big sculpted back ribbon bow!
 			om.set_style(M.SATIN_SILK, P.NONE, 6.0, b)
 			var sash_pts := PackedVector3Array()

@@ -11,6 +11,7 @@ render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_back;
 varying vec4 v_mat;
 varying vec4 v_sec;
 varying vec3 v_local;
+varying float v_up;
 
 vec3 srgb_to_linear(vec3 c) {
 	return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c));
@@ -73,6 +74,7 @@ void vertex() {
 	v_mat = CUSTOM0;
 	v_sec = CUSTOM1;
 	v_local = VERTEX;
+	v_up = (MODEL_NORMAL_MATRIX * NORMAL).y;
 }
 
 void fragment() {
@@ -86,6 +88,9 @@ void fragment() {
 	float pat_metal = v_sec.a;
 
 	vec2 uv = UV;
+	// Fade the thread relief before a stitch becomes smaller than a pixel.
+	vec2 footprint = fwidth(uv * sc);
+	float detail = 1.0 - smoothstep(0.07, 0.25, max(footprint.x, footprint.y));
 	float rough = 0.80;
 	float metal = 0.0;
 	float spec = 0.30;
@@ -103,7 +108,7 @@ void fragment() {
 		float wu = sin(uv.x * sc * 12.0 + uv.y * sc * 6.0);
 		float wv = sin(uv.y * sc * 12.0 - uv.x * sc * 4.0);
 		float weave = wu * wv;
-		alb *= 1.0 + weave * 0.045;
+		alb *= 1.0 + weave * 0.07 * detail;
 		grad = vec2(cos(uv.x * sc * 12.0 + uv.y * sc * 6.0), cos(uv.y * sc * 12.0 - uv.x * sc * 4.0));
 		bump_str = 0.08;
 		rough = 0.80;
@@ -118,7 +123,7 @@ void fragment() {
 		float v_chev = abs(fract(u_w) - 0.5) * 2.0;
 		float stitch = sin(v_w * 6.2831853 + v_chev * 3.4);
 		float h_val = rib * 0.65 + stitch * 0.35;
-		alb *= mix(0.82, 1.07, h_val * 0.5 + 0.5);
+		alb *= 0.91 + 0.19 * h_val * detail;
 		float du = -sin(u_w * 6.2831853) * 0.9 + cos(v_w * 6.2831853 + v_chev * 3.4) * (fract(u_w) < 0.5 ? -0.45 : 0.45);
 		float dv = cos(v_w * 6.2831853 + v_chev * 3.4) * 0.55;
 		grad = vec2(du, dv);
@@ -310,12 +315,28 @@ void fragment() {
 		emi += alb * glow;
 	}
 
-	NORMAL = perturb(NORMAL, TANGENT, BINORMAL, grad, bump_str);
-	ALBEDO = alb * ao;
-	EMISSION = emi;
+	// Cool bounce in the folds and warm light on the crown of a form. This
+	// follows the actual surface even when the kitten rolls onto her side.
+	float top = smoothstep(-0.65, 0.85, v_up);
+	vec3 dye = mix(vec3(0.48, 0.51, 0.69), vec3(0.97, 0.90, 0.87), top);
+	NORMAL = perturb(NORMAL, TANGENT, BINORMAL, grad, bump_str * detail);
+	if (mat == 4 || mat == 5 || mat == 6 || metal > 0.6) {
+		// Broad reflected sky and a narrow warm highlight on polished edges.
+		vec3 ray = reflect(-VIEW, NORMAL);
+		float horizon = ray.y + 0.18 * ray.x;
+		float ribbon = 1.0 - smoothstep(0.03, 0.16, abs(horizon - 0.34));
+		float bounce = 1.0 - smoothstep(0.0, 0.23, abs(horizon + 0.67));
+		emi += (alb + vec3(0.15)) * (0.09 + metal * 0.46)
+			* (vec3(1.0, 0.92, 0.74) * ribbon + vec3(0.33, 0.51, 0.79) * bounce);
+	} else if (mat == 2 || mat == 9) {
+		float sheen = pow(1.0 - abs(ndotv - 0.34), 5.0);
+		emi += sheen * (alb + vec3(0.09)) * (0.1 + 0.24 * top);
+	}
+	ALBEDO = alb * dye * ao;
+	EMISSION = emi * ao * 0.82;
 	ROUGHNESS = clamp(rough, 0.05, 0.98);
 	METALLIC = clamp(metal, 0.0, 1.0);
-	SPECULAR = spec;
-	RIM = rim;
+	SPECULAR = spec * 0.82;
+	RIM = rim * 0.50;
 	RIM_TINT = rim_tint;
 }
