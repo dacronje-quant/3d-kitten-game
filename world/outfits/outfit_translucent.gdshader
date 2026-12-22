@@ -42,34 +42,25 @@ void fragment() {
 	float spec = 0.9;
 	vec3 emi = vec3(0.0);
 
-	if (style == 0) {
-		// CLEAR_LENS: crystal-clear optical glass with diagonal cartoon sheen
-		float d1 = abs((uv.x * 0.72 + uv.y * 0.72) - 0.88);
-		float d2 = abs((uv.x * 0.72 + uv.y * 0.72) - 0.68);
-		float glint1 = 1.0 - smoothstep(0.03, 0.09, d1);
-		float glint2 = (1.0 - smoothstep(0.012, 0.04, d2)) * 0.55;
-		float gleam = clamp(glint1 + glint2, 0.0, 1.0);
-		alb = mix(alb, vec3(1.0), gleam * 0.88 + fresnel * 0.35);
-		alpha = clamp(0.11 + fresnel * 0.26 + gleam * 0.50, 0.08, 0.75);
-		emi = vec3(0.95, 0.98, 1.0) * gleam * 0.42;
-		rough = 0.04;
-		spec = 1.0;
-	} else if (style == 1) {
-		// SUNGLASSES_LENS: polarized vertical gradient dark tint + sky sheen
-		float grad_y = clamp(uv.y, 0.0, 1.0);
-		vec3 top_c = alb * 0.65;
-		vec3 bot_c = mix(alb, sec, 0.35);
-		vec3 col = mix(bot_c, top_c, grad_y);
-		float d1 = abs((uv.x * 0.75 + uv.y * 0.68) - 0.92);
-		float d2 = abs((uv.x * 0.75 + uv.y * 0.68) - 0.70);
-		float gleam = clamp((1.0 - smoothstep(0.035, 0.11, d1)) + (1.0 - smoothstep(0.015, 0.045, d2)) * 0.5, 0.0, 1.0);
-		vec3 sky_tint = mix(vec3(0.75, 0.90, 1.0), sec, 0.35);
-		alb = mix(col, sky_tint, gleam * 0.72 + fresnel * 0.35);
-		alpha = clamp(mix(0.60, 0.78, grad_y) + gleam * 0.16, 0.55, 0.92);
-		emi = sky_tint * gleam * 0.38;
-		rough = 0.05;
-		metal = 0.22;
-		spec = 1.0;
+	if (style <= 1) {
+		// The curved reflection sits high on the lens, clear of the pupil.
+		vec2 q = (uv - vec2(0.5)) * 2.0;
+		float band = q.y + 0.38 * q.x * q.x - 0.17 * q.x;
+		float window = (1.0 - smoothstep(0.04, 0.12, abs(band - 0.62)))
+			* (1.0 - smoothstep(0.12, 0.55, abs(q.x + 0.34)));
+		float edge = smoothstep(0.60, 0.92, length(q));
+		vec3 sky = vec3(0.59, 0.84, 1.0);
+		if (style == 0) {
+			alb = mix(alb, sky, edge * 0.6);
+			alpha = 0.035 + 0.10 * edge + 0.30 * window + fresnel * 0.12;
+		} else {
+			alb = mix(mix(alb, sec, 0.16), alb * 0.36, smoothstep(0.14, 0.82, uv.y));
+			alpha = mix(0.59, 0.88, uv.y);
+			metal = 0.17;
+		}
+		emi = sky * (window * 0.38 + edge * 0.055);
+		rough = 0.19;
+		spec = 0.34;
 	} else if (style == 2) {
 		// FAIRY_WING: iridescent gossamer membrane with glowing procedural veins
 		vec2 rel = vec2(uv.x, (uv.y - 0.5) * 1.45);
@@ -90,9 +81,9 @@ void fragment() {
 		alb = mix(base_c, irid, 0.12 + fresnel * 0.22);
 		alb = mix(alb, pale, clamp(vein * 0.7 + edge * 0.45, 0.0, 1.0));
 		alpha = clamp(0.62 + vein * 0.26 + edge * 0.22 + fresnel * 0.12, 0.5, 0.92);
-		emi = alb * (0.2 + vein * 0.3 + edge * 0.2 + glow * 0.22) + vec3(1.0, 0.98, 0.92) * spark * 1.2;
-		rough = 0.14;
-		spec = 0.92;
+		emi = alb * (0.05 + vein * 0.17 + edge * 0.18 + glow * 0.11) + vec3(1.0, 0.98, 0.92) * spark * 1.2;
+		rough = 0.27;
+		spec = 0.56;
 	} else if (style == 3) {
 		// TULLE: sheer criss-cross mesh net fabric with sparkly glitter
 		vec2 mp = uv * vec2(sc * 4.5, sc * 2.8);
@@ -107,9 +98,19 @@ void fragment() {
 		alb = mix(alb, sec, hem * 0.65);
 		alb = mix(alb, vec3(1.0), glitter * 0.6);
 		alpha = clamp(0.34 + thread * 0.28 + waist * 0.42 + hem * 0.34 + fresnel * 0.18, 0.28, 0.88);
-		emi = vec3(1.0, 0.96, 1.0) * glitter * 0.9 + alb * 0.08;
+		emi = vec3(1.0, 0.96, 1.0) * glitter * 0.42 + alb * 0.08;
 		rough = 0.35;
 		spec = 0.65;
+	} else if (style == 5) {
+		// A continuous outline and a high reflection keep the helmet visible
+		// against white inventory cards without clouding the kitten's face.
+		float ring = smoothstep(0.18, 0.92, fresnel);
+		float glint = smoothstep(0.945, 0.985, dot(NORMAL, normalize(vec3(-0.45, 0.73, 0.52))));
+		alb = mix(vec3(0.33, 0.66, 0.90), vec3(0.09, 0.35, 0.68), ring);
+		emi = vec3(0.8, 0.94, 1.0) * (0.6 * glint + 0.12 * ring);
+		alpha = 0.059 + 0.56 * ring + 0.28 * glint;
+		spec = 0.4;
+		rough = 0.23;
 	} else {
 		// HALO_AURA (4): soft glowing aura / thruster plasma core
 		float edge_fade = sin(clamp(uv.y, 0.0, 1.0) * 3.1415926);
@@ -120,7 +121,7 @@ void fragment() {
 		spec = 0.40;
 	}
 
-	ALBEDO = alb * ao;
+	ALBEDO = alb * ao * vec3(0.79, 0.81, 0.91);
 	EMISSION = emi;
 	ALPHA = alpha;
 	ROUGHNESS = rough;

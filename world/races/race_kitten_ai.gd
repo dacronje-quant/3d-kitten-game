@@ -81,7 +81,7 @@ func setup(spec: Dictionary, start_pos: Vector3, start_lane: float, seed_val: in
 	position = start_pos
 	_side = 1.0 if _rng.randf() < 0.5 else -1.0
 	match tier:
-		0: _speed_base = _rng.randf_range(5.05, 5.40)
+		0: _speed_base = _rng.randf_range(5.30, 5.65)
 		1: _speed_base = _rng.randf_range(4.55, 4.95)
 		_: _speed_base = _rng.randf_range(4.10, 4.50)
 
@@ -185,6 +185,12 @@ func _drive(delta: float, wish: Vector3) -> void:
 			var plat := _ground as ClimbPlatform
 			if plat and plat.style == ClimbPlatform.Style.CONVEYOR:
 				gp += plat.global_basis * Vector3(plat.push.x, 0.0, plat.push.z) * delta
+			elif plat and plat.style == ClimbPlatform.Style.SPINNER:
+				var rel := Vector2(gp.x - plat.global_position.x, gp.z - plat.global_position.z)
+				var spin_dir := 1.0 if plat.color_seed % 2 == 0 else -1.0
+				var rot := rel.rotated(spin_dir * 0.9 * delta)
+				gp.x = plat.global_position.x + rot.x
+				gp.z = plat.global_position.z + rot.y
 	if not _grounded:
 		_vy = maxf(_vy - GRAV * delta, -24.0)
 		gp.y += _vy * delta
@@ -198,7 +204,32 @@ func _drive(delta: float, wish: Vector3) -> void:
 				else:
 					_vy = 0.0
 					_grounded = true
+	if not finished and not eliminated:
+		var sep := _separate_from_rivals(delta, gp)
+		gp.x += sep.x
+		gp.z += sep.z
 	global_position = gp
+
+
+func _separate_from_rivals(delta: float, gp: Vector3) -> Vector3:
+	var parent := get_parent()
+	if parent == null:
+		return Vector3.ZERO
+	var push := Vector3.ZERO
+	for ch in parent.get_children():
+		if ch == self or not (ch is RaceKittenAI):
+			continue
+		var other := ch as RaceKittenAI
+		if other.eliminated or not other.visible:
+			continue
+		var diff := gp - other.global_position
+		if absf(diff.y) > 0.85:
+			continue
+		diff.y = 0.0
+		var d := diff.length()
+		if d > 0.001 and d < 0.62:
+			push += (diff / d) * (0.62 - d) * 1.8
+	return push * delta
 
 
 func _jump(v: float) -> void:
@@ -294,7 +325,7 @@ func _eff_speed(player_prog: float, race_time: float) -> float:
 		var slow := lerpf(0.30, 0.85, smoothstep(55.0, 95.0, race_time))
 		rubber = lerpf(1.0, slow, smoothstep(0.0, 0.12, gap))
 	elif tier < 2:
-		rubber = lerpf(1.0, 1.12, smoothstep(0.04, 0.25, -gap))
+		rubber = lerpf(1.0, 1.18, smoothstep(0.04, 0.25, -gap))
 	return _speed_base * easy * rubber
 
 
@@ -325,6 +356,13 @@ func tick_run(delta: float, data: Dictionary, course_len: float, player_prog: fl
 	var scales: Array = data.get("lane_scale", [])
 	var lane := lane_offset * (float(scales[_wp_idx]) if _wp_idx < scales.size() else 1.0)
 	var spd := _eff_speed(player_prog, race_time)
+	for bz_n in data.get("boosts", []):
+		var bz := bz_n as RaceObstacles.RaceZone
+		if bz == null or not is_instance_valid(bz):
+			continue
+		var bl := bz.to_local(global_position)
+		if absf(bl.x) <= bz.zone_size.x * 0.5 and absf(bl.z) <= bz.zone_size.z * 0.5 and bl.y >= -0.4 and bl.y <= 1.8:
+			spd += bz.boost_power * 0.7
 	# Aim a few metres ahead on her lane, so she weaves back after a dodge.
 	var prev := wps[_wp_idx - 1] if _wp_idx > 0 else Vector3(0.0, 0.0, 3.0)
 	var look := clampf((position.z - 4.5 - prev.z) / minf(wp.z - prev.z, -0.1), 0.0, 1.0)
@@ -363,33 +401,51 @@ func _steer_doors(data: Dictionary, aim_x: float) -> float:
 			continue
 		var dz := position.z - row.position.z
 		if dz > 0.5 and dz < 6.5:
-			# Goofy cats (and now and then the others) try a solid door first.
 			var key := row.get_instance_id()
-			return row.pick_door_x(position.x + lane_offset * 0.4, _will_dodge(key))
+			return row.pick_door_x_honest(position.x + lane_offset * 0.4, tier == 0 and dz < 4.0 and _will_dodge(key))
 		if absf(dz) <= 0.5:
 			var i := row.door_at(position.x)
 			if i >= 0:
 				if bool(row.doors[i].is_real):
 					row.break_door(i)
 				elif _tumble_t <= 0.0:
+					row.doors[i]["known"] = true
 					_dodge[row.get_instance_id()] = true
 					row.doors[i].wobble = 1.0
 					apply_knockback(Vector3(0.0, 4.0, 4.5))
 	return aim_x
 
 
-## Tip-Toe tiles: the others follow the lit path, goofy cats guess.
+## Tip-Toe tiles: follow revealed safe tiles, otherwise hesitate & guess honestly.
 func _steer_tiles(data: Dictionary, aim_x: float) -> float:
 	var grid := data.get("tip_grid") as RaceObstacles.RaceTileGrid
 	if grid == null or not is_instance_valid(grid):
 		return aim_x
-	var x := grid.path_x_at(position.z - 1.3)
-	if is_nan(x):
+	var tz := position.z - 1.3
+	var r := grid.row_at(tz)
+	if r < 0 or r >= grid.rows:
 		return aim_x
-	var key := grid.get_instance_id() + grid.row_at(position.z - 1.3)
-	if not _will_dodge(key) and tier == 2:
-		return grid.position.x + lane_offset
-	return x
+	var rx := grid.revealed_x_at(tz)
+	if not is_nan(rx):
+		return rx
+	var path_x := grid.path_x_at(tz)
+	if is_nan(path_x):
+		return aim_x
+	var key := grid.get_instance_id() + r
+	if not _dodge.has(key):
+		var guess_real: float = [0.60, 0.48, 0.35][tier]
+		_dodge[key] = _rng.randf() < guess_real
+		if tier == 0 and _wait_t <= 0.0:
+			_wait_t = _rng.randf_range(0.08, 0.22)
+	if bool(_dodge[key]):
+		return path_x
+	var cands: Array[float] = []
+	for t in grid.tiles:
+		if int(t.get("row", -1)) == r and int(t.state) == 0:
+			cands.append(grid.position.x + (t.pos as Vector3).x)
+	if not cands.is_empty():
+		return cands[absi(key + int(get_instance_id())) % cands.size()]
+	return grid.position.x + lane_offset
 
 
 ## Sliding walls: go for a gap, and wait for it to sink. True while she waits.
@@ -411,20 +467,22 @@ func _mind_gates(data: Dictionary) -> bool:
 
 func _dodge_hazards(data: Dictionary, dir: Vector3) -> Vector3:
 	var gp := global_position
+	var parent_pos := (get_parent() as Node3D).global_position if get_parent() is Node3D else Vector3.ZERO
 	for b in data.get("bumpers", []):
 		var bump := b as RaceObstacles.RaceBumper
-		if bump == null:
+		if bump == null or not is_instance_valid(bump):
 			continue
-		var dz := position.z - bump.position.z
+		var bp := bump.global_position
+		var dz := gp.z - bp.z
 		if dz < -1.5 or dz > 7.0:
 			continue
 		var key := bump.get_instance_id()
 		match bump.mode:
 			RaceObstacles.RaceBumper.Mode.POST:
-				var dx := position.x - bump.position.x
+				var dx := gp.x - bp.x
 				if dz > -0.4 and dz < 3.4 and absf(dx) < bump.radius + 0.75 and _will_dodge(key):
 					dir = (dir + Vector3((signf(dx) if absf(dx) > 0.05 else _side) * 1.5, 0.0, 0.0)).normalized()
-				if Vector2(dx, dz).length() < bump.radius + 0.42 and gp.y < bump.global_position.y + bump.height:
+				if Vector2(dx, dz).length() < bump.radius + 0.42 and gp.y < bp.y + bump.height:
 					bump.poke()
 					apply_knockback(Vector3(dx, 0.0, dz).normalized() * 6.0 + Vector3.UP * 4.0)
 			RaceObstacles.RaceBumper.Mode.PENDULUM:
@@ -439,21 +497,21 @@ func _dodge_hazards(data: Dictionary, dir: Vector3) -> Vector3:
 					_jump(8.8)
 				var res := bump.check_bar_hit(gp)
 				if bool(res.hit):
-					apply_knockback(res.impulse as Vector3)
+					apply_knockback(bump.global_basis * (res.impulse as Vector3))
 	for r in data.get("rollers", []):
 		var rs := r as RaceObstacles.RaceRollerSpawner
-		if rs == null:
+		if rs == null or not is_instance_valid(rs):
 			continue
 		for i in rs.count:
-			var rp := rs.ball_position(i)
-			var dx := position.x - rp.x
-			var dz := position.z - rp.z
+			var rp := parent_pos + rs.ball_position(i)
+			var dx := gp.x - rp.x
+			var dz := gp.z - rp.z
 			if dz > 0.0 and dz < 6.0 and absf(dx) < rs.ball_radius + 0.7 and _will_dodge(rs.get_instance_id() + i + rs.trips(i) * 16):
 				var s := signf(dx) if absf(dx) > 0.05 else _side
 				if absf(position.x) > 4.0:
 					s = -signf(position.x)
 				dir = (dir + Vector3(s * 1.7, 0.0, 0.0)).normalized()
-			if (position + Vector3.UP * 0.45).distance_to(rp) < rs.ball_radius + 0.36:
+			if (gp + Vector3.UP * 0.45).distance_to(rp) < rs.ball_radius + 0.36:
 				apply_knockback(Vector3((1.0 if dx >= 0.0 else -1.0) * 4.6, 4.4, 2.6))
 	return dir
 
@@ -591,14 +649,15 @@ func tick_points(delta: float, data: Dictionary, target_pts: int, race_time: flo
 		return
 	var wp := wps[_wp_idx]
 	var aim_x := wp.x + lane_offset * 0.7
+	var parent_x := (get_parent() as Node3D).global_position.x if get_parent() is Node3D else 0.0
 	var rings: Array = data.get("rings", [])
 	for rg in rings:
 		var rz := rg as RaceObstacles.RaceZone
-		if rz == null:
+		if rz == null or not is_instance_valid(rz):
 			continue
-		var dz := position.z - rz.position.z
+		var dz := global_position.z - rz.global_position.z
 		if dz > 0.0 and dz < 10.0 and _wants_ring(rz, rings):
-			aim_x = rz.position.x
+			aim_x = rz.global_position.x - parent_x
 		var pts := rz.try_ai_score(self, _wants_ring(rz, rings))
 		if pts > 0:
 			score += pts
@@ -620,14 +679,14 @@ func tick_points(delta: float, data: Dictionary, target_pts: int, race_time: flo
 
 ## One ring per gate row, picked afresh each lap: contenders try the gold.
 func _wants_ring(rz: RaceObstacles.RaceZone, rings: Array) -> bool:
-	var row := int(roundf(rz.position.z))
+	var row := int(roundf(rz.global_position.z))
 	if not _ring_plan.has(row):
 		var picks: Array = []
 		for r in rings:
-			if int(roundf((r as Node3D).position.z)) == row:
+			if r is Node3D and int(roundf((r as Node3D).global_position.z)) == row:
 				picks.append(r)
 		var want: Object = null
-		if _rng.randf() < [0.56, 0.42, 0.28][tier] * _ring_luck:
+		if not picks.is_empty() and _rng.randf() < [0.56, 0.42, 0.28][tier] * _ring_luck:
 			want = picks[_rng.randi() % picks.size()]
 			if (want as RaceObstacles.RaceZone).points >= 5 and _rng.randf() > [0.75, 0.4, 0.2][tier]:
 				want = null
@@ -655,8 +714,12 @@ func tick_hex(delta: float, grid: RaceObstacles.RaceTileGrid, race_time: float, 
 		var tp: Vector3 = _hex_target.pos
 		if here.distance_to(Vector2(tp.x, tp.z)) < 0.45:
 			stale = true
-			# Sit tight till the tile starts to go (goofy cats daydream too long).
-			_hex_pause = _rng.randf_range(0.10, 0.34) + (0.22 if tier == 2 and _rng.randf() < 0.35 else 0.0)
+			if tier == 0:
+				_hex_pause = _rng.randf_range(0.20, 0.34)
+			elif tier == 1:
+				_hex_pause = _rng.randf_range(0.10, 0.24)
+			else:
+				_hex_pause = _rng.randf_range(0.0, 0.08)
 	if stale:
 		_hex_target = _pick_hex(grid, layer, here)
 	var dir := Vector3.ZERO
@@ -677,12 +740,13 @@ func tick_hex(delta: float, grid: RaceObstacles.RaceTileGrid, race_time: float, 
 func _pick_hex(grid: RaceObstacles.RaceTileGrid, layer: int, here: Vector2) -> Dictionary:
 	var best: Dictionary = {}
 	var best_s := -INF
-	for t in grid.tiles:
-		if int(t.layer) != layer or int(t.state) != 0:
+	var max_d := 9.5 if tier == 0 else 7.0
+	for t in grid.tiles_in_layer(layer):
+		if int(t.state) != 0:
 			continue
 		var tp: Vector3 = t.pos
 		var d := here.distance_to(Vector2(tp.x, tp.z))
-		if d > 7.0:
+		if d > max_d:
 			continue
 		# Close by, with plenty of floor left round it. Goofy cats hardly look.
 		var s := -d * 1.5 + _rng.randf() * (1.0 + float(tier) * 1.8)
@@ -721,6 +785,12 @@ func tick_showdown(delta: float, stage: RaceObstacles.RaceTileGrid,
 	if sweeper:
 		# One decision per pass of the bar; the faster it spins, the more slip up.
 		var t := sweeper.time_to_bar(global_position)
+		if sweeper.has_upper_bar and tier < 2 and t < 0.6:
+			var sl := sweeper.to_local(global_position)
+			var phi := atan2(sl.z, sl.x)
+			if absf(wrapf(sweeper.upper_angle() - phi, -PI, PI)) < 0.55:
+				var tang := Vector3(-sin(phi), 0.0, cos(phi)) * signf(sweeper.spin_speed)
+				dir = (dir * 0.4 + tang).normalized()
 		var near := t < 0.75
 		if near and not _bar_near:
 			var miss: float = [0.035, 0.085, 0.17][tier]

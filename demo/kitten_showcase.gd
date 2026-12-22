@@ -580,6 +580,7 @@ func _build_maker() -> void:
 					_place_label(focus))
 				row.add_child(edit)
 			_:
+				row.free()
 				continue
 		_maker_box.add_child(row)
 

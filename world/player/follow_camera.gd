@@ -34,6 +34,10 @@ var camera: Camera3D
 var indoor := 0
 ## Extra distance while riding (the dolphin pulls the camera back).
 var ride_distance := 0.0
+## Optional camera pitch override while inside a Paw Prix race (NAN = default).
+var race_pitch := NAN
+## Extra camera distance while inside a Paw Prix race.
+var race_distance := 0.0
 ## Extra FOV applied during rides, boosts, or cannon flights.
 var fov_boost := 0.0
 ## The wardrobe (outdoors): swing round to her front, close up, with her a
@@ -269,6 +273,8 @@ func _process(delta: float) -> void:
 			# Up: a little more sky. Down: the spot she is coming down to.
 			var tilt := -0.24 if target.velocity.y > 1.0 else lerpf(-0.30, -0.50, clampf(-target.velocity.y / 4.0, 0.0, 1.0))
 			pitch = lerpf(pitch, tilt, 1.0 - exp(-delta * 0.9))
+		elif not is_nan(race_pitch) and is_nan(hint):
+			pitch = lerpf(pitch, race_pitch, 1.0 - exp(-delta * 2.5))
 		_swing = lerpf(_swing, swing, 1.0 - exp(-delta * 9.0))
 		yaw += _swing * delta
 	if _manual_timer > 0.0 or showcase or indoor > 0 or _recenter_t > 0.0 or _vista_timer > 0.0:
@@ -401,7 +407,7 @@ func _place() -> void:
 func _apply() -> void:
 	rotation = Vector3(pitch, yaw, 0.0)
 	if _vista_timer <= 0.0:
-		var want := minf(distance, 2.85) if indoor > 0 else distance + ride_distance + 0.8 * _fly
+		var want := minf(distance, 2.85) if indoor > 0 else distance + ride_distance + race_distance + 0.8 * _fly
 		if showcase:
 			want = showcase_distance
 		var dt := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()

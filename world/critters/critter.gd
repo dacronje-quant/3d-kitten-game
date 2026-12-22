@@ -85,6 +85,8 @@ var _shadow_turn := 0.0
 static var _note_mesh: ArrayMesh
 const SHADOW_SHADER := preload("res://world/critters/critter_shadow.gdshader")
 static var _shadow_mat: ShaderMaterial
+var _fluffy := false
+var _fluff_wait := 0.0
 
 
 func _ready() -> void:
@@ -279,6 +281,10 @@ func _process(delta: float) -> void:
 	_hello_cd -= delta
 	_excite = maxf(0.0, _excite - delta)
 	_animate()
+	_fluff_wait -= delta
+	if _fluff_wait <= 0.0:
+		_fluff_wait = 0.2
+		_groom()
 	match state:
 		State.HIDING:
 			_seek(delta, d)
@@ -288,6 +294,20 @@ func _process(delta: float) -> void:
 			_friend(d)
 	if _shadow:
 		_follow_shadow()
+
+
+## Its fluff is only drawn while it's near enough to see: every layer costs a little. The
+## fur itself gets shorter with the distance, so there is nothing to see of the change.
+func _groom() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var lens := tan(deg_to_rad(cam.fov) * 0.5)
+	var far := cam.global_position.distance_to(global_position) * lens / maxf(float(model.get_meta("scale", 1.0)), 0.01)
+	var near := far < (9.5 if _fluffy else 8.5) and visible
+	if near != _fluffy:
+		_fluffy = near
+		CritterKit.fluff_up(model, near)
 
 
 func _now() -> float:
@@ -500,7 +520,7 @@ func _become_friend() -> void:
 		_pet = CritterPet.new()
 		_pet.critter = self
 		_pet.zone_radius = 0.9 + float(info.get("size", 0.5)) * 0.45
-		_pet.prompt_height = _height + 0.6
+		_pet.prompt_height = _lift + _height + 0.6
 		add_child(_pet)
 
 

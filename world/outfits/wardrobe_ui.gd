@@ -1,18 +1,19 @@
 class_name WardrobeUI
 extends Control
-## Crisp Storybook Glass Wardrobe screen:
-## - Frosted rounded cream panel with smooth slide-in entrance
-## - Glossy circular category tabs with active glow halo
-## - Pixel-perfect clipped grid with smooth inertia scrolling & scroll indicator
-## - Rounded rarity cards, golden equipped ring, item name footer & Edit Cat pill.
+## Picture tabs and a scrolling collection beside the live kitten preview.
+## Drawing and hit testing use the same rectangles, including during scrolling.
 
 signal closed
 signal edit_cat_requested
 
-const TAB_R := 31.0
+const TABS := ["Hats", "Face", "Mouth", "Neck", "Back", "Paws", "Coats"]
+const INK := Color("343051")
+const TEAL := Color("0e9989")
+const GRID_TOP := 184.0
 const CHIP := 112.0
 const GAP := 14.0
-const FOOTER_H := 70.0
+const ROW_GAP := 10.0
+const FOOTER_H := 88.0
 
 var slot := 0
 var _scroll := 0.0
@@ -23,6 +24,7 @@ var _dragging := false
 var _moved := 0.0
 var _grid_clip: _WardrobeGridClip
 var _icon_version := -1
+var _was_fading := false
 
 const TAB_ITEMS := ["crown_golden", "heart_glasses_cherry", "lollipop_rainbow", "bow_tie_cherry", "butterfly_wings_sunny", "sneakers_cherry", "coat_rainbow"]
 const TAB_COLS := [Color(1.0, 0.56, 0.72), Color(0.40, 0.72, 1.0), Color(1.0, 0.70, 0.34), Color(0.66, 0.52, 1.0), Color(0.34, 0.80, 0.62), Color(0.98, 0.48, 0.54), Color(0.36, 0.66, 0.96)]
@@ -63,6 +65,7 @@ func _on_outfit_changed() -> void:
 func _fit() -> void:
 	position = Vector2.ZERO
 	size = get_viewport().get_visible_rect().size
+	_scroll = clampf(_scroll, 0.0, _max_scroll())
 	_sync_clip_rect()
 	queue_redraw()
 	if _grid_clip:
@@ -75,7 +78,7 @@ func panel_rect() -> Rect2:
 
 func _grid_rect() -> Rect2:
 	var r := panel_rect()
-	return Rect2(r.position + Vector2(22, 114), Vector2(r.size.x - 44, r.size.y - 114 - FOOTER_H - 10))
+	return Rect2(r.position + Vector2(19, GRID_TOP), Vector2(r.size.x - 38, r.size.y - GRID_TOP - FOOTER_H))
 
 
 func _sync_clip_rect() -> void:
@@ -87,12 +90,14 @@ func _sync_clip_rect() -> void:
 	_grid_clip.size = gr.size
 
 
-func _tab_center(i: int) -> Vector2:
+func _tab_rect(i: int) -> Rect2:
 	var r := panel_rect()
-	var count := OutfitCatalog.SLOT_NAMES.size()
-	var usable := r.size.x - 112.0
-	var step := minf(TAB_R * 2.0 + 12.0, usable / float(count))
-	return r.position + Vector2(24.0 + TAB_R + i * step, 56.0)
+	var step := (r.size.x - 40.0) / TABS.size()
+	return Rect2(r.position + Vector2(24.0 + i * step, 78.0), Vector2(step - 8.0, 94.0))
+
+
+func _tab_center(i: int) -> Vector2:
+	return _tab_rect(i).get_center()
 
 
 func _close_center() -> Vector2:
@@ -102,7 +107,7 @@ func _close_center() -> Vector2:
 
 func _edit_cat_rect() -> Rect2:
 	var r := panel_rect()
-	return Rect2(Vector2(r.end.x - 200.0, r.end.y - 74.0), Vector2(172.0, 50.0))
+	return Rect2(Vector2(r.end.x - 207.0, r.end.y - 76.0), Vector2(182.0, 56.0))
 
 
 func _columns() -> int:
@@ -123,16 +128,23 @@ func _slot_items() -> Array[String]:
 	return out
 
 
+## Show whole rows at rest. Taller screens get more rows at the same touch size.
+func _row_pitch() -> float:
+	var usable := _grid_rect().size.y - 16.0 + ROW_GAP
+	return usable / maxf(1, roundf(usable / (CHIP + 4.0)))
+
+
 func _chip_local_rect(i: int) -> Rect2:
 	var cols := _columns()
-	var o := Vector2(8.0 + (i % cols) * (CHIP + GAP), 8.0 + (i / cols) * (CHIP + GAP) - _scroll)
-	return Rect2(o, Vector2(CHIP, CHIP))
+	var left := (_grid_rect().size.x - 10.0 - cols * (CHIP + GAP) + GAP) * 0.5
+	var o := Vector2(left + (i % cols) * (CHIP + GAP), 8.0 + (i / cols) * _row_pitch() - _scroll)
+	return Rect2(o, Vector2(CHIP, _row_pitch() - ROW_GAP))
 
 
 func _max_scroll() -> float:
 	var rows := ceili(float(_slot_items().size()) / _columns())
 	var view_h := _grid_rect().size.y
-	return maxf(0.0, 16.0 + rows * (CHIP + GAP) - view_h)
+	return maxf(0.0, 16.0 + rows * _row_pitch() - ROW_GAP - view_h)
 
 
 func _process(delta: float) -> void:
@@ -146,9 +158,13 @@ func _process(delta: float) -> void:
 		if _scroll <= 0.0 or _scroll >= _max_scroll():
 			_scroll_vel = 0.0
 		dirty = true
-	if OutfitIcons.version != _icon_version or OutfitIcons.fading():
+	# Draw the fully opaque frame even if a slow device skipped over the
+	# end of a coat portrait's fade.
+	var fading := OutfitIcons.fading()
+	if OutfitIcons.version != _icon_version or fading or _was_fading:
 		_icon_version = OutfitIcons.version
 		dirty = true
+	_was_fading = fading
 	if dirty:
 		_sync_clip_rect()
 		queue_redraw()
@@ -174,7 +190,7 @@ func _input(event: InputEvent) -> void:
 		released = not event.pressed
 	elif event is InputEventMouseButton and event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		if panel_rect().has_point(event.position):
-			var step := (CHIP + GAP) * 0.55
+			var step := _row_pitch()
 			_scroll = clampf(_scroll + (-step if event.button_index == MOUSE_BUTTON_WHEEL_UP else step), 0.0, _max_scroll())
 			_scroll_vel = 0.0
 			queue_redraw()
@@ -217,7 +233,7 @@ func _tap(p: Vector2) -> void:
 		edit_cat_requested.emit()
 		return
 	for i in OutfitCatalog.SLOT_NAMES.size():
-		if p.distance_to(_tab_center(i)) < TAB_R * 1.15:
+		if _tab_rect(i).grow(3.0).has_point(p):
 			slot = i
 			_scroll = 0.0
 			_scroll_vel = 0.0
@@ -232,6 +248,8 @@ func _tap(p: Vector2) -> void:
 		return
 	var local_p := p - gr.position
 	var list := _slot_items()
+	if list.size() == 1 and not Game.equipped.has(OutfitCatalog.SLOT_NAMES[slot]):
+		return
 	for i in list.size():
 		if _chip_local_rect(i).has_point(local_p):
 			if list[i] == "":
@@ -249,90 +267,128 @@ func _draw() -> void:
 	var slide := (1.0 - UiTheme.ease_out_back(_open_t)) * -42.0
 	draw_set_transform(Vector2(slide, 0.0), 0.0, Vector2.ONE)
 	var r := panel_rect()
-	UiTheme.draw_story_rect(self, r, Color(1.0, 0.96, 0.97), Color(1.0, 0.60, 0.76), 40, 12.0, {
-		"border_w": 5, "shadow": 26, "stitch": Color(0.96, 0.56, 0.72, 0.45), "stitch_inset": 11.0,
-		"dots": Color(0.96, 0.56, 0.72, 0.07)})
+	UiTheme.draw_story_rect(self, r, Color("fff9ed"), Color("fffefa"), 40, 9.0,
+		{"border_w": 5, "shadow": 23, "lip": Color("c5b6d8"), "sheen": 0.0})
+	var font := UiTheme.font_bold()
+	var hook := r.position + Vector2(52, 38)
+	draw_arc(hook - Vector2(0, 7), 8, PI, TAU + PI * 0.5, 22, TEAL, 5.0, true)
+	draw_polyline(PackedVector2Array([hook + Vector2(0, 1), hook + Vector2(-23, 15),
+		hook + Vector2(23, 15), hook + Vector2(0, 1)]), TEAL, 5.0, true)
+	_draw_star4(self, hook + Vector2(18, -9), 8.0, Color("ffae3a"))
+	draw_string(font, r.position + Vector2(90, 55), "Wardrobe", HORIZONTAL_ALIGNMENT_LEFT, -1, 42, INK)
+	var count := "%d / %d" % [Game.owned.size(), OutfitCatalog.count()]
+	var capsule := Rect2(r.end.x - 258, r.position.y + 21, 160, 43)
+	UiTheme.draw_glass_rect(self, capsule, Color("eee6fc"), Color("ddd2f4"), 22, 0, 2)
+	_draw_star4(self, capsule.position + Vector2(23, 21), 11, Color("8765c7"))
+	draw_string(font, capsule.position + Vector2(36, 30), count, HORIZONTAL_ALIGNMENT_CENTER, 112, 23, INK)
+	UiTheme.draw_close(self, _close_center(), 28.0)
 
-	# Category tabs (7 slots: Hat, Face, Mouth, Neck, Back, Paws, Coat).
-	for i in OutfitCatalog.SLOT_NAMES.size():
-		var c := _tab_center(i)
+	for i in TABS.size():
+		var tab := _tab_rect(i)
 		var active := i == slot
-		var fill: Color = TAB_COLS[i] if active else (TAB_COLS[i] as Color).lerp(Color.WHITE, 0.66)
-		UiTheme.draw_gloss_circle(self, c, TAB_R * (1.08 if active else 1.0), fill, UiTheme.GOLD if active else Color.WHITE, false, 0.6 if active else 0.0)
-		# A real piece of that kind of outfit on each tab.
+		var fill := (TAB_COLS[i] as Color).lerp(Color.WHITE, 0.42 if active else 0.78)
+		UiTheme.draw_story_rect(self, tab, fill, INK if active else Color.WHITE, 21, 5.0,
+			{"border_w": 3 if active else 2, "shadow": 4 if active else 0, "sheen": 0.07})
+		var c := _tab_center(i) - Vector2(0, 14)
 		var pic := OutfitIcons.icon(TAB_ITEMS[i])
 		if pic:
-			var side := TAB_R * (1.86 if active else 1.62)
-			draw_texture_rect(pic, Rect2(c - Vector2(side, side) * 0.5 + Vector2(0, 2), Vector2(side, side)), false, Color(0.20, 0.06, 0.26, 0.28))
-			draw_texture_rect(pic, Rect2(c - Vector2(side, side) * 0.5 - Vector2(0, 1), Vector2(side, side)), false)
+			_picture(self, pic, c, 59.0 if active else 54.0)
 		else:
-			draw_slot_icon(self, i, c, 0.68, [Color(0.54, 0.28, 0.48) if not active else Color.WHITE, Color(1, 1, 1)], "coat" if i == OutfitCatalog.Slot.COAT else "")
+			draw_slot_icon(self, i, c, 0.62, [INK, Color.WHITE], "coat" if i == OutfitCatalog.Slot.COAT else "")
+		draw_string(font, tab.position + Vector2(2, 79), TABS[i], HORIZONTAL_ALIGNMENT_CENTER, tab.size.x - 4, 19, INK)
 
-	# Close X button.
-	var cc := _close_center()
-	UiTheme.draw_close(self, cc, 30.0)
-
-	# Subtle recessed grid backdrop.
 	var gr := _grid_rect()
-	UiTheme.draw_story_rect(self, gr, Color(0.96, 0.84, 0.91), Color.WHITE, 24, 0.0, {"border_w": 4, "shadow": 0, "sheen": 0.0})
-	StoryBox._shade(get_canvas_item(), gr.grow(-4.0), 20.0, Color(0.40, 0.10, 0.30, 0.16), Color(0.40, 0.10, 0.30, 0.0), 0.0, 0.08)
-
-	# Thin scrollbar thumb if scrollable.
+	UiTheme.draw_glass_rect(self, gr, Color("e5def4"), Color("d7cde9"), 23, 0, 2)
 	var max_s := _max_scroll()
 	if max_s > 4.0:
-		var thumb_h := clampf(gr.size.y * (gr.size.y / (gr.size.y + max_s)), 36.0, gr.size.y - 24.0)
-		var ty := gr.position.y + 8.0 + (_scroll / max_s) * (gr.size.y - thumb_h - 16.0)
-		UiTheme.draw_glass_rect(self, Rect2(Vector2(gr.end.x - 10.0, ty), Vector2(7.0, thumb_h)), Color(0.98, 0.52, 0.70, 0.9), Color(1, 1, 1, 0.9), 4, 0, 1)
+		var track := Rect2(gr.end.x - 13, gr.position.y + 18, 7, gr.size.y - 36)
+		var thumb_h := maxf(36.0, track.size.y * gr.size.y / (gr.size.y + max_s))
+		var ty := track.position.y + (_scroll / max_s) * (track.size.y - thumb_h)
+		UiTheme.draw_glass_rect(self, track, Color("d1c4e6"), Color.TRANSPARENT, 4, 0, 0)
+		UiTheme.draw_glass_rect(self, Rect2(track.position.x, ty, 7, thumb_h), Color("8c73be"), Color.TRANSPARENT, 4, 0, 0)
 
-	# Footer: how many she has, and the way to change her cat.
-	var count_txt := "%d / %d" % [Game.owned.size(), OutfitCatalog.count()]
-	UiTheme.draw_puffy(self, Vector2(r.position.x + 28, r.end.y - 34), count_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color(1.0, 0.58, 0.74), Color(0.54, 0.12, 0.36), {"sticker": true, "shadow": 0.08})
-
+	var id: String = Game.equipped.get(OutfitCatalog.SLOT_NAMES[slot], "")
+	var item := OutfitCatalog.get_item(id)
+	var name_text := str(item.get("name", "Nothing worn"))
 	var er := _edit_cat_rect()
-	UiTheme.draw_story_rect(self, er, UiTheme.CORAL, Color.WHITE, 24, 7.0, {"border_w": 4, "shadow": 8})
-	# "Change my cat": a cat and a pencil.
-	var ec := er.get_center() - Vector2(0, 4)
-	KidUi.draw_icon(self, "cat", ec + Vector2(-26, 0), 21.0, Color.WHITE)
-	KidUi.draw_icon(self, "pencil", ec + Vector2(28, 1), 18.0, Color(1.0, 0.86, 0.40))
+	var swatch := Vector2(r.position.x + 48, er.get_center().y - 2)
+	if not item.is_empty():
+		draw_circle(swatch, 16, INK, true, -1, true)
+		draw_circle(swatch, 13, Color.WHITE, true, -1, true)
+		draw_circle(swatch, 10.5, item.colors[0], true, -1, true)
+	else:
+		_none(self, swatch, 13)
+	var room := er.position.x - swatch.x - 46.0
+	var fs := UiTheme.fit_size(name_text, 28, room)
+	draw_string(font, swatch + Vector2(26, fs * 0.34), name_text, HORIZONTAL_ALIGNMENT_LEFT, room, fs, INK)
+	UiTheme.draw_story_rect(self, er, Color("52e1c6"), Color.WHITE, 25, 5.0,
+		{"border_w": 3, "shadow": 5, "lip": TEAL, "sheen": 0.1})
+	KidUi.draw_icon(self, "pencil", er.position + Vector2(33, 25), 17.0, Color(1.0, 0.86, 0.40))
+	draw_string(font, er.position + Vector2(55, 35), "Edit cat", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, INK)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _picture(canvas: CanvasItem, tex: Texture2D, center: Vector2, side: float, opacity := 1.0) -> void:
+	var box := Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+	var shadow := Rect2(box.position + Vector2(0, side * 0.042), box.size)
+	canvas.draw_texture_rect(tex, shadow, false, Color(0.24, 0.12, 0.39, 0.17 * opacity))
+	canvas.draw_texture_rect(tex, box, false, Color(1, 1, 1, opacity))
+
+
+static func _none(canvas: CanvasItem, c: Vector2, radius: float) -> void:
+	var d := Vector2(1, -1).normalized() * radius
+	var stroke := maxf(3, radius * 0.18)
+	canvas.draw_arc(c, radius, 0, TAU, 36, Color("807298"), stroke, true)
+	canvas.draw_line(c - d, c + d, Color("807298"), stroke, true)
 
 
 func _draw_grid_contents(canvas: CanvasItem) -> void:
 	var list := _slot_items()
 	var view_h := _grid_rect().size.y
+	var equipped: String = Game.equipped.get(OutfitCatalog.SLOT_NAMES[slot], "")
+	if list.size() == 1 and equipped == "":
+		var c := _grid_clip.size * 0.5
+		var sample := OutfitIcons.icon(TAB_ITEMS[slot])
+		if sample:
+			_picture(canvas, sample, c - Vector2(0, 54), 142.0)
+		else:
+			draw_slot_icon(canvas, slot, c - Vector2(0, 54), 1.25, [TEAL, Color.WHITE], "")
+		canvas.draw_string(UiTheme.font_bold(), Vector2(0, c.y + 60), "Open treasure chests to find outfits!",
+			HORIZONTAL_ALIGNMENT_CENTER, _grid_clip.size.x, 25, INK)
+		return
 	for i in list.size():
 		var cr := _chip_local_rect(i)
 		if cr.end.y < -10.0 or cr.position.y > view_h + 10.0:
 			continue
 		var id := list[i]
-		var worn: bool = Game.equipped.get(OutfitCatalog.SLOT_NAMES[slot], "") == id
+		var worn := equipped == id
+		var item := OutfitCatalog.get_item(id)
+		var rarity := int(item.get("rarity", 0))
+		var rc: Color = OutfitCatalog.RARITY_COLORS[rarity]
+		var fill := rc.lerp(Color.WHITE, 0.79 if rarity == 0 else 0.59)
+		UiTheme.draw_story_rect(canvas, cr, Color("d4fff0") if worn else fill,
+			TEAL if worn else Color.WHITE, 22, 4.0,
+			{"border_w": 5 if worn else 3, "shadow": 3, "lip": TEAL if worn else rc, "sheen": 0.0})
+		var center := cr.get_center() - Vector2(0, 2)
 		if id == "":
-			worn = not Game.equipped.has(OutfitCatalog.SLOT_NAMES[slot])
-			UiTheme.draw_story_rect(canvas, cr, Color.WHITE, Color.WHITE, 22, 7.0, {"border_w": 3, "shadow": 6, "lip": Color(0.86, 0.72, 0.82)})
-			canvas.draw_arc(cr.get_center(), 26.0, 0, TAU, 24, Color(0.72, 0.56, 0.68), 4.5, true)
-			canvas.draw_line(cr.get_center() + Vector2(-18, 18), cr.get_center() + Vector2(18, -18), Color(0.72, 0.56, 0.68), 4.5, true)
+			_none(canvas, center - Vector2(0, 11), 22)
+			canvas.draw_string(UiTheme.font_bold(), cr.position + Vector2(0, cr.size.y * 0.5 + 32), "Off", HORIZONTAL_ALIGNMENT_CENTER, CHIP, 21, INK)
 		else:
-			var item := OutfitCatalog.get_item(id)
-			var rc: Color = OutfitCatalog.RARITY_COLORS[item.rarity]
-			var bg := rc.lerp(Color.WHITE, 0.62)
-			UiTheme.draw_story_rect(canvas, cr, bg, Color.WHITE, 22, 7.0, {"border_w": 3, "shadow": 6, "lip": rc})
-			# A picture of the real item, faded in over a soft placeholder while
-			# it is made (simple silhouettes only where nothing renders at all).
 			var pic := OutfitIcons.icon(id)
-			var f := OutfitIcons.fade(id) if pic else 0.0
-			if f < 1.0 and OutfitIcons.enabled():
-				canvas.draw_circle(cr.get_center(), CHIP * 0.24, Color(1, 1, 1, 0.45 * (1.0 - f)))
 			if pic:
-				# It stands a little proud of its card, with a shadow under it.
-				var pr := Rect2(cr.position - Vector2(1, 5), cr.size + Vector2(2, 2))
-				canvas.draw_texture_rect(pic, Rect2(pr.position + Vector2(0, 7), pr.size), false, Color(0.16, 0.06, 0.28, 0.24 * f))
-				canvas.draw_texture_rect(pic, pr, false, Color(1, 1, 1, f))
+				_picture(canvas, pic, center, minf(CHIP, cr.size.y) - 5.0, OutfitIcons.fade(id))
 			elif not OutfitIcons.enabled():
-				draw_slot_icon(canvas, slot, cr.get_center(), 1.06, item.colors, str(item.shape))
+				draw_slot_icon(canvas, slot, center, 1.06, item.colors, str(item.shape))
+			else:
+				canvas.draw_circle(center, CHIP * 0.21, Color(1, 1, 1, 0.55))
+			if rarity >= OutfitCatalog.Rarity.EPIC:
+				_draw_star4(canvas, cr.position + Vector2(17, 17), 10, rc.darkened(0.12))
 		if worn:
-			UiTheme.draw_glass_rect(canvas, cr.grow(2), Color(0, 0, 0, 0), UiTheme.GOLD, 24, 0, 6)
-			UiTheme.draw_gloss_circle(canvas, cr.end - Vector2(14, 14), 15.0, UiTheme.MINT, Color.WHITE)
-			canvas.draw_polyline(PackedVector2Array([cr.end - Vector2(20, 14), cr.end - Vector2(14, 8), cr.end - Vector2(7, 19)]), Color.WHITE, 3.2, true)
+			var tick := cr.end - Vector2(15, 15)
+			canvas.draw_circle(tick, 17, Color.WHITE, true, -1, true)
+			canvas.draw_circle(tick, 14.5, TEAL, true, -1, true)
+			canvas.draw_polyline(PackedVector2Array([tick + Vector2(-7, -1), tick + Vector2(-1, 5),
+				tick + Vector2(8, -6)]), Color.WHITE, 4.0, true)
 
 
 ## Simple, readable silhouettes per slot (and per item family), in the item's colours.

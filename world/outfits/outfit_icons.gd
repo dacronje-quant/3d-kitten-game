@@ -17,7 +17,7 @@ const CELL := 192
 const COLS := 4
 const ROWS := 4
 ## How much of its square an item fills.
-const FILL := 0.86
+const FILL := 0.90
 ## Soft garments that only exist in the shape of a kitten (see OutfitBuilder).
 const SOFT := OutfitBuilder.SKINNED_SHAPES
 ## Mesh building allowed per frame before the rest waits for the next one.
@@ -32,7 +32,7 @@ render_mode blend_disabled;
 // would all but vanish against the coloured cards.
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
-	COLOR = c.a > 0.002 ? vec4(min(c.rgb / c.a, vec3(1.0)), pow(c.a, 0.55)) : vec4(0.0);
+	COLOR = c.a > 0.002 ? vec4(min(c.rgb / c.a, vec3(1.0)), pow(c.a, 0.74)) : vec4(0.0);
 }
 """
 
@@ -180,21 +180,21 @@ func _build_set() -> void:
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 0.54
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 4.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
+	env.adjustment_saturation = 1.07
 	env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_vp.add_child(we)
 
 	# Key light from the upper left, a cool fill from the right, a rim from behind.
-	var lights := [[Vector3(-50, -35, 0), 1.25, Color(1.0, 0.97, 0.92)],
-		[Vector3(-15, 60, 0), 0.40, Color(0.82, 0.88, 1.0)],
-		[Vector3(-25, 170, 0), 0.55, Color(1.0, 0.95, 0.98)]]
+	var lights := [[Vector3(-40, -38, 0), 1.05, Color(1.0, 0.97, 0.92)],
+		[Vector3(-15, 60, 0), 0.24, Color(0.82, 0.88, 1.0)],
+		[Vector3(-28, 138, 0), 0.79, Color(1.0, 0.95, 0.98)]]
 	for l in lights:
 		var dl := DirectionalLight3D.new()
 		dl.rotation_degrees = l[0]
@@ -367,16 +367,15 @@ func _pose_kitten(item: Dictionary, c: Vector3, turn: Basis) -> void:
 	_kitten.transform = Transform3D(turn.scaled(Vector3.ONE * s), c - (turn * mid) * s)
 
 
-## Rough bounds of `mesh` after turning it, from a sample of its vertices
-## (thousands of them per item, so every few is plenty).
+## Measure the entire silhouette after rotation. Tiny details like the pumpkin
+## stem can otherwise land outside their square and appear in a neighbour.
 static func _bounds(mesh: Mesh, turn: Basis) -> AABB:
 	var lo := Vector3.INF
 	var hi := -Vector3.INF
 	for s in mesh.get_surface_count():
 		var verts: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
-		var step := maxi(1, verts.size() / 700)
-		for vi in range(0, verts.size(), step):
-			var p := turn * verts[vi]
+		for vertex in verts:
+			var p: Vector3 = turn * vertex
 			lo = lo.min(p)
 			hi = hi.max(p)
 	if lo.x > hi.x:
@@ -390,13 +389,15 @@ static func view_for(item: Dictionary) -> Vector2:
 	var shape := str(item.get("shape", ""))
 	match int(item.get("slot", 0)):
 		OutfitCatalog.Slot.HAT:
-			return Vector2(-0.50, 0.32)
+			return Vector2(-0.40, 0.54 if shape == "beret" else 0.26)
+		OutfitCatalog.Slot.PAWS:
+			return Vector2(-0.52, 0.42)
 		OutfitCatalog.Slot.MOUTH:
 			# Nearly face-on: mouth items are held sideways, with their candy,
 			# bloom or star facing forward.
 			return Vector2(-0.25, 0.12)
 		OutfitCatalog.Slot.FACE:
-			return Vector2(-0.40, 0.14)
+			return Vector2(-0.28, 0.10)
 		OutfitCatalog.Slot.NECK:
 			if shape in SOFT:
 				# Scarf and bandana from the front, so the knot and tails show.
@@ -405,7 +406,7 @@ static func view_for(item: Dictionary) -> Vector2:
 		OutfitCatalog.Slot.BACK:
 			match shape:
 				"backpack":
-					return Vector2(-0.80, 0.62)
+					return Vector2(-0.75, 0.81)
 				"jetpack":
 					# From behind and to one side: rockets, bells and flames.
 					return Vector2(-2.30, 0.45)
@@ -416,11 +417,13 @@ static func view_for(item: Dictionary) -> Vector2:
 					return Vector2(PI + 0.30, 0.75)
 				"sweater", "hoodie", "sundress":
 					# From her side, so it reads as a little coat along her body.
-					return Vector2(-1.20, 0.28)
+					return Vector2(-1.09, 0.35)
 				"shark_fin":
 					# From her side, so the fin shows its swept-back shape.
 					return Vector2(-1.45, 0.25)
-				"easter_basket", "rainbow_cloud":
+				"rainbow_cloud":
+					return Vector2(-0.28, 0.16)
+				"easter_basket":
 					return Vector2(-0.70, 0.45)
 				"tutu":
 					# Looking at the frilly ring, as if from behind her.

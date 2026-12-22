@@ -22,6 +22,7 @@ var prev_rank := 1
 var progress := 0.0
 var rival_dots: Array[Dictionary] = []   # [{prog: float, col: Color}]
 var score := 0
+var leader_score := 0
 var target_points := 15
 var current_layer := 1
 var survivors := 8
@@ -50,6 +51,7 @@ var _podium_root: Control
 var _primary_btn: Button
 var _podium_panel: Control
 var _podium_left := 0.0
+var _podium_lock := 0.0
 var _second_btn: Button
 var _medals: Dictionary = {}   # place -> UiStage, ready and waiting
 
@@ -128,6 +130,7 @@ func set_course(cid: String, is_cup := false, c_round := 1, c_pts := 0) -> void:
 	prev_rank = 1
 	progress = 0.0
 	score = 0
+	leader_score = 0
 	current_layer = 1
 	survivors = 8
 	_bars = 0.0
@@ -166,6 +169,8 @@ func hide_podium() -> void:
 	_podium_root = null
 	_podium_panel = null
 	_primary_btn = null
+	_second_btn = null
+	_podium_lock = 0.0
 	if _leave_btn:
 		_leave_btn.visible = true
 	_sync_touch_blocks()
@@ -181,6 +186,7 @@ func podium_open_fraction() -> float:
 ## Joyful Storybook Podium Results Card (never Game Over — always celebratory!).
 func show_podium(result: Dictionary) -> void:
 	hide_podium()
+	_podium_lock = 1.2
 	if _leave_btn:
 		_leave_btn.visible = false
 	var place := int(result.get("rank", 1))
@@ -289,21 +295,34 @@ func show_podium(result: Dictionary) -> void:
 	var bh := 84.0
 	var by := want.y - bh - 34.0
 	if is_cup_mid:
-		_primary_btn = _make_btn("play", "NEXT", UiTheme.MINT, 300, bh, "A", func() -> void:
+		_primary_btn = _make_btn("play", "NEXT", UiTheme.MINT, 300, bh, "X", func() -> void:
+			if _podium_lock > 0.0:
+				return
 			Sfx.play("click", null, 1.2)
 			next_cup_round_requested.emit())
 		_second_btn = _make_btn("home", "HOME", UiTheme.CORAL, 252, bh, "B", func() -> void:
+			if _podium_lock > 0.0:
+				return
 			Sfx.play("click")
 			leave_requested.emit())
 	else:
-		_primary_btn = _make_btn("again", "AGAIN", UiTheme.MINT, 300, bh, "A", func() -> void:
+		_primary_btn = _make_btn("again", "AGAIN", UiTheme.MINT, 300, bh, "X", func() -> void:
+			if _podium_lock > 0.0:
+				return
 			Sfx.play("click", null, 1.2)
 			play_again_requested.emit())
 		_second_btn = _make_btn("home", "HOME", UiTheme.CORAL, 252, bh, "B", func() -> void:
+			if _podium_lock > 0.0:
+				return
 			Sfx.play("click")
 			leave_requested.emit())
 	_primary_btn.position = Vector2(36, by)
 	_second_btn.position = Vector2(want.x - 36 - _second_btn.custom_minimum_size.x, by)
+	for btn: Button in [_primary_btn, _second_btn]:
+		btn.modulate.a = 0.0
+		btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var btw := btn.create_tween()
+		btw.tween_property(btn, "modulate:a", 1.0, 0.25).set_delay(0.95)
 	page.add_child(_primary_btn)
 	page.add_child(_second_btn)
 	if Game.gamepad_mode and _primary_btn:
@@ -390,26 +409,48 @@ func _make_btn(picture: String, word: String, col: Color, w: float, h: float, pa
 
 func _input(event: InputEvent) -> void:
 	if _podium_root != null and is_instance_valid(_podium_root):
-		if event is InputEventJoypadButton and event.pressed:
+		if event is InputEventJoypadButton:
 			if event.button_index == JOY_BUTTON_A:
-				var f := get_viewport().gui_get_focus_owner()
-				if f is Button and _podium_root.is_ancestor_of(f):
-					(f as Button).pressed.emit()
-				elif _primary_btn and is_instance_valid(_primary_btn):
-					_primary_btn.pressed.emit()
 				get_viewport().set_input_as_handled()
-			elif event.button_index == JOY_BUTTON_B:
+				return
+			if _podium_lock > 0.0:
+				if event.button_index == JOY_BUTTON_X or event.button_index == JOY_BUTTON_B:
+					get_viewport().set_input_as_handled()
+				return
+			if event.pressed:
+				if event.button_index == JOY_BUTTON_X:
+					var f := get_viewport().gui_get_focus_owner()
+					if f is Button and _podium_root.is_ancestor_of(f):
+						(f as Button).pressed.emit()
+					elif _primary_btn and is_instance_valid(_primary_btn):
+						_primary_btn.pressed.emit()
+					get_viewport().set_input_as_handled()
+				elif event.button_index == JOY_BUTTON_B:
+					Sfx.play("click")
+					leave_requested.emit()
+					get_viewport().set_input_as_handled()
+		elif event is InputEventKey:
+			if event.physical_keycode == KEY_SPACE:
+				get_viewport().set_input_as_handled()
+				return
+			if _podium_lock > 0.0:
+				if event.physical_keycode == KEY_ENTER or event.physical_keycode == KEY_ESCAPE:
+					get_viewport().set_input_as_handled()
+				return
+			if event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
 				Sfx.play("click")
 				leave_requested.emit()
 				get_viewport().set_input_as_handled()
-		elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
-			Sfx.play("click")
-			leave_requested.emit()
-			get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
 	_pulse_t += delta
+	if _podium_lock > 0.0:
+		_podium_lock = maxf(0.0, _podium_lock - delta)
+		if _podium_lock <= 0.0:
+			for btn: Button in [_primary_btn, _second_btn]:
+				if btn and is_instance_valid(btn):
+					btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	if not RaceArena.is_countdown_locked():
 		_bars = minf(1.0, _bars + delta / 0.5)
 	if _rank_pop > 0.0:
@@ -539,6 +580,9 @@ func _draw_points_bar(r: Rect2) -> void:
 	for k in range(1, target_points):
 		var x := bar.position.x + bar.size.x * float(k) / float(target_points)
 		draw_line(Vector2(x, bar.position.y + 5.0), Vector2(x, bar.end.y - 5.0), Color(1, 1, 1, 0.22), 1.5, true)
+	if leader_score > 0:
+		var lx := bar.position.x + bar.size.x * clampf(float(leader_score) / maxf(float(target_points), 1.0), 0.0, 1.0)
+		RaceUiArt.draw_cat_dot(self, Vector2(lx, bar.get_center().y + 1.0), 12.0, UiTheme.LAVENDER, false)
 	var star := UiStage.shot("star")
 	var sc := Vector2(r.position.x + 50.0, r.position.y + 36.0)
 	if star:

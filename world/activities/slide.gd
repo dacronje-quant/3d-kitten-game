@@ -38,6 +38,8 @@ extends Node3D
 @export var supports := true
 ## A zip line instead of a chute: a rope she hangs from and whizzes down.
 @export var zipline := false
+@export var auto_grab := false
+@export var grab_radius := 0.55
 @export var gravity := 22.0
 @export var friction := 1.2
 @export var launch_boost := 1.8
@@ -204,13 +206,13 @@ func _build() -> void:
 	_ride = SlideRide.new()
 	if zipline:
 		_ride.icon = Interactable.Icon.SLIDE
-		_ride.auto_start = false
+		_ride.auto_start = auto_grab
 	_ride.slide = self
 	_ride.name = "Ride"
 	var first := sample(0.35)
 	_ride.position = first[0] + (Vector3.DOWN * 2.0 if zipline else Vector3.ZERO)
-	_ride.zone_radius = 0.55
-	_ride.zone_height = 1.4
+	_ride.zone_radius = grab_radius if (zipline and grab_radius > 0.55) else 0.55
+	_ride.zone_height = 2.0 if (zipline and auto_grab) else 1.4
 	_ride.set_meta("_slide_built", true)
 	add_child(_ride, false, Node.INTERNAL_MODE_BACK)
 

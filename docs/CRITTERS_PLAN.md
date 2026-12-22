@@ -199,9 +199,9 @@ music muffled behind it.
 - **They never block anything.** No critter stands on a climb pad, in a doorway, on a slide
   or on a race mat. Each one claims its patch of ground like any prop (`Island._plan_ground`,
   `_taken`, `KittenCrowd.avoid`).
-- **Toy size.** Small animals are made bigger so a child can see them: a ladybug is 25 cm,
-  a mouse 30 cm, a snail 30 cm. Big ones are a little smaller than life: the elephant calf
-  is 2 m and the whale shark 12 m. Her kitten is 1 m.
+- **Toy size.** Small animals are big enough to spot next to the 1 m kitten. Along
+  their longest axis the ladybug measures 47 cm, the mouse 43 cm and the snail 50 cm.
+  The elephant calf measures 1.8 m and the whale shark 12 m.
 - **Befriended, not caught.** No nets, cages or jars anywhere. She takes a photo and makes a
   friend.
 
@@ -537,6 +537,17 @@ coats, so they cost nothing.
 - **Far away it sleeps:** past 40 m it stops moving; past 60 m it isn't drawn
   (`visibility_range_end`).
 
+### Their fluff
+
+Furry and feathered critters are covered in shell fur, like the kittens
+(`critter_fur.gdshader`, six layers through `next_pass`). `CritterKit.pile()` gives thick
+shapes long fur and thin ones none, `face()` keeps the eyes and mouth clear, and `fuzz`
+makes a species woollier or sleeker. A marking has to lie on top of it: `patch()` does that
+by itself, anything else drawn on a furry shape needs `lift()`.
+
+Only critters near the camera have the layers (`Critter._groom()`). The hairs get shorter
+with the distance first, so the change can't be seen.
+
 ### What they cost (Galaxy Tab S9)
 
 | | Vertices | Built in |
@@ -632,18 +643,28 @@ Where the build differs from the plan above, and what is still to do.
 
 ### Changed while building
 
-- **Models:** each critter is a `Model` node whose children are its parts (body, head, tail,
-  wings...), built from a recipe in `world/critters/models/` (one file per place) by
-  `CritterModels`. The parts are animated by turning those nodes, not by a vertex shader;
-  `critter.gdshader` only shades them. Budgets are looser than section 7's table: 3,500 /
-  5,000 / 6,000 / 8,000 vertices by rarity (times the group size), flagged by
-  `tools/critter_sheet.tscn`. `docs/critter_sheets/` has a picture of every one.
-- **Looks:** the big body and head shapes are made finely (`CritterKit.FINE_RINGS` /
-  `FINE_SEGS`) and a painted marking's edge always fades over at least a triangle and a
-  bit, so bibs, masks and saddles don't smudge into zig-zags. Upright critters (penguin,
-  tamarin, tanuki...) get a tummy of their own set into the front, for a clean edge where
-  white meets dark fur. A few critters are a little over the budgets since; a whole
-  island is still only 25,000 to 53,000 triangles.
+- **Models** — `CritterModels` builds one animated model per Critter Book entry from
+  the recipes in `world/critters/models/`. Each part keeps its own pivot and one
+  mesh surface. `CritterKit` shares vertices around ellipsoids and bent tubes, so
+  the eyes, paw shapes, feather layers and other details fit the existing budgets
+  of 3,500 / 5,000 / 6,000 / 8,000 vertices by rarity, multiplied by group size.
+  The deer, horses, mountain goat, okapi and qilin use `world/critters/hoofed.gd`.
+  It joins elliptical sections to shape the chest, waist, legs and neck, with
+  the head pivot behind the jaw. Keep all four soles at local Y = 0. Use
+  `Hoofed.flank()` to place markings across the ribs and haunches.
+- **Appearance** — `critter.gdshader` uses the first UV channel for the surface
+  type and baked contact shading. The second carries local coordinates for
+  eyes and flight feathers. Feather coordinates run across the vane in X and
+  from 1 at the base to 2 at the tip in Y. Plain down uses zero for both.
+  Vertex colours still hold markings and night glow. Keep the finish values
+  in the shader in sync with `CritterKit.Finish`.
+- **Pictures** — The book uses a saved portrait on the cards and a live model
+  on the turntable. After changing an animal, run `bash tools/bake_pictures.sh`
+  with `GODOT` set to the editor executable. The ten studio sheets in
+  `docs/critter_sheets/` are generated with `tools/critter_sheet.tscn`.
+- **Checks** — Run `godot --headless --script tools/test_critter_models.gd -- --fresh`
+  to check mesh data, catalog sizes, budgets, animation pivots and saved portraits.
+  Run `godot --headless --fixed-fps 60 -- --fresh --crittertest` to check discovery.
 - **Shadows:** critters under a metre cast no real shadow (cheaper on the tablet). Each
   gets a soft dark patch on the ground instead (`critter_shadow.gdshader`, laid along the
   slope under it, fainter under one that hovers), so it doesn't look like it floats.

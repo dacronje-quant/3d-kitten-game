@@ -113,6 +113,7 @@ var _sent_rot: Array[Quaternion] = []
 var _sent_off: Array[Vector3] = []
 var _sent_scl: Array[Vector3] = []
 var _sent_eyes := Vector4.INF
+var _sent_glance := Vector2.INF
 ## Her tail and ears lag behind her on springs: x = tail sideways, y = tail up and down,
 ## z = ears back.
 var _loose := Vector3.ZERO
@@ -318,23 +319,24 @@ func refresh_materials() -> void:
 	var seed_rng := RandomNumberGenerator.new()
 	seed_rng.seed = br.coat_seed
 	var seed_off := Vector3(seed_rng.randf(), seed_rng.randf(), seed_rng.randf()) * 37.0
+	var eye_offset: Vector3 = (info.eye_l - info.head_center) / info.head_radius
 	var params := {
+		"socket": Vector3(eye_offset.x, eye_offset.y, info.eye_radius / info.head_radius),
 		"pattern": int(br.pattern), "skin": int(br.skin),
 		"base_color": br.base_color, "secondary_color": br.secondary_color,
 		"white_color": br.white_color, "inner_ear_color": br.inner_ear_color,
 		"pad_color": br.paw_pad_color, "skin_color": br.skin_color,
-		"mouth_color": br.nose_color.darkened(0.7),
+		"mouth_color": _mouth_color(),
 		"white_amount": br.white_amount, "white_patchiness": br.white_patchiness,
 		"white_gloves": br.white_gloves,
 		"pattern_scale": br.pattern_scale, "pattern_contrast": br.pattern_contrast,
 		"belly_lighten": br.belly_lighten, "skin_intensity": br.skin_intensity,
 		"seed_offset": seed_off,
-		"fur_length": (0.003 + 0.024 * br.fur_length) * clampf(1.0 / maxf(br.size, 0.01), 0.75, 1.0),
+		"fur_length": br.fur_metres(),
 		"fur_density": br.fur_density, "fur_gravity": br.fur_softness,
-		"root_shade": 0.62 if shells > 0 else 1.0,
+		"root_shade": 0.84 if shells > 0 else 1.0,
 		"mouth_open": _mouth,
 		"kittycorn": 1.0 if br.kittycorn else 0.0,
-		"eye_at": info.get("eye_face", Vector4(0.45, 0.29, 0.24, 0.24)),
 	}
 	for m in _fur_mats:
 		for key in params:
@@ -376,7 +378,7 @@ func _look_from_camera() -> void:
 	# The size of a pixel on her, at the spot nearest to the camera.
 	var slope := 2.0 * tan(deg_to_rad(cam.fov) * 0.5)
 	var px := slope * maxf(at.length() - 0.5 * scl, 0.0) / maxf(screen.y, 1.0)
-	_trim_coat(px / maxf(vp.scaling_3d_scale, 0.01) / scl * 420.0 * get_breed().fur_density)
+	_trim_coat(px / maxf(vp.scaling_3d_scale, 0.01) / scl * 580.0 * get_breed().fur_density)
 	# (She is about 0.4 of her scale tall, and may stick a tail into the picture.)
 	var room := maxf(-at.z, 0.0) * slope * 0.5
 	var aside := absf(at.x) > room * screen.x / maxf(screen.y, 1.0) + scl or absf(at.y) > room + scl
@@ -421,6 +423,14 @@ func _trim_coat(hairs: float) -> void:
 		prev.next_pass = _fur_mats[k]
 		prev = _fur_mats[k]
 	prev.next_pass = null
+
+
+## Dark lips, or light ones on a black cat: her smile has to show.
+func _mouth_color() -> Color:
+	var br := get_breed()
+	if br.base_color.get_luminance() < 0.2 and br.white_amount < 0.05:
+		return br.nose_color.lightened(0.22)
+	return br.nose_color.darkened(0.7)
 
 
 ## Roughly the fur colour around the eyes. Used for the eyelids.
@@ -1174,11 +1184,13 @@ func _overlay(p: Pose, delta: float) -> void:
 	_face_surprised = lerpf(_face_surprised, t_surp, fk)
 	_face_sleepy = lerpf(_face_sleepy, t_sleepy, fk)
 	var eyes := Vector4(lids, _face_happy, _face_surprised, _face_sleepy)
-	if _eye_mat and not eyes.is_equal_approx(_sent_eyes):
+	if _eye_mat and not (eyes.is_equal_approx(_sent_eyes) and _glance.distance_squared_to(_sent_glance) < 0.000004):
 		_sent_eyes = eyes
+		_sent_glance = _glance
 		_eye_mat.set_shader_parameter("blink", lids)
+		_eye_mat.set_shader_parameter("glance", Vector2(_glance.x * 0.45, -_glance.y * 0.5))
 		_eye_mat.set_shader_parameter("happy", _face_happy)
 		_eye_mat.set_shader_parameter("surprised", _face_surprised)
 		_eye_mat.set_shader_parameter("sleepy", _face_sleepy)
 	if _horn_mat:
-		_horn_mat.set_shader_parameter("shut", maxf(lids, _face_sleepy * 0.4))
+		_horn_mat.set_shader_parameter("shut", maxf(maxf(lids, _face_happy), _face_sleepy * 0.4))
