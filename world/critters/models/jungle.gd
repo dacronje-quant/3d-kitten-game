@@ -244,7 +244,9 @@ static func scarlet_macaw(k: CritterKit) -> void:
 			for j in 6:
 				var dir := Vector3(sx * (0.71 + 0.13 * j), 0.26 - i * 0.19 - 0.035 * j, 0.59 - 0.063 * j)
 				streak.append(K.on_blob(hc, b.head_r, dir)[0])
-			K.chain(h, streak, 0.004, 0.002, Color("#ac342b"), K.NONE, 4)
+			var line := h.verts.size()
+			K.chain(h, streak, 0.005, 0.003, Color("#ac342b"), K.NONE, 4)
+			K.lift(h, line, b.head, b.head_r)
 		var wing := k.part("wing_r" if sx > 0 else "wing_l")
 		var shoulder: Vector3 = b.c + b.tilt * b.wing_at * Vector3(sx, 1, 1)
 		for i in wing.verts.size():

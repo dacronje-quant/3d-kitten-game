@@ -73,6 +73,7 @@ func _ready() -> void:
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		box.add_child(vp)
 		var model := CritterModels.build(c.id)
+		CritterKit.fluff_up(model)
 		var piv := Node3D.new()
 		vp.add_child(piv)
 		piv.add_child(model)

@@ -285,7 +285,9 @@ static func barn_owl(k: CritterKit) -> void:
 			var x: float = sx * b.hr * 0.87 * sin(a) * (1.0 + 0.16 * cos(a))
 			var y: float = b.hr * (0.85 * cos(a) - 0.42 * pow(1.0 - i / 22.0, 11))
 			edge.append(b.head + Vector3(x, y, K.front(b.head_r, x, y)))
-		K.chain(h, edge, 0.0095, 0.005, Color("#865339"), K.NONE, 6)
+		var ring := h.verts.size()
+		K.chain(h, edge, 0.011, 0.006, Color("#865339"), K.NONE, 6)
+		K.lift(h, ring, b.head, b.head_r)
 		for j in 3:
 			for i in 3:
 				var d := Vector3(sx * (0.19 + 0.28 * i), -0.45 - 0.25 * j, 1)

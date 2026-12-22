@@ -55,6 +55,9 @@ static func _loft(m: MeshKit, at: Vector3, rings: Array, upright: bool, sides: i
 		var row: int = start + end * sides
 		for j in sides:
 			m.add_tri_idx(centre, row + j, row + (j + 1) % sides, axis)
+	for i in rings.size():
+		var ring: Vector4 = rings[i]
+		(m as K.AnimalPart).grow(start + i * sides, start + (i + 1) * sides, K.pile(minf(ring.z, ring.w)))
 	return Vector2i(start, m.verts.size())
 
 
@@ -199,7 +202,7 @@ static func _head(k: CritterKit, q: Dictionary, p: Dictionary) -> void:
 	# The bridge slopes continuously from between the eyes to a soft nose.
 	var reach: float = 0.76 * hr + p.snout
 	var drop := hr * (0.64 if horse else 0.48)
-	var radius := Vector3(0.52, 0.405, 0.48) * hr if horse else Vector3(0.46, 0.36, 0.48) * hr
+	var radius := Vector3(0.455, 0.37, 0.47) * hr if horse else Vector3(0.46, 0.36, 0.48) * hr
 	var mc := hc + Vector3(0, -drop, reach)
 	var bridge := _loft(h, hc, [
 		Vector4(hr*0.16, -0.21*hr, 0.79*hr, 0.69*hr),
@@ -215,7 +218,7 @@ static func _head(k: CritterKit, q: Dictionary, p: Dictionary) -> void:
 	q.nose = mc + Vector3(0, radius.y * 0.38, radius.z * 0.94)
 	if horse:
 		for sx: float in [-1.0, 1.0]:
-			K.patch(h, mc, radius, Vector3(sx * 0.57, 0.25, 1), hr*0.10, p.nose, Basis.IDENTITY, 0.48, 0.75)
+			K.patch(h, mc, radius, Vector3(sx * 0.72, 0.34, 0.85), hr*0.052, p.nose, Basis.IDENTITY, 0.4, 0.75)
 	else:
 		K.nose(h, q.nose, hr*0.15, p.nose)
 

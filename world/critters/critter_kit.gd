@@ -12,6 +12,10 @@ extends RefCounted
 
 const SHADER := preload("res://world/critters/critter.gdshader")
 const PARTS: PackedStringArray = ["body", "head", "tail", "wing_l", "wing_r"]
+const FUR_SHADER := preload("res://world/critters/critter_fur.gdshader")
+const FUR_SHELLS := 6
+## The longest fur there is (critter_fur.gdshader knows this number too).
+const FLUFF := 0.04
 const INK := Color(0.16, 0.12, 0.16)
 const NONE := Color(0, 0, 0, 0)
 ## How finely the big body and head shapes are made: fine enough that a painted bib,
@@ -28,6 +32,14 @@ class AnimalPart extends MeshKit:
 	var surface := PackedVector2Array()
 	var detail := PackedVector2Array()
 	var volumes: Array[Transform3D] = []
+	var fluff := PackedFloat32Array()   # how long the fur is on each vertex
+	var fuzz := 1.0
+
+	## Fur `len` long on the vertices from `from` up to `to`.
+	func grow(from: int, to: int, len: float) -> void:
+		fluff.resize(maxi(fluff.size(), to))
+		for i in range(from, to):
+			fluff[i] = len
 
 	func fill(to: int, kind: int) -> void:
 		var start := surface.size()
@@ -42,6 +54,10 @@ class AnimalPart extends MeshKit:
 	func bake(occluders: Array[Transform3D]) -> ArrayMesh:
 		fill(verts.size(), finish)
 		detail.resize(verts.size())
+		fluff.resize(verts.size())
+		for i in verts.size():
+			if surface[i].x <= Finish.DOWN:
+				surface[i].x += 0.45 * clampf(fluff[i] * fuzz / FLUFF, 0.0, 1.0)
 		# Broad body and head volumes shade the nearby limbs, ears and neck in
 		# the rest pose. No light maps or extra passes on mobile.
 		for i in verts.size():
@@ -72,6 +88,7 @@ class AnimalPart extends MeshKit:
 
 
 var finish_kind := Finish.FUR
+var fuzz := 1.0
 var species: String
 
 func _init(id := "") -> void:
@@ -92,9 +109,17 @@ func _init(id := "") -> void:
 			finish_kind = Finish.SHELL
 		"jelly_bear", "gummy_worm", "potion_slime":
 			finish_kind = Finish.JELLY
+	match id:
+		"arctic_fox", "yeti", "red_panda", "snowy_owl", "moon_rabbit", "cloud_puppy", "cu_sith", "golden_hen", \
+				"ratatoskr", "dormouse", "tanuki", "barn_owl", "raiju":
+			fuzz = 1.35
+		"okapi", "fawn", "white_stag", "unicorn_foal", "pegasus", "baku", "sea_otter", "mole", "seal_pup", "selkie", \
+				"sphinx", "puffin", "penguin", "hummingbird", "swift", "swan", "flamingo", "peacock", "sloth":
+			fuzz = 0.7
 
 
 static var _mat: ShaderMaterial
+static var _fur_mat: ShaderMaterial
 
 var parts: Dictionary = {}     # part name -> MeshKit
 var pivots: Dictionary = {}    # part name -> Vector3, where it turns
@@ -107,11 +132,50 @@ static func material() -> ShaderMaterial:
 	return _mat
 
 
+## The same skin with its fluff over it, for critters close to the camera.
+static func furry_material() -> ShaderMaterial:
+	if _fur_mat == null:
+		var skin := ShaderMaterial.new()
+		skin.shader = SHADER
+		skin.set_shader_parameter("fluffy", 1.0)
+		var last := skin
+		for i in FUR_SHELLS:
+			var shell := ShaderMaterial.new()
+			shell.shader = FUR_SHADER
+			shell.set_shader_parameter("shell_h", (i + 1.0) / FUR_SHELLS)
+			last.next_pass = shell
+			last = shell
+		_fur_mat = skin
+	return _fur_mat
+
+
+## Fluffs up a finished model, or makes it smooth again (it looks the same from afar).
+static func fluff_up(model: Node3D, on := true) -> void:
+	var shape := model.get_node_or_null("Shape")
+	if shape == null:
+		return
+	for holder in shape.get_children():
+		if holder.has_meta("furry"):
+			(holder.get_child(0) as MeshInstance3D).material_override = furry_material() if on else material()
+
+
+## How long fur grows on a shape that is `r` thick: long on a round tummy, short on legs,
+## none at all on whiskers and claws.
+static func pile(r: float) -> float:
+	return clampf((r - 0.045) * 0.15, 0.0, 0.032)
+
+
+static func _grow(m: MeshKit, from: int, r: float) -> void:
+	if m is AnimalPart:
+		(m as AnimalPart).grow(from, m.verts.size(), pile(r))
+
+
 ## The MeshKit for one part (made the first time it's asked for).
 func part(name := "body") -> MeshKit:
 	if not parts.has(name):
 		var m := AnimalPart.new()
 		m.finish = finish_kind
+		m.fuzz = fuzz
 		m.jitter = 0.0
 		parts[name] = m
 	return parts[name]
@@ -157,6 +221,8 @@ func finish(size: float) -> Node3D:
 		var mi := MeshInstance3D.new()
 		mi.mesh = (parts[name] as AnimalPart).bake(volumes)
 		mi.material_override = material()
+		if (parts[name] as AnimalPart).finish <= Finish.DOWN:
+			holder.set_meta("furry", true)
 		mi.position = -at
 		holder.add_child(mi)
 		shape.add_child(holder)
@@ -223,6 +289,7 @@ static func blob(m: MeshKit, at: Vector3, r: Vector3, col: Color, under := NONE,
 			a += segs
 			b += segs
 		m.add_tri_idx(a, b, last, -rot.y)
+	_grow(m, base, minf(r.x, minf(r.y, r.z)))
 	return Vector2i(base, last + 1)
 
 
@@ -298,7 +365,29 @@ static func patch(m: MeshKit, at: Vector3, r: Vector3, dir: Vector3, size: float
 	var hit := on_blob(at, r, dir, rot)
 	var n: Vector3 = hit[1]
 	var b := frame(n, Vector3.UP if absf(n.y) < 0.9 else Vector3.BACK)
-	blob(m, hit[0] - n * size * flat * 0.6, Vector3(size * stretch, size * flat, size), col, col, b, 4, 9)
+	# On fur the spot is as thick as the coat is deep: it lies in the fluff, not under it.
+	var up := nap_depth(m, r)
+	var rng := blob(m, hit[0] - n * size * flat * 0.6, Vector3(size * stretch, size * flat + up, size), col, col, b, 4, 9)
+	if up > 0.0:
+		(m as AnimalPart).grow(rng.x, rng.y, pile(minf(r.x, minf(r.y, r.z))) * 0.45)
+		for i in range(rng.x, rng.y):
+			m.normals[i] = (m.normals[i] + n * 2.0).normalized()
+
+
+## How high something has to lie on a shape of size `r` to show above most of its fur.
+static func nap_depth(m: MeshKit, r: Vector3) -> float:
+	var skin := m as AnimalPart
+	if skin == null or skin.finish > Finish.DOWN:
+		return 0.0
+	return minf(pile(minf(r.x, minf(r.y, r.z))) * skin.fuzz, FLUFF) * 0.75
+
+
+## Lifts what was drawn on a furry shape since vertex `from` (a brow, a thin line) up out
+## of the fluff.
+static func lift(m: MeshKit, from: int, at: Vector3, r: Vector3, rot := Basis.IDENTITY) -> void:
+	var up := nap_depth(m, r)
+	for i in range(from, m.verts.size()):
+		m.verts[i] += (on_blob(at, r, rot.transposed() * (m.verts[i] - at), rot)[1] as Vector3) * up
 
 
 ## Paints the side of a blob (its `rng` from blob()) that faces `dir`, within `angle`
@@ -337,7 +426,7 @@ static func stripes(m: MeshKit, rng: Vector2i, at: Vector3, r: Vector3, axis: Ve
 
 ## A continuous curved lens. The last rings wrap round the back of stalk eyes.
 ## Keep the pupil on the front and stretch the dark edge around the sides.
-static func _lens(m: MeshKit, at: Vector3, out: Vector3, r: float, iris: Color, small: bool) -> void:
+static func _lens(m: MeshKit, at: Vector3, out: Vector3, r: float, iris: Color, small: bool, snug := false) -> void:
 	var o := out.normalized()
 	var right := (Vector3.UP if absf(o.y) < 0.99 else Vector3.BACK).cross(o).normalized()
 	var up := o.cross(right)
@@ -359,7 +448,7 @@ static func _lens(m: MeshKit, at: Vector3, out: Vector3, r: float, iris: Color, 
 			if not small and part_mesh.finish in [Finish.FUR, Finish.DOWN]:
 				lid -= 0.055 + 0.15 * xy.x * xy.x
 			var p := right * xy.x + up * (xy.y * lid + 0.045 * xy.x * absf(xy.x) * signf(o.x))
-			var pos := p * 1.18 + o * (depth * 0.67 + 0.16)
+			var pos := p * 1.18 + o * (depth * 0.52 + 0.10 if snug else depth * 0.67 + 0.16)
 			m.add_vertex(at + pos * r, (p + o * depth * 1.4).normalized(), iris)
 			part_mesh.detail.append(dir * (rad if depth >= 0.0 else 1.0 - depth))
 	for i in range(1, rings + 1):
@@ -374,8 +463,9 @@ static func _lens(m: MeshKit, at: Vector3, out: Vector3, r: float, iris: Color, 
 	part_mesh.coat(start, Finish.BEAD if small else Finish.EYE)
 
 
-static func eye(m: MeshKit, at: Vector3, out: Vector3, r: float, iris := Color(0.36, 0.24, 0.14)) -> void:
-	_lens(m, at, out, r, iris, false)
+## `snug`: set flat into a cheek. Otherwise it's a whole ball, for eyes on stalks.
+static func eye(m: MeshKit, at: Vector3, out: Vector3, r: float, iris := Color(0.36, 0.24, 0.14), snug := false) -> void:
+	_lens(m, at, out, r, iris, false, snug)
 
 
 static func bead(m: MeshKit, at: Vector3, out: Vector3, r: float, col := Color(0.06, 0.05, 0.08)) -> void:
@@ -388,7 +478,7 @@ static func eyes(m: MeshKit, at: Vector3, r: float, iris := Color(0.36, 0.24, 0.
 		var p := Vector3(mid + (at.x - mid) * sx, at.y, at.z)
 		var o := Vector3(sx * look, 0.1, 1.0 - look * 0.4)
 		if big:
-			eye(m, p, o, r, iris)
+			eye(m, p, o, r, iris, true)
 		else:
 			bead(m, p, o, r)
 
@@ -458,6 +548,10 @@ static func face(m: MeshKit, c: Vector3, hr: float, o: Dictionary = {}) -> void:
 	var by := y0 - hr * 0.17
 	var cheek := Vector3(bx, by, front(r, bx, by))
 	var orbit := Vector3(ex, ey, ez)
+	var skin := m as AnimalPart
+	var lips := Vector3(0, y0 + float(o.get("mouth_y", -0.3)) * hr, r.z)
+	if o.has("mouth_c"):
+		lips = (o.mouth_c as Vector3) - c + Vector3(0, 0, (o.mouth_r as Vector3).z)
 	for i in m.verts.size():
 		var p := m.verts[i] - c
 		if p.z < 0.0 or m.normals[i].z <= 0.0:
@@ -472,6 +566,11 @@ static func face(m: MeshKit, c: Vector3, hr: float, o: Dictionary = {}) -> void:
 			var warmth := 1.0 - smoothstep(0.045 * hr, 0.33 * hr, d.length())
 			tint = tint.lerp(Color(1.0, 0.47, 0.48, tint.a), warmth * 0.54)
 		m.colors[i] = tint
+		# Short velvet round the eyes and mouth, so the fluff never hides its look.
+		if skin and i < skin.fluff.size():
+			if want_eyes:
+				skin.fluff[i] *= smoothstep(er * 0.95, er * 2.1, p.distance_to(orbit))
+			skin.fluff[i] *= smoothstep(hr * 0.16, hr * 0.62, p.distance_to(lips))
 	if want_eyes:
 		eyes(m, c + Vector3(ex, ey, ez), er, o.get("iris", Color(0.36, 0.24, 0.14)), o.get("look", 0.35), o.get("big", true), c.x)
 	if o.get("smile", true):
@@ -644,6 +743,7 @@ static func sweep(m: MeshKit, pts: Array, radii: Array, col: Color, tip := NONE,
 		var center: Vector3 = pts[i] + t * sin(a) * radii[i]
 		var radius: float = cos(a) * radii[i]
 		var pole := j == -cap or j == n + cap - 1
+		var ring := m.verts.size()
 		if pole:
 			m.add_vertex(center, t * signf(a), c)
 		for s in (0 if pole else sides):
@@ -651,6 +751,7 @@ static func sweep(m: MeshKit, pts: Array, radii: Array, col: Color, tip := NONE,
 			var d := side * cos(phi) + up * sin(phi)
 			var normal := (d * cos(a) + t * (sin(a) + slope * cos(a))).normalized()
 			m.add_vertex(center + d * radius, normal, c)
+		_grow(m, ring, radii[i])
 		if j == -cap:
 			continue
 		if j == 1 - cap:
@@ -1194,6 +1295,11 @@ func upright(p: Dictionary) -> Dictionary:
 		# A tummy of its own set into the front: a clean oval edge, where a painted one
 		# blurs grey (a penguin's white front on black).
 		blob(body, c + Vector3(0, -r.y * 0.06, r.z * 0.4), Vector3(r.x * 0.8, r.y * 0.86, r.z * 0.68), belly, belly.darkened(0.04), Basis.IDENTITY, 14, 22)
+		# No dark hairs through the edge of a white tummy.
+		var coat := body as AnimalPart
+		for i in range(body_rng.x, mini(body_rng.y, coat.fluff.size())):
+			var q := (body.verts[i] - c - Vector3(0, -r.y * 0.06, r.z * 0.4)) / Vector3(r.x * 0.8, r.y * 0.86, r.z * 0.68)
+			coat.fluff[i] *= smoothstep(1.02, 1.32, q.length())
 	for sx: float in [-1.0, 1.0]:
 		var hip := Vector3(sx * r.x * 0.45, lg + r.y * 0.35, r.z * 0.1)
 		leg(body, hip, Vector3(sx * r.x * 0.5, 0.0, r.z * 0.25), p.get("leg_r", r.x * 0.24), col, p.get("foot", col))
@@ -1327,4 +1433,6 @@ static func rosettes(m: MeshKit, c: Vector3, r: Vector3, n: int, size: float, da
 		patch(m, c, r, d, s, dark)
 		var hit := on_blob(c, r, d)
 		var nn: Vector3 = hit[1]
-		blob(m, (hit[0] as Vector3) + nn * s * 0.09, Vector3(s * 0.55, s * 0.05, s * 0.55), coat.darkened(0.06), coat.darkened(0.06), frame(nn, Vector3.UP if absf(nn.y) < 0.9 else Vector3.BACK), 4, 8)
+		var middle := blob(m, (hit[0] as Vector3) + nn * (s * 0.09 + nap_depth(m, r)), Vector3(s * 0.55, s * 0.05, s * 0.55), coat.darkened(0.06), coat.darkened(0.06), frame(nn, Vector3.UP if absf(nn.y) < 0.9 else Vector3.BACK), 4, 8)
+		if nap_depth(m, r) > 0.0:
+			(m as AnimalPart).grow(middle.x, middle.y, pile(minf(r.x, minf(r.y, r.z))) * 0.45)

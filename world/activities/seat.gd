@@ -106,8 +106,8 @@ static func make_hearts() -> CPUParticles3D:
 	mk.tri(Vector3(-0.125, 0.02, 0), Vector3(0.125, 0.02, 0), Vector3(0, -0.13, 0), pink, Vector3.FORWARD)
 	var mesh := mk.commit()
 	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
+	# (Not the vertex colour: a particle that has just set off can be black for a moment.)
+	mat.albedo_color = pink
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mesh.surface_set_material(0, mat)

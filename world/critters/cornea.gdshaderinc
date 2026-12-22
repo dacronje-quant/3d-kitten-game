@@ -15,7 +15,7 @@ vec3 cornea(vec2 p, vec3 iris, float bead, float aa, out float shine) {
 	vec3 c = hue * (0.14 + 0.92 * lower) * (1.0 + 0.16 * fibres);
 	float arc = 1.0 - smoothstep(0.01, 0.16, abs(d - 0.71));
 	c += (vec3(0.17, 0.17, 0.125) + 0.19 * hue) * lower * arc;
-	c = mix(c, ink, smoothstep(0.74, 0.92, d));
+	c = mix(c, ink, smoothstep(0.80, 0.93, d));
 	vec3 pupil = mix(vec3(0.008, 0.002, 0.014), vec3(0.045, 0.028, 0.065), smoothstep(0.05, 0.72, p.y));
 	c = mix(c, pupil, disc(p * vec2(1.03, 0.98), 0.58 + 0.10 * bead, aa));
 	c += vec3(0.056, 0.093, 0.157) * smoothstep(-0.04, 0.19, p.y - 0.53 * p.x * p.x)

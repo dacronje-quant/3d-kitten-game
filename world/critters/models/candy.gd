@@ -136,9 +136,10 @@ static func jelly_bear(k: CritterKit) -> void:
 	K.blob(h, snout, muzzle, Color("#ffb5ad"), Color("#f7747e"))
 	K.nose(h, snout + Vector3(0, 0.13, 0.29) * hr, hr * 0.125, Color("#871436"))
 	K.smile(h, snout, muzzle, -hr * 0.067, hr * 0.43, hr * 0.064, hr * 0.032, Color("#7a1b37"), true)
-	K.blob(k.part("body"), u.c + Vector3(0, 0.038, u.r.z * 1.045), Vector3(0.084, 0.054, 0.029), Color("#ed355e"))
+	# A candy heart on its tummy: two slanting ovals that meet in a point.
 	for sx: float in [-1.0, 1.0]:
-		K.ball(k.part("body"), u.c + Vector3(sx * 0.037, 0.081, u.r.z * 1.044), 0.049, Color("#ed355e"), 6, 10)
+		K.blob(k.part("body"), u.c + Vector3(sx * 0.027, 0.052, u.r.z * 1.06), Vector3(0.040, 0.068, 0.018), Color("#ffe3ea"),
+			Color("#ffc4d2"), Basis(Vector3.BACK, sx * -0.72), 8, 14)
 	var shine := K.glow(Color("#ffe8ee"), 0.4)
 	K.blob(h, hc + Vector3(-hr * 0.45, hr * 0.55, hr * 0.55), Vector3(hr * 0.14, hr * 0.08, hr * 0.06), shine, shine, Basis(Vector3.BACK, 0.6), 4, 7)
 	var c: Vector3 = u.c
@@ -192,16 +193,16 @@ static func tamarin(k: CritterKit) -> void:
 	var brown := Color("#5a4236")
 	var white := Color("#fcf9f3")
 	var u := k.upright({"r": Vector3(0.2, 0.24, 0.18), "col": brown, "belly": white, "leg": 0.1, "head": 0.18, "leg_r": 0.055,
-		"arm_r": 0.04, "hand": Color("#3a2c2a"), "foot": Color("#3a2c2a"), "face_col": Color("#3c2e2c"),
-		"face": {"iris": Color("#6a4a24"), "eye": 0.3, "mouth_col": white}})
+		"arm_r": 0.04, "hand": Color("#3a2c2a"), "foot": Color("#3a2c2a"), "face_col": Color("#7d6051"),
+		"face": {"iris": Color("#6a4a24"), "eye": 0.3, "mouth_col": Color("#2c1d1c")}})
 	var h := k.part("head")
 	var hc: Vector3 = u.head
 	var hr: float = u.hr
 	for i in 9:
 		var a := lerpf(-1.1, 1.1, i / 8.0)
 		var base := hc + Vector3(sin(a) * hr * 0.6, hr * 0.62, -hr * 0.05 - absf(a) * hr * 0.1)
-		var tip := base + Vector3(sin(a) * hr * 0.6, hr * 0.75 - absf(a) * hr * 0.2, -hr * 0.55)
-		K.fluffy(h, [base, base.lerp(tip, 0.5) + Vector3(0, hr * 0.12, 0), tip], hr * 0.22, white, K.NONE, 0.8)
+		var tip := base + Vector3(sin(a) * hr * 0.75, hr * (0.62 + 0.16 * (i % 2)) - absf(a) * hr * 0.25, -hr * (0.35 + 0.3 * (i % 2)))
+		K.fluffy(h, [base, base.lerp(tip, 0.5) + Vector3(0, hr * 0.12, 0), tip], hr * 0.25, white, K.NONE, 0.8)
 	# The cotton-top's white sideburns sweep down over small dark ears.
 	for sx: float in [-1.0, 1.0]:
 		K.ear_round(h, hc + Vector3(sx * 0.94, 0.11, -0.14) * hr, Vector3(sx, 0, 0.66), hr * 0.245, brown, Color("#c58376"))

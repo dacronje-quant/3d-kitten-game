@@ -4,36 +4,23 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_back;
 
 global uniform float daylight;
+#include "res://world/critters/critter_coat.gdshaderinc"
 varying vec3 rest;
 varying float up;
+varying float fluff;
+uniform float fluffy = 0.0;   // 1 = shells of fur are drawn over this (see critter_fur.gdshader)
 
 void vertex() {
 	rest = VERTEX;
+	fluff = UV.x < 1.5 ? fluffy * fract(UV.x) / 0.45 : 0.0;
+	if (fluff > 0.0) {
+		fluff *= fur_near(MODELVIEW_MATRIX, PROJECTION_MATRIX, MODEL_MATRIX);
+	}
 	up = (MODEL_NORMAL_MATRIX * NORMAL).y;
 	COLOR.rgb = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
 }
 
 #include "res://world/critters/cornea.gdshaderinc"
-
-float grain(vec3 p) {
-	p = fract(p * vec3(0.1031, 0.103, 0.0973));
-	p += dot(p, p.yzx + 33.33);
-	return fract((p.x + p.y) * p.z) - 0.5;
-}
-
-// Follow the coat away from the centre of the face. Use two lengths of
-// tapered locks. The fine layer fades first as the animal recedes.
-float nap(vec3 p, float pixel) {
-	p.x *= 1.0 + 0.38 * p.y;
-	p.z -= 0.41 * p.y;
-	p.xz += sin(p.y * 17.0 + p.zx * 8.0) * 0.003;
-	vec3 lock = p * vec3(71.0, 17.0, 66.0);
-	float w = fract(lock.y);
-	float low = mix(grain(floor(lock)), grain(floor(lock) + vec3(0.0, 1.0, 0.0)), smoothstep(0.0, 1.0, w));
-	float hair = grain(floor(p * vec3(208.0, 31.0, 181.0)));
-	return low * 0.19 * (1.0 - smoothstep(0.005, 0.021, pixel))
-		+ hair * 0.26 * (1.0 - smoothstep(0.002, 0.009, pixel));
-}
 
 // Each flight feather has a local shaft and paired rows of swept barbs.
 // Filter both features in feather space so they never sparkle during flaps.
@@ -97,8 +84,9 @@ void fragment() {
 				gloss = 0.95;
 			}
 		}
-		vec3 shade = mix(vec3(0.48, 0.41, 0.50), vec3(0.99, 0.96, 0.94), top);
-		vec3 lit = col * shade + (col * 0.20 + vec3(0.038, 0.041, 0.065)) * sheen;
+		// The roots lie in the shade of the hairs above them.
+		col *= 1.0 - 0.20 * fluff;
+		vec3 lit = coat_lit(col, top, sheen);
 		ALBEDO = lit * ao;
 		EMISSION = (lit * 0.026 * daylight + col * lamp * 0.93) * ao;
 		ROUGHNESS = mix(0.87, 0.265, gloss);

@@ -263,7 +263,7 @@ static func unicorn_foal(k: CritterKit) -> void:
 	var white := K.glow(Color("#fdfbff"), 0.15)
 	var pastel := [Color("#ffa8d8"), Color("#c8a8ff"), Color("#9ad8ff"), Color("#ffe08a")]
 	var q := Hoofed.build(k, {"len": 0.795, "tall": 0.385, "wide": 0.349, "leg": 0.415, "leg_r": 0.051,
-		"hoof": Color("#e8c46a"), "equine": true, "muzzle": Color("#ffbccf"), "nose": Color("#9c4d68"),
+		"hoof": Color("#e8c46a"), "equine": true, "muzzle": Color("#fbdfe9"), "nose": Color("#9c4d68"),
 		"head": 0.198, "snout": 0.078, "neck": 0.229, "neck_r": 0.104, "col": white, "belly": Color("#e6d6f3"),
 		"face": {"iris": Color("#8a6ae8"), "eye": 0.283}})
 	var h := k.part("head")

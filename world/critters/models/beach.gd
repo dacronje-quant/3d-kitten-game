@@ -185,9 +185,11 @@ static func sandpiper(k: CritterKit) -> void:
 		for i in 2:
 			var pts := []
 			for j in 7:
-				var a := 0.28 + j * 0.26
-				pts.append(K.on_blob(b.head, b.head_r, Vector3(sx * sin(a), 0.109 + 0.31 * i, cos(a)))[0])
+				var a := (0.28 if i == 1 else 1.0) + j * (0.26 if i == 1 else 0.14)
+				pts.append(K.on_blob(b.head, b.head_r, Vector3(sx * sin(a), 0.109 + 0.50 * i, cos(a)))[0])
+			var line := h.verts.size()
 			K.chain(h, pts, 0.013, 0.008, Color("#4d3931") if i == 0 else Color("#fff4d0"), K.NONE, 5)
+			K.lift(h, line, b.head, b.head_r)
 		for j in 4:
 			K.patch(k.part("body"), b.c, b.r, Vector3(sx * 0.79, 0.5 - 0.22 * j, 0.65), 0.016, Color("#65483c"), b.tilt, 0.28, 1.42)
 

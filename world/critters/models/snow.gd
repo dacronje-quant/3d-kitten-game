@@ -105,7 +105,9 @@ static func snowy_owl(k: CritterKit) -> void:
 				var x := sx * (0.47 + 0.14 * t + 0.28 * (i % 2))
 				var d := Vector3(x, y + 0.062 * t * t - 0.09, 0.85)
 				path.append(K.on_blob(b.c, b.r, b.tilt.transposed() * d, b.tilt)[0])
+			var bar := k.part("body").verts.size()
 			K.chain(k.part("body"), path, 0.011, 0.005, fleck, K.NONE, 5)
+			K.lift(k.part("body"), bar, b.c, b.r, b.tilt)
 		# Bar the exposed side of the folded flight feathers, following the wing when it flaps.
 		var wing := k.part("wing_r" if sx > 0 else "wing_l")
 		var shoulder: Vector3 = b.c + b.tilt * b.wing_at * Vector3(sx, 1, 1)

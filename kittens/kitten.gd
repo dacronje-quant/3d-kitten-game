@@ -326,7 +326,7 @@ func refresh_materials() -> void:
 		"base_color": br.base_color, "secondary_color": br.secondary_color,
 		"white_color": br.white_color, "inner_ear_color": br.inner_ear_color,
 		"pad_color": br.paw_pad_color, "skin_color": br.skin_color,
-		"mouth_color": br.nose_color.darkened(0.7),
+		"mouth_color": _mouth_color(),
 		"white_amount": br.white_amount, "white_patchiness": br.white_patchiness,
 		"white_gloves": br.white_gloves,
 		"pattern_scale": br.pattern_scale, "pattern_contrast": br.pattern_contrast,
@@ -423,6 +423,14 @@ func _trim_coat(hairs: float) -> void:
 		prev.next_pass = _fur_mats[k]
 		prev = _fur_mats[k]
 	prev.next_pass = null
+
+
+## Dark lips, or light ones on a black cat: her smile has to show.
+func _mouth_color() -> Color:
+	var br := get_breed()
+	if br.base_color.get_luminance() < 0.2 and br.white_amount < 0.05:
+		return br.nose_color.lightened(0.22)
+	return br.nose_color.darkened(0.7)
 
 
 ## Roughly the fur colour around the eyes. Used for the eyelids.

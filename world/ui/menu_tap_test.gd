@@ -218,6 +218,11 @@ func _school() -> void:
 	_note("copy a move", a._stars == 1, "stars=%d" % a._stars)
 	a._complete_class(4, 5, 5, 5, false)
 	await _wait(1.0)
+	# (The card ignores taps at first, so a last hurried tap in class doesn't close it.)
+	limit = 4.0
+	while h._victory_lock > 0.0 and limit > 0.0:
+		await _wait(0.1)
+		limit -= 0.1
 	var again := _button(h._victory_root, "AGAIN")
 	var found := again != null
 	if found:

@@ -132,7 +132,7 @@ func _face(c: Vector3, r: Vector3, spread: float, height: float, size: float, ir
 		var p := Vector3(x, y, K.front(r, x, y))
 		var n := (p / (r * r)).normalized()
 		var gaze := (n + Vector3(0, 0.055, 0.18)).normalized()
-		K.eye(_body, c + p - n * size * 0.225, gaze, size, iris)
+		K.eye(_body, c + p - n * size * 0.225, gaze, size, iris, true)
 		var cheek := p + Vector3(side * size * 0.27, -size * 1.46, 0)
 		K.patch(_body, c, r, cheek, size * 0.34, Color("ff929c"), Basis.IDENTITY, 0.39, 1.65)
 		for j in 3:

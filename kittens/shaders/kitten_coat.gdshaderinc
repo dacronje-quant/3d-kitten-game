@@ -262,7 +262,9 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 	if (white_amount > 0.001) {
 		float wf = under + white_patchiness * (k_fbm(Q * 4.5 + vec3(7.7, 2.2, 5.1)) - 0.5) * 1.8;
 		float t = 1.03 - white_amount * 1.15;
-		float w = smoothstep(t - 0.035, t + 0.035, wf);
+		// (On the big round head a soft edge would smear out into a smudge.)
+		float soft = region == 1 ? 0.012 : 0.035;
+		float w = smoothstep(t - soft, t + soft, wf + (region == 1 ? (vr - 0.5) * 0.03 : 0.0));
 		c = mix(c, white_color * (0.96 + 0.06 * vr), w);
 	}
 
@@ -312,6 +314,18 @@ void kitten_coat(vec3 P, vec4 m, int region, vec4 col, vec2 uv, vec2 uv2, float 
 		c *= 0.83 + 0.17 * smoothstep(0.0, 0.055, abs(lip - 0.131));
 		float nose = length(vec2(x * 0.66, uv.y - 0.055));
 		c *= 0.59 + 0.41 * smoothstep(0.038, 0.116, nose);
+	}
+	if (region == 1 && uv2.x > 0.0 && fur_length <= 0.0) {
+		// Bare skin has soft folds over the brow and a warm flush.
+		float x = abs(uv.x);
+		float y = uv2.y - 0.50 + 0.10 * x + 0.16 * x * x;
+		float fold = 1.0;
+		for (int i = 0; i < 3; i++) {
+			float d = abs(y - 0.105 * float(i) + 0.012 * sin(x * 17.0 + float(i) * 2.0));
+			fold = min(fold, d + 0.05 * smoothstep(0.16, 0.42 - 0.06 * float(i), x));
+		}
+		c *= 1.0 - vec3(0.20, 0.30, 0.27) * (1.0 - smoothstep(0.004, 0.034, fold));
+		c = mix(c, vec3(1.0, 0.36, 0.30), 0.26 * (1.0 - smoothstep(0.03, 0.22, length((vec2(x, uv2.y) - vec2(0.58, -0.2)) * vec2(0.7, 1.2)))));
 	}
 	if (region == 5) {
 		vec3 inner = inner_ear_color * mix(vec3(0.31, 0.12, 0.18), vec3(1.03, 0.90, 0.91), smoothstep(0.25, 0.81, uv.y));
@@ -418,5 +432,8 @@ vec3 coat_light(vec3 c, float up, float facing, float ao) {
 	float edge = 1.0 - clamp(facing, 0.0, 1.0);
 	float sheen = edge * edge * (0.25 + top * 0.75) * ao;
 	vec3 shade = mix(vec3(0.52, 0.46, 0.55), vec3(1.04, 1.02, 1.0), top);
-	return c * shade + (c * 0.42 + vec3(0.042, 0.047, 0.068)) * sheen;
+	vec3 lit = c * shade + (c * 0.42 + vec3(0.042, 0.047, 0.068)) * sheen;
+	// Black fur shines: a cool gloss along her back and head shows her shape.
+	float black = 1.0 - smoothstep(0.015, 0.11, dot(c, vec3(0.3, 0.6, 0.1)));
+	return lit + black * (vec3(0.036, 0.041, 0.060) * sheen + vec3(0.005, 0.0055, 0.0085) * top * top);
 }
