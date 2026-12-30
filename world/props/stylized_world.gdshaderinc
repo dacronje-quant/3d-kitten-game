@@ -15,6 +15,9 @@ uniform sampler2D detail_tex : hint_default_white, filter_linear_mipmap_anisotro
 uniform float detail_scale = 0.33;
 uniform float bump_strength = 0.55;
 uniform float night_amount = 0.0;
+// Towards the sun or moon, and its colour times its strength (DayNight sends both).
+global uniform vec3 light_dir;
+global uniform vec3 light_tint;
 
 varying vec3 v_world;
 varying vec3 v_wnormal;
@@ -102,6 +105,14 @@ void fragment() {
 	// Wet sand: a darker, glossier band on flat ground just above the waterline.
 	float wet = (1.0 - smoothstep(-0.02, 0.48, v_world.y)) * smoothstep(-0.85, -0.12, v_world.y) * smoothstep(0.55, 0.85, wn.y);
 	col *= mix(1.0, 0.84, wet);
+	// Window glass (told by its painted blue): glossy and flat, so the sky lies in it.
+	float glass = (1.0 - smoothstep(0.006, 0.014, abs(COLOR.r / max(COLOR.g, 1e-3) - 0.741))) * smoothstep(0.86, 0.88, COLOR.b)
+		* smoothstep(1.06, 1.08, COLOR.b / max(COLOR.g, 1e-3)) * (1.0 - smoothstep(1.17, 1.20, COLOR.b / max(COLOR.g, 1e-3)))
+		* (1.0 - smoothstep(0.3, 0.6, abs(wn.y)));
+	// Two slanting glints that slide a little as the camera passes.
+	float gs = fract((v_world.x + v_world.z + v_world.y * 0.9) * 0.62 + (CAMERA_POSITION_WORLD.x + CAMERA_POSITION_WORLD.z) * 0.012);
+	float glint = smoothstep(0.18, 0.21, gs) * (1.0 - smoothstep(0.35, 0.38, gs)) + 0.7 * smoothstep(0.43, 0.45, gs) * (1.0 - smoothstep(0.49, 0.51, gs));
+	col = mix(col, mix(alb, vec3(1.0), glint * 0.30), glass);
 	ALBEDO = col;
 
 	// Gentle bump from the detail (surface-gradient bump, no tangents needed).
@@ -115,11 +126,13 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpdx);
 	float det = dot(dpdx, r1);
 	vec3 grad = sign(det) * (dhdx * r1 + dhdy * r2);
-	float bump = bump_strength * near_k * (0.3 + stone * 0.7 + sand * 0.3 + g_amt * 0.25) * (1.0 - snow * 0.6);
+	float bump = bump_strength * near_k * (0.3 + stone * 0.7 + sand * 0.3 + g_amt * 0.25) * (1.0 - snow * 0.6) * (1.0 - glass);
 	NORMAL = normalize(abs(det) * NORMAL - grad * bump * 0.02);
 
-	ROUGHNESS = mix(mix(0.86, 0.6, snow), 0.26, wet);
-	SPECULAR = mix(0.28 + snow * 0.2, 0.66, wet);
+	ROUGHNESS = mix(mix(mix(0.86, 0.6, snow), 0.26, wet), 0.18, glass);
+	SPECULAR = mix(mix(0.28 + snow * 0.2, 0.66, wet), 0.6, glass);
+	// Less sky light reaches what faces down: under roofs, decks and treetops.
+	AO = 1.0 - 0.24 * smoothstep(0.1, 0.95, -wn.y);
 	// Snow glitter: here and there a soft star the size of a coin glows up and fades
 	// again by itself. (It must never depend on the view: that turned every pale
 	// floor into a storm of blinking pixels as soon as the camera moved.)
@@ -129,6 +142,9 @@ void fragment() {
 	float gw = pow(0.5 + 0.5 * sin(TIME * (0.8 + gh) + gh * 60.0), 5.0);
 	float glit = smoothstep(0.055, 0.0, length(gc)) * step(0.72, gh) * gw * snow * (1.0 - smoothstep(7.0, 16.0, dist));
 	EMISSION = vec3(0.9, 0.95, 1.0) * glit * 0.6;
+	// Looking towards the sun, light shines through the leaves (and a little through grass).
+	float thru = max(dot(normalize(v_world - CAMERA_POSITION_WORLD), light_dir), 0.0);
+	EMISSION += alb * light_tint * vec3(1.15, 1.05, 0.55) * (thru * thru * thru * green * mix(0.42, 0.16, up) * smoothstep(0.0, 0.6, v_world.y));
 	RIM = 0.12;
 	RIM_TINT = 0.55;
 #ifdef CAM_FADE

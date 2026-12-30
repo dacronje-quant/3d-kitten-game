@@ -58,6 +58,8 @@ func _ready() -> void:
 	env.fog_density = 0.0013
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.45
+	# The haze takes the sun's colour where one looks towards it (strength: see apply).
+	env.fog_sun_scatter = 0.06
 	env.glow_enabled = true
 	env.glow_intensity = 0.32
 	# No bloom wash (it veiled the whole picture in milk); glow only from
@@ -65,8 +67,9 @@ func _ready() -> void:
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.16
+	env.adjustment_saturation = 1.19
 	env.adjustment_contrast = 1.07
+	env.adjustment_color_correction = _grade()
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -86,6 +89,17 @@ func _ready() -> void:
 	amount = phase_amount(phase)
 	apply(amount)
 	refresh.call_deferred()
+
+
+## The grade: a breath of blue in the shadows, a little cream in the lights. The middle
+## tones, where the kittens' coats are, stay as they were painted.
+static func _grade() -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.22, 0.5, 0.8, 1.0])
+	g.colors = PackedColorArray([Color(0.0, 0.0, 0.006), Color(0.212, 0.215, 0.228), Color(0.5, 0.5, 0.5), Color(0.822, 0.814, 0.806), Color(1.0, 1.0, 1.0)])
+	var tex := GradientTexture1D.new()
+	tex.gradient = g
+	return tex
 
 
 static func phase_amount(p: Phase) -> float:
@@ -177,6 +191,10 @@ func apply(t: float) -> void:
 	env.ambient_light_energy = lerpf(a.ambient, b.ambient, k)
 	env.fog_light_color = (a.fog as Color).lerp(b.fog, k)
 	env.glow_intensity = lerpf(0.32, 0.58, t)
+	env.fog_sun_scatter = lerpf(lerpf(0.06, 0.30, smoothstep(0.0, 0.5, t)), 0.04, smoothstep(0.5, 1.0, t))
+	var lit := sun.light_color.srgb_to_linear() * sun.light_energy
+	RenderingServer.global_shader_parameter_set("light_dir", Basis.from_euler(sun.rotation).z)
+	RenderingServer.global_shader_parameter_set("light_tint", Vector3(lit.r, lit.g, lit.b))
 	_sync_ocean(t, a, b, k)
 	# The world shaders fade their drifting cloud shadows out at night.
 	MeshKit.set_night(t)
@@ -209,6 +227,7 @@ func _sync_ocean(t: float, a: Dictionary, b: Dictionary, k: float) -> void:
 	var shal := shal_day.lerp(shal_dusk, k) if t < 0.5 else shal_dusk.lerp(shal_night, k)
 	var sky_ref := (a.horizon as Color).lerp(b.horizon, k)
 	var glint := (a.disc as Color).lerp(b.disc, k)
+	DistantIsland.set_sky_light(sky_ref * lerpf(1.0, 0.55, smoothstep(0.5, 1.0, t)))
 	# Direction toward the sun/moon in world space (opposite DirectionalLight3D forward -Z).
 	var sdir := sun.global_basis.z.normalized()
 	for oc in get_tree().get_nodes_in_group("ocean"):

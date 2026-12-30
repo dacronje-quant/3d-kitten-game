@@ -22,6 +22,8 @@ enum Kind { MEADOW, BEACH, MUSHROOM, CANDY, SNOW, WIZARD, SKY, FAIRY, JUNGLE }
 @export var flower_colors: Array[Color] = [Color(1.0, 0.55, 0.7), Color(1.0, 0.88, 0.35), Color(1, 1, 1), Color(0.72, 0.58, 1.0), Color(0.5, 0.75, 1.0)]
 
 const LEAF: Array[Color] = [Color(0.36, 0.64, 0.3), Color(0.44, 0.72, 0.32), Color(0.3, 0.58, 0.32)]
+## Islands with treetops for the sun to slant through.
+const SHAFT_KINDS: Array[Kind] = [Kind.MEADOW, Kind.JUNGLE, Kind.MUSHROOM, Kind.WIZARD]
 
 
 ## Set when a worker thread already built it (see Island.prepare).
@@ -163,7 +165,21 @@ func build() -> void:
 	si.visibility_range_end = 95.0
 	si.visibility_range_end_margin = 10.0
 	si.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	for extra: Node3D in [GroundShade.patches(terrain, thick), GroundShade.shafts(_tree_tops(body), rng) if kind in SHAFT_KINDS else null]:
+		if extra:
+			extra.set_meta("_built", true)
+			add_child(extra)
 	add_child(body)
+
+
+## Where the trees stand and how high they are (their trunks' collision knows).
+func _tree_tops(body: StaticBody3D) -> Array[Vector4]:
+	var out: Array[Vector4] = []
+	for c: CollisionShape3D in body.get_children():
+		if c.shape is CylinderShape3D:
+			var h := (c.shape as CylinderShape3D).height
+			out.append(Vector4(c.position.x, c.position.y - h * 0.5, c.position.z, h))
+	return out
 
 
 func _note_thick(mk: MeshKit, from: int, p: Vector3, r := 0.0) -> void:

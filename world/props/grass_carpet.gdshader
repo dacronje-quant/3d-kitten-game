@@ -14,11 +14,14 @@ uniform float tile = 26.0;
 uniform vec2 centre = vec2(0.0);
 uniform float tall = 0.27;
 uniform float night_amount = 0.0;
+global uniform vec3 light_dir;     // towards the sun or moon, and its colour (see DayNight)
+global uniform vec3 light_tint;
 uniform vec4 paws[4];              // where she is and just was (in the ground's space); w = how much
 uniform vec4 ripple = vec4(0.0);   // a ring running outwards: middle (xy), radius, strength
 
 varying vec3 v_col;
 varying float v_up;
+varying float v_thru;              // how much sun shines through the blade towards the camera
 
 vec3 srgb_to_linear(vec3 c) {
 	return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c));
@@ -98,6 +101,9 @@ void vertex() {
 		col *= 0.95 + 0.12 * fract(rnd.w * 5.7);
 		v_col = mix(col * 0.90, col * vec3(1.24, 1.20, 1.0) + vec3(0.012, 0.016, 0.0), v_up)
 			* (1.0 + soft * (0.07 * gust + 0.18 * ring));
+		vec3 wv = (MODEL_MATRIX * vec4(v, 1.0)).xyz;
+		float thru = max(dot(normalize(wv - CAMERA_POSITION_WORLD), light_dir), 0.0);
+		v_thru = thru * thru * thru * mix(0.16, 0.6, v_up);
 	}
 }
 
@@ -106,4 +112,5 @@ void fragment() {
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	ALBEDO = v_col;
 	ROUGHNESS = 0.9;
+	EMISSION = v_col * light_tint * vec3(1.15, 1.05, 0.55) * v_thru;
 }

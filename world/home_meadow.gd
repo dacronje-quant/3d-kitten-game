@@ -180,6 +180,11 @@ func _ready() -> void:
 	_setup_wave1_props()
 	_spawn_critters()
 	_set_up_fun()
+	var trail := SpeedTrail.new()
+	trail.name = "SpeedTrail"
+	trail.player = player
+	add_child(trail)
+	add_child(Vignette.new())
 	# Nothing flies past right in front of the camera.
 	var fade := CamFade.new()
 	fade.name = "CamFade"

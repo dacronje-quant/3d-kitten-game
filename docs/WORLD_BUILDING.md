@@ -174,6 +174,22 @@ direction stays in the colours; shaders add the texture:
 
 The textures are baked by `tools/make_textures.gd`; re-run it after changing them.
 
+**Light and depth (the 12 layers).** The Mobile renderer has no ambient occlusion, screen
+reflections or volumetric fog, so these are done by hand, each in a draw call or two:
+
+- `DayNight` sends the sun (or moon) to every shader as `light_dir` and `light_tint`, so what
+  follows changes with the time of day by itself. The default is no light at all.
+- Leaves and grass glow a little when one looks through them towards the sun, and undersides
+  get less sky light (`stylized_world.gdshaderinc`, `grass_carpet.gdshader`).
+- Window glass is glossy with two slanting glints. The shader knows it by its painted blue
+  (`Color(0.62, 0.84, 0.95)`): use that for new windows, and not for other upright things.
+- `GroundShade.patches` lays soft contact shade under trees, bushes and rocks, and
+  `GroundShade.shafts` lets beams of sun through the treetops. `MeadowDecor` builds both.
+- Far islands are mirrored in the sea (`DistantIsland._mirror`, `sea_reflection.gdshader`).
+- `SpeedTrail` is a ribbon of air behind her when she's faster than her everyday run.
+- `Vignette` and `DayNight._grade` are the last touch. Keep them weak: a stronger one turned
+  the day sky grey.
+
 **Friends.** Four island kittens give Home Meadow a lived-in feel:
 
 - Mochi on a swing

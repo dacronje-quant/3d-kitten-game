@@ -25,6 +25,8 @@ enum Biome { BEACH_BAY, MUSHROOM_FOREST, CANDY_CLOUDS, SNOWY_PEAKS, WIZARDS_TOWE
 
 var _pending := false
 
+static var _mirror_mat: ShaderMaterial
+
 
 func _ready() -> void:
 	add_to_group("distant_islands")
@@ -117,6 +119,8 @@ func build() -> void:
 	var mi := mk.make_instance(self, "Landmark", false)
 	mi.position.y = lift
 	mi.set_meta("_built", true)
+	if not Engine.is_editor_hint():
+		_mirror()
 	if biome != Biome.SKY_CASTLE:
 		var beacon := OmniLight3D.new()
 		beacon.position = Vector3(radius * 0.8, 13.5, radius * 0.25)
@@ -129,6 +133,40 @@ func build() -> void:
 		beacon.add_to_group("night_lights")
 		beacon.set_meta("_built", true)
 		add_child(beacon)
+
+
+## The island upside down in the sea (sea_reflection.gdshader), from the same meshes.
+func _mirror() -> void:
+	if _mirror_mat == null:
+		_mirror_mat = ShaderMaterial.new()
+		_mirror_mat.shader = preload("res://world/fx/sea_reflection.gdshader")
+		_mirror_mat.set_shader_parameter("ripple_tex", Ocean.RIPPLES)
+		# On top of the sea, which is see-through itself.
+		_mirror_mat.render_priority = 1
+	var flip := Node3D.new()
+	flip.name = "Mirror"
+	flip.scale.y = -1.0
+	flip.set_meta("_built", true)
+	_flip_meshes(self, flip)
+	add_child(flip)
+
+
+func _flip_meshes(n: Node, into: Node3D) -> void:
+	for c in n.get_children(true):
+		if c is MeshInstance3D and c.mesh:
+			var m := MeshInstance3D.new()
+			m.mesh = c.mesh
+			m.transform = global_transform.affine_inverse() * c.global_transform
+			m.material_override = _mirror_mat
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			into.add_child(m)
+		_flip_meshes(c, into)
+
+
+## The light of the sky on the reflections (DayNight).
+static func set_sky_light(c: Color) -> void:
+	if _mirror_mat:
+		_mirror_mat.set_shader_parameter("sky_light", c)
 
 
 func _lighthouse(mk: MeshKit, p: Vector3) -> void:
